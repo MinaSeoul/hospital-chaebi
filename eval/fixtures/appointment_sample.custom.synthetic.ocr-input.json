@@ -1,0 +1,334 @@
+{
+  "document_id": "appointment_sample",
+  "analysis_id": "6066ae8b418ba58a",
+  "image": {
+    "file_id": "appointment_sample_p01",
+    "ref": "eval/fixtures/appointment_sample.png",
+    "page": 1,
+    "width_px": 1200,
+    "height_px": 1600
+  },
+  "ocr": {
+    "model_id": "prebuilt-layout",
+    "api_version": "2024-11-30",
+    "text": "병원채비 · 가상 병원 안내문\n개발용 가상 문서 / 실제 예약·의료 지침이 아닙니다\n진료일: 2026년 11월 25일\n진료 시각: 오전 9시 30분\n도착 시각: 오전 9시\n진료과: 내과\n장소: 본관 2층 내과 접수\n준비물: 예약 안내문을 가져오세요.",
+    "raw_result_ref": "eval/fixtures/appointment_sample.layout.json",
+    "string_index_type": "textElements"
+  },
+  "evidence": [
+    {
+      "id": "appointment_sample:6066ae8b418ba58a:line:1",
+      "kind": "line",
+      "page": 1,
+      "text": "병원채비 · 가상 병원 안내문",
+      "bbox": [
+        0.05,
+        0.040625,
+        0.494167,
+        0.07125
+      ],
+      "source": "unknown",
+      "spans": [
+        {
+          "offset": 0,
+          "length": 16
+        }
+      ],
+      "style_hints": []
+    },
+    {
+      "id": "appointment_sample:6066ae8b418ba58a:line:2",
+      "kind": "line",
+      "page": 1,
+      "text": "개발용 가상 문서 / 실제 예약·의료 지침이 아닙니다",
+      "bbox": [
+        0.048333,
+        0.083125,
+        0.665833,
+        0.1075
+      ],
+      "source": "unknown",
+      "spans": [
+        {
+          "offset": 17,
+          "length": 29
+        }
+      ],
+      "style_hints": []
+    },
+    {
+      "id": "appointment_sample:6066ae8b418ba58a:line:3",
+      "kind": "line",
+      "page": 1,
+      "text": "진료일: 2026년 11월 25일",
+      "bbox": [
+        0.05,
+        0.158125,
+        0.363333,
+        0.1825
+      ],
+      "source": "unknown",
+      "spans": [
+        {
+          "offset": 47,
+          "length": 18
+        }
+      ],
+      "style_hints": []
+    },
+    {
+      "id": "appointment_sample:6066ae8b418ba58a:line:4",
+      "kind": "line",
+      "page": 1,
+      "text": "진료 시각: 오전 9시 30분",
+      "bbox": [
+        0.049167,
+        0.21125,
+        0.350833,
+        0.235625
+      ],
+      "source": "unknown",
+      "spans": [
+        {
+          "offset": 66,
+          "length": 16
+        }
+      ],
+      "style_hints": []
+    },
+    {
+      "id": "appointment_sample:6066ae8b418ba58a:line:5",
+      "kind": "line",
+      "page": 1,
+      "text": "도착 시각: 오전 9시",
+      "bbox": [
+        0.050833,
+        0.264375,
+        0.285,
+        0.288125
+      ],
+      "source": "unknown",
+      "spans": [
+        {
+          "offset": 83,
+          "length": 12
+        }
+      ],
+      "style_hints": []
+    },
+    {
+      "id": "appointment_sample:6066ae8b418ba58a:line:6",
+      "kind": "line",
+      "page": 1,
+      "text": "진료과: 내과",
+      "bbox": [
+        0.05,
+        0.3175,
+        0.199167,
+        0.34125
+      ],
+      "source": "unknown",
+      "spans": [
+        {
+          "offset": 96,
+          "length": 7
+        }
+      ],
+      "style_hints": []
+    },
+    {
+      "id": "appointment_sample:6066ae8b418ba58a:line:7",
+      "kind": "line",
+      "page": 1,
+      "text": "장소: 본관 2층 내과 접수",
+      "bbox": [
+        0.048333,
+        0.370625,
+        0.348333,
+        0.394375
+      ],
+      "source": "unknown",
+      "spans": [
+        {
+          "offset": 104,
+          "length": 15
+        }
+      ],
+      "style_hints": []
+    },
+    {
+      "id": "appointment_sample:6066ae8b418ba58a:line:8",
+      "kind": "line",
+      "page": 1,
+      "text": "준비물: 예약 안내문을 가져오세요.",
+      "bbox": [
+        0.048333,
+        0.42375,
+        0.4625,
+        0.448125
+      ],
+      "source": "unknown",
+      "spans": [
+        {
+          "offset": 120,
+          "length": 19
+        }
+      ],
+      "style_hints": []
+    },
+    {
+      "id": "appointment_sample:custom:c9e36e60c0f7247c:d0:field:1",
+      "kind": "custom_field",
+      "page": 1,
+      "text": "진료일: 2026년 11월 25일",
+      "bbox": [
+        0.05,
+        0.158125,
+        0.363333,
+        0.1825
+      ],
+      "source": "unknown"
+    },
+    {
+      "id": "appointment_sample:custom:c9e36e60c0f7247c:d0:field:2",
+      "kind": "custom_field",
+      "page": 1,
+      "text": "진료 시각: 오전 9시 30분",
+      "bbox": [
+        0.049167,
+        0.21125,
+        0.350833,
+        0.235625
+      ],
+      "source": "unknown"
+    },
+    {
+      "id": "appointment_sample:custom:c9e36e60c0f7247c:d0:field:3",
+      "kind": "custom_field",
+      "page": 1,
+      "text": "도착 시각: 오전 9시",
+      "bbox": [
+        0.050833,
+        0.264375,
+        0.285,
+        0.288125
+      ],
+      "source": "unknown"
+    },
+    {
+      "id": "appointment_sample:custom:c9e36e60c0f7247c:d0:field:4",
+      "kind": "custom_field",
+      "page": 1,
+      "text": "진료과: 내과",
+      "bbox": [
+        0.05,
+        0.3175,
+        0.199167,
+        0.34125
+      ],
+      "source": "unknown"
+    },
+    {
+      "id": "appointment_sample:custom:c9e36e60c0f7247c:d0:field:5",
+      "kind": "custom_field",
+      "page": 1,
+      "text": "장소: 본관 2층 내과 접수",
+      "bbox": [
+        0.048333,
+        0.370625,
+        0.348333,
+        0.394375
+      ],
+      "source": "unknown"
+    }
+  ],
+  "tables": [],
+  "selection_marks": [],
+  "field_extraction": {
+    "status": "succeeded",
+    "model_id": "synthetic-appointment",
+    "analysis_id": "c9e36e60c0f7247c",
+    "raw_result_ref": "eval/fixtures/appointment_sample.custom.synthetic.json",
+    "fields": [
+      {
+        "name": "appointment_date",
+        "document_index": 0,
+        "value_type": "date",
+        "value": "2026-11-25",
+        "raw_text": "진료일: 2026년 11월 25일",
+        "confidence": 0.97,
+        "evidence_ids": [
+          "appointment_sample:custom:c9e36e60c0f7247c:d0:field:1"
+        ],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      {
+        "name": "appointment_time",
+        "document_index": 0,
+        "value_type": "time",
+        "value": "09:30:00",
+        "raw_text": "진료 시각: 오전 9시 30분",
+        "confidence": 0.94,
+        "evidence_ids": [
+          "appointment_sample:custom:c9e36e60c0f7247c:d0:field:2"
+        ],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      {
+        "name": "arrival_time",
+        "document_index": 0,
+        "value_type": "time",
+        "value": "09:00:00",
+        "raw_text": "도착 시각: 오전 9시",
+        "confidence": 0.62,
+        "evidence_ids": [
+          "appointment_sample:custom:c9e36e60c0f7247c:d0:field:3"
+        ],
+        "needs_review": true,
+        "review_reasons": [
+          "low_confidence"
+        ]
+      },
+      {
+        "name": "department",
+        "document_index": 0,
+        "value_type": "string",
+        "value": "내과",
+        "raw_text": "진료과: 내과",
+        "confidence": 0.95,
+        "evidence_ids": [
+          "appointment_sample:custom:c9e36e60c0f7247c:d0:field:4"
+        ],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      {
+        "name": "location",
+        "document_index": 0,
+        "value_type": "string",
+        "value": "본관 2층 내과 접수",
+        "raw_text": "장소: 본관 2층 내과 접수",
+        "confidence": 0.96,
+        "evidence_ids": [
+          "appointment_sample:custom:c9e36e60c0f7247c:d0:field:5"
+        ],
+        "needs_review": false,
+        "review_reasons": []
+      }
+    ]
+  },
+  "processing_status": "succeeded",
+  "quality": {
+    "needs_review": true,
+    "review_threshold": 0.8,
+    "low_confidence_words": []
+  },
+  "warnings": [
+    {
+      "code": "custom_field_needs_review",
+      "item_id": "appointment_sample:custom:c9e36e60c0f7247c:d0:field:3"
+    }
+  ]
+}

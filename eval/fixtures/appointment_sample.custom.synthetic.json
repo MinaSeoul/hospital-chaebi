@@ -1,0 +1,161 @@
+{
+  "fixture_note": "커스텀 추출 테스트용 합성 응답",
+  "file_id": "appointment_sample_p01",
+  "raw_result_ref": "eval/fixtures/appointment_sample.custom.synthetic.json",
+  "result": {
+    "apiVersion": "2024-11-30",
+    "modelId": "synthetic-appointment",
+    "content": "병원채비 · 가상 병원 안내문\n개발용 가상 문서 / 실제 예약·의료 지침이 아닙니다\n진료일: 2026년 11월 25일\n진료 시각: 오전 9시 30분\n도착 시각: 오전 9시\n진료과: 내과\n장소: 본관 2층 내과 접수\n준비물: 예약 안내문을 가져오세요.",
+    "stringIndexType": "textElements",
+    "pages": [
+      {
+        "pageNumber": 1,
+        "width": 1200,
+        "height": 1600,
+        "unit": "pixel"
+      }
+    ],
+    "documents": [
+      {
+        "docType": "synthetic_appointment",
+        "fields": {
+          "appointment_date": {
+            "type": "date",
+            "valueDate": "2026-11-25",
+            "content": "진료일: 2026년 11월 25일",
+            "confidence": 0.97,
+            "boundingRegions": [
+              {
+                "pageNumber": 1,
+                "polygon": [
+                  60,
+                  254,
+                  436,
+                  253,
+                  436,
+                  291,
+                  60,
+                  292
+                ]
+              }
+            ],
+            "spans": [
+              {
+                "offset": 47,
+                "length": 18
+              }
+            ]
+          },
+          "appointment_time": {
+            "type": "time",
+            "valueTime": "09:30:00",
+            "content": "진료 시각: 오전 9시 30분",
+            "confidence": 0.94,
+            "boundingRegions": [
+              {
+                "pageNumber": 1,
+                "polygon": [
+                  59,
+                  338,
+                  421,
+                  339,
+                  421,
+                  377,
+                  59,
+                  376
+                ]
+              }
+            ],
+            "spans": [
+              {
+                "offset": 66,
+                "length": 16
+              }
+            ]
+          },
+          "arrival_time": {
+            "type": "time",
+            "valueTime": "09:00:00",
+            "content": "도착 시각: 오전 9시",
+            "confidence": 0.62,
+            "boundingRegions": [
+              {
+                "pageNumber": 1,
+                "polygon": [
+                  61,
+                  423,
+                  342,
+                  424,
+                  342,
+                  461,
+                  61,
+                  461
+                ]
+              }
+            ],
+            "spans": [
+              {
+                "offset": 83,
+                "length": 12
+              }
+            ]
+          },
+          "department": {
+            "type": "string",
+            "valueString": "내과",
+            "content": "진료과: 내과",
+            "confidence": 0.95,
+            "boundingRegions": [
+              {
+                "pageNumber": 1,
+                "polygon": [
+                  60,
+                  509,
+                  239,
+                  508,
+                  239,
+                  546,
+                  60,
+                  546
+                ]
+              }
+            ],
+            "spans": [
+              {
+                "offset": 96,
+                "length": 7
+              }
+            ]
+          },
+          "location": {
+            "type": "string",
+            "valueString": "본관 2층 내과 접수",
+            "content": "장소: 본관 2층 내과 접수",
+            "confidence": 0.96,
+            "boundingRegions": [
+              {
+                "pageNumber": 1,
+                "polygon": [
+                  58,
+                  593,
+                  418,
+                  593,
+                  418,
+                  631,
+                  58,
+                  631
+                ]
+              }
+            ],
+            "spans": [
+              {
+                "offset": 104,
+                "length": 15
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
