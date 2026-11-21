@@ -1,0 +1,441 @@
+{
+  "schema_version": "1.0",
+  "document_id": "EX_NORMAL_001",
+  "document": {
+    "doc_type": "exam_appointment",
+    "source_type": "paper_photo",
+    "hospital": "삼성서울병원",
+    "pages": [
+      {
+        "number": 1,
+        "masked_image_id": "EX_NORMAL_001_P01"
+      }
+    ],
+    "completeness": "partial_crop",
+    "group_id": null
+  },
+  "events": [
+    {
+      "event_id": "a1",
+      "kind": "exam",
+      "fields": {
+        "date": {
+          "value": "2023-04-17",
+          "confidence": 0.97,
+          "status": "extracted",
+          "evidence_ids": [
+            "e1"
+          ],
+          "needs_review": false,
+          "review_reason": null
+        },
+        "department": {
+          "value": "흉부외과",
+          "confidence": 0.93,
+          "status": "extracted",
+          "evidence_ids": [
+            "e2"
+          ],
+          "needs_review": false,
+          "review_reason": null
+        },
+        "exam_name": {
+          "value": "CHEST CT, ROUTINE (PRE- AND POST-CONTRAST)",
+          "confidence": 0.95,
+          "status": "extracted",
+          "evidence_ids": [
+            "e3"
+          ],
+          "needs_review": false,
+          "review_reason": null
+        },
+        "location": {
+          "value": "암병원 1층 CT접수",
+          "confidence": 0.94,
+          "status": "extracted",
+          "evidence_ids": [
+            "e4"
+          ],
+          "needs_review": false,
+          "review_reason": null
+        }
+      },
+      "times": [
+        {
+          "kind": "appointment",
+          "start": "11:05",
+          "end": null,
+          "confidence": 0.96,
+          "status": "extracted",
+          "evidence_ids": [
+            "e5"
+          ],
+          "needs_review": false,
+          "review_reason": null
+        }
+      ]
+    },
+    {
+      "event_id": "a2",
+      "kind": "next_visit",
+      "fields": {
+        "date": {
+          "value": "2023-04-24",
+          "confidence": 0.96,
+          "status": "extracted",
+          "evidence_ids": [
+            "e6"
+          ],
+          "needs_review": false,
+          "review_reason": null
+        }
+      },
+      "times": [
+        {
+          "kind": "appointment",
+          "start": "13:30",
+          "end": null,
+          "confidence": 0.95,
+          "status": "extracted",
+          "evidence_ids": [
+            "e7"
+          ],
+          "needs_review": false,
+          "review_reason": null
+        }
+      ]
+    }
+  ],
+  "instructions": [
+    {
+      "instruction_id": "i1",
+      "category": "arrival",
+      "text": "원활한 검사 진행을 위해서 접수시간을 지켜주십시오. (예약 시간 1시간 전~30분 전) 단, 접수 업무 시작 시간은 평일 07시, 휴일 08시입니다.",
+      "applies_to": [
+        "a1"
+      ],
+      "condition": null,
+      "timing": null,
+      "confidence": 0.9,
+      "status": "ambiguous",
+      "evidence_ids": [
+        "e8"
+      ],
+      "needs_review": true,
+      "review_reason": "insufficient_evidence"
+    },
+    {
+      "instruction_id": "i2",
+      "category": "fasting",
+      "text": "검사 예정시간을 기준으로 4시간 전부터는 금식하십시오. 탈수 방지를 위해 소량의 물은 드셔도 됩니다.",
+      "applies_to": [
+        "a1"
+      ],
+      "condition": null,
+      "timing": {
+        "event_id": "a1",
+        "time_kind": "appointment",
+        "reference": "start",
+        "offset_minutes": -240
+      },
+      "confidence": 0.93,
+      "status": "extracted",
+      "evidence_ids": [
+        "e9",
+        "e10"
+      ],
+      "needs_review": false,
+      "review_reason": null
+    },
+    {
+      "instruction_id": "i3",
+      "category": "medication",
+      "text": "메포민(Metformin) 성분이 함유된 당뇨약을 드시는 분은 검사당일과 검사 후 약 48시간 동안 투약을 중단하셔야 합니다.",
+      "applies_to": [
+        "a1"
+      ],
+      "condition": "메포민(Metformin) 성분 당뇨약 복용자",
+      "timing": null,
+      "confidence": 0.9,
+      "status": "extracted",
+      "evidence_ids": [
+        "e11"
+      ],
+      "needs_review": false,
+      "review_reason": null
+    },
+    {
+      "instruction_id": "i4",
+      "category": "medication",
+      "text": "당뇨환자의 경우 혈당 강하제를 복용하지 마십시오. 단, 다른 복용 중인 약은 소량의 물과 함께 드십시오.",
+      "applies_to": [
+        "a1"
+      ],
+      "condition": "당뇨 환자",
+      "timing": null,
+      "confidence": 0.9,
+      "status": "ambiguous",
+      "evidence_ids": [
+        "e12"
+      ],
+      "needs_review": true,
+      "review_reason": "insufficient_evidence"
+    },
+    {
+      "instruction_id": "i5",
+      "category": "bring",
+      "text": "천식이 있으신 분은 사용 중인 퍼프(PUFF)를 가지고 오시고 CT실 안내창구 직원에게 말씀해 주십시오.",
+      "applies_to": [
+        "a1"
+      ],
+      "condition": "천식 환자",
+      "timing": null,
+      "confidence": 0.91,
+      "status": "extracted",
+      "evidence_ids": [
+        "e13"
+      ],
+      "needs_review": false,
+      "review_reason": null
+    },
+    {
+      "instruction_id": "i6",
+      "category": "caution",
+      "text": "임산부나 임신 가능성이 있는 여성은 사전에 담당의사(주치의)와 상의하시고, 검사 전에 CT 접수직원 또는 방사선사에게 말씀해 주십시오.",
+      "applies_to": [
+        "a1"
+      ],
+      "condition": "임산부 또는 임신 가능성이 있는 여성",
+      "timing": null,
+      "confidence": 0.9,
+      "status": "extracted",
+      "evidence_ids": [
+        "e14"
+      ],
+      "needs_review": false,
+      "review_reason": null
+    },
+    {
+      "instruction_id": "i7",
+      "category": "caution",
+      "text": "+ 피검사",
+      "applies_to": null,
+      "condition": null,
+      "timing": null,
+      "confidence": 0.62,
+      "status": "ambiguous",
+      "evidence_ids": [
+        "e15"
+      ],
+      "needs_review": true,
+      "review_reason": "unclear_event_link"
+    }
+  ],
+  "contacts": [
+    {
+      "label": "통합검사안내(예약 변경·문의)",
+      "value": "1599-3114",
+      "confidence": 0.94,
+      "status": "extracted",
+      "evidence_ids": [
+        "e16"
+      ],
+      "needs_review": false,
+      "review_reason": null
+    }
+  ],
+  "evidence": [
+    {
+      "id": "e1",
+      "page": 1,
+      "text": "예약일시: 2023년04월17일(월요일)",
+      "bbox": [
+        0.175,
+        0.342,
+        0.458,
+        0.369
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e2",
+      "page": 1,
+      "text": "의뢰과: 흉부외과",
+      "bbox": [
+        0.7,
+        0.281,
+        0.882,
+        0.296
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e3",
+      "page": 1,
+      "text": "검 사 명: CHEST CT, ROUTINE (PRE- AND POST-CONTRAST)",
+      "bbox": [
+        0.075,
+        0.308,
+        0.585,
+        0.327
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e4",
+      "page": 1,
+      "text": "검사실: 암병원1층 CT접수",
+      "bbox": [
+        0.61,
+        0.312,
+        0.906,
+        0.335
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e5",
+      "page": 1,
+      "text": "11:05",
+      "bbox": [
+        0.468,
+        0.342,
+        0.541,
+        0.369
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e6",
+      "page": 1,
+      "text": "재진일: 2023-04-24 13:30",
+      "bbox": [
+        0.66,
+        0.35,
+        0.975,
+        0.369
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e7",
+      "page": 1,
+      "text": "13:30",
+      "bbox": [
+        0.915,
+        0.35,
+        0.975,
+        0.369
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e8",
+      "page": 1,
+      "text": "접수시간을 지켜주십시오. (예약 시간 1시간 전~30분 전)",
+      "bbox": [
+        0.08,
+        0.392,
+        0.92,
+        0.423
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e9",
+      "page": 1,
+      "text": "4시간 전부터는 금식 하십시오. 탈수 방지를 위해 소량의 물은 드셔도 됩니다.",
+      "bbox": [
+        0.1,
+        0.737,
+        0.882,
+        0.75
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e10",
+      "page": 1,
+      "text": "4시간 금식",
+      "bbox": [
+        0.127,
+        0.642,
+        0.419,
+        0.669
+      ],
+      "source": "handwritten"
+    },
+    {
+      "id": "e11",
+      "page": 1,
+      "text": "메포민(Metformin) 성분이 함유된 당뇨약을 드시는 분은 검사당일과 검사 후 약 48시간 동안 투약을 중단",
+      "bbox": [
+        0.1,
+        0.762,
+        0.94,
+        0.773
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e12",
+      "page": 1,
+      "text": "당뇨환자의 경우 혈당 강하제를 복용하지 마십시오.",
+      "bbox": [
+        0.1,
+        0.785,
+        0.94,
+        0.8
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e13",
+      "page": 1,
+      "text": "천식이 있으신 분은 사용 중인 퍼프(PUFF)를 가지고 오시고",
+      "bbox": [
+        0.08,
+        0.877,
+        0.92,
+        0.892
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e14",
+      "page": 1,
+      "text": "임산부나 임신 가능성이 있는 여성은 사전에 담당의사(주치의)와 상의",
+      "bbox": [
+        0.08,
+        0.808,
+        0.94,
+        0.84
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e15",
+      "page": 1,
+      "text": "+피검사",
+      "bbox": [
+        0.78,
+        0.196,
+        0.965,
+        0.231
+      ],
+      "source": "handwritten"
+    },
+    {
+      "id": "e16",
+      "page": 1,
+      "text": "통합검사안내(T. 1599-3114)",
+      "bbox": [
+        0.56,
+        0.427,
+        0.76,
+        0.442
+      ],
+      "source": "printed"
+    }
+  ]
+}

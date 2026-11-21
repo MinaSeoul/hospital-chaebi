@@ -39,7 +39,7 @@
 | 영역 | 상태 |
 | --- | --- |
 | 저장소 | 초기화 완료 (README, `.gitignore`) |
-| 공통 JSON 스키마 | v2.0 규격 채택 (11/20 팀 회의), 코드 미반영 |
+| 공통 JSON 스키마 | v1 최종 예시 파일 기준 (규격 상세 미확정), 앱 타입에만 반영 |
 | 서버 (FastAPI) | 설계 단계 (서버 아키텍처 기본안 v0.1, 팀 검토 후 v1.0 확정 예정) |
 | 앱 (Expo) | 개발 예정 |
 | Azure 리소스 | 11/20~21 생성 계획 |
@@ -162,7 +162,7 @@ flowchart LR
 - **원문 우선:** 안내문에 없는 의료 지침을 생성하지 않습니다. 원문에서 확인할 수 없는 사항은 `병원에 문의`로 안내합니다.
 - **값을 지어내지 않음:** 가림·잘림·판독불가 값은 추정하지 않고 `needs_review`로 표시하며, `confidence`는 Document Intelligence가 실제 제공한 점수만 사용합니다.
 - **보수적 처리:** 연도가 없는 날짜(`11월 25일`)에 현재 연도를 자동으로 넣지 않습니다. 상충하는 지침은 AI가 임의로 판단하지 않고 확인 대상으로 둡니다.
-- **캘린더:** 사용자가 선택·확인한 명확한 날짜와 시각만 등록합니다. 금식·복약 시각의 상대 계산 기능은 이번 범위에서 제외합니다.
+- **캘린더:** 사용자가 확인한 명확한 일정만 등록합니다.
 - **개인 맞춤의 의미:** 환자의 건강 상태를 AI가 판단하는 것이 아니라, 환자가 등록한 안내문에 명시된 내용으로 방문 계획을 구성한다는 뜻입니다.
 
 ---
@@ -173,80 +173,67 @@ flowchart LR
 
 | 구분 | 내용 |
 | --- | --- |
-| TRAIN | 더미 문서 20장 (5명 × 4장) — Azure Studio에서 라벨링 |
-| DEV | 더미 문서 5장 (5명 × 1장) — 개발 중 오류 확인용 |
-| TEST | 공개된 실제 안내문(개인정보 가림) 목표 8건 (진료 4 + 검사 4) — 최종 성능 측정 전용, 학습·프롬프트 개선에 사용하지 않음 |
+| TRAIN | 더미 문서 20장 — Azure Studio에서 라벨링해 커스텀 모델 학습 |
+| DEV | 더미 문서 5장 |
+| TEST | 공개된 실제 안내문(개인정보 가림) 정답 8건 — 최종 평가 전용, 학습에 사용하지 않음 |
 
-- 위 수량은 11/20 팀 회의에서 채택한 안이며, 팀 내 다른 안내에는 "인당 20장" 표기도 있어 **최종 수량은 미확정**입니다.
-- 더미 양식은 4종입니다. T1 진료예약 카드형 / T2 검사예약 표형 / T3 진료예약 문장형 / T4 검사예약 + 준비 체크리스트형. 개발용 인공 양식이며 실제 병원 문서 분포를 재현했다고 주장하지 않습니다.
+- 위 수량은 팀 회의록의 단계별 완료 기준입니다. 같은 회의록에 "인당 20장" 표기도 있어 **최종 수량은 미확정**입니다.
+- 더미 양식은 4종입니다. T1 진료예약 카드형 / T2 검사예약 표형 / T3 진료예약 문장형 / T4 검사예약 + 준비 체크리스트형. 빅5 병원 실제 표본의 공통 항목을 기준으로 합니다.
 - 학습은 더미 데이터(+증강)로, 검증은 실제 데이터로 수행합니다. (1차 멘토링 피드백)
 - 학습·시연에는 실제 개인정보를 사용하지 않습니다.
-- 커스텀 학습 범위는 단일 예약 중심 문서에서 6개 필드를 찾는 Custom Neural 모델 1개입니다.
+- 커스텀 모델(Document Intelligence Custom Neural)이 추출할 6개 필드는 **예약 날짜, 예약 시각, 도착 시각, 진료과, 검사명, 장소**입니다. 준비사항·문의처는 T4 양식에서 추가로 다룹니다.
 
-| 필드 | 설명 |
+### 공통 JSON 스키마
+
+팀 간 전달 형식 이름은 `DocumentEvidence`(OCR 단계 결과)와 `VisitPlan`(해석·통합 결과)입니다. 필드 상세 규격은 아직 확정 전이며, 현재 앱은 팀 회의록에 첨부된 **공통 JSON 스키마 v1 최종 예시**(`EX_NORMAL_001_v1_final_evidence_review.json`, `schema_version: "1.0"`)를 기준으로 합니다. 예시 파일은 [`schema/examples/`](schema/examples)에 있습니다. 변경은 `변경 제안 → 양 팀 확인 → 버전 올림` 순서로만 진행합니다.
+
+문서 한 장의 분석 결과는 `document`, `events[]`, `instructions[]`, `contacts[]`, `evidence[]`로 구성됩니다.
+
+| 항목 | 내용 |
 | --- | --- |
-| `appointment_date` | 예약 날짜 |
-| `appointment_time` | 예약란에 기재된 시각 |
-| `arrival_time` | 별도로 명시된 도착 시각 |
-| `department` | 진료과 |
-| `exam_name` | 검사명 |
-| `location` | 해당 예약의 건물·층·검사실·접수처 |
+| `document` | 문서 종류, 병원, 페이지(가림 이미지 ID), 완전성 |
+| `events[]` | 일정(검사, 다음 진료 등). `fields`(날짜·진료과·검사명·장소)와 `times[]`(시각) 포함 |
+| `instructions[]` | 준비사항. 분류(`arrival`, `fasting`, `medication`, `bring`, `caution`), 원문, 적용 대상 일정, 조건, 상대 시점 |
+| `contacts[]` | 문의처 |
+| `evidence[]` | 원문 구절, 페이지, 위치(`bbox`), 인쇄·필기 구분 |
 
-한 장의 여러 예약, 필기 수정의 의미, 준비조건 해석은 커스텀 학습 범위에 넣지 않고 Vision(Azure OpenAI) 단계에서 처리합니다.
+추출된 값에는 공통으로 `confidence`, `status`, `evidence_ids`, `needs_review`, `review_reason`이 붙습니다. `needs_review`가 `true`인 값은 확인이 필요한 항목으로 표시합니다.
 
-### 공통 JSON 스키마 (v2.0)
-
-팀 간 전달 형식은 두 가지입니다. 변경은 `변경 제안 → 양 팀 확인 → 버전 올림` 순서로만 진행합니다.
-
-| 형식 | 전달 방향 | 역할 |
-| --- | --- | --- |
-| `DocumentEvidence` | OCR 팀 → Vision 팀 | 이미지·OCR·추출 후보·근거 |
-| `VisitPlan` | Vision 팀 → 앱·음성 | 예약별 일정·준비사항·확인 상태 |
-
-값 하나를 표현하는 공통 `Field` 객체:
+예시 (`EX_NORMAL_001`에서 발췌):
 
 ```json
 {
-  "value": "09:30",
-  "raw_text": "오전 9시 30분",
-  "extraction_source": "di_custom",
-  "confidence": null,
-  "status": "extracted",
-  "review_reason": null,
-  "candidates": [],
-  "evidence_ids": ["doc_01:e1"]
+  "event_id": "a1",
+  "kind": "exam",
+  "fields": {
+    "date": {
+      "value": "2023-04-17",
+      "confidence": 0.97,
+      "status": "extracted",
+      "evidence_ids": ["e1"],
+      "needs_review": false,
+      "review_reason": null
+    }
+  },
+  "times": [
+    { "kind": "appointment", "start": "11:05", "end": null,
+      "confidence": 0.96, "status": "extracted",
+      "evidence_ids": ["e5"], "needs_review": false, "review_reason": null }
+  ]
 }
 ```
 
-| 항목 | 규칙 |
-| --- | --- |
-| `value` | 날짜 `YYYY-MM-DD`, 시각 `HH:MM`, 나머지는 문자열. 불명확하면 `null` |
-| `extraction_source` | `di_custom`, `ocr_rule`, `vision`, `user`, `none` |
-| `status` | `extracted`, `needs_review`, `absent`, `user_confirmed` |
-| `evidence_ids` | 연결할 원문 근거 ID |
-
-`extracted`는 사용자 확인 완료를 의미하지 않으며, `needs_review`인 값은 확정값을 `null`로 두고 후보를 보존합니다.
-
-근거(`Evidence`) 객체:
-
 ```json
 {
-  "evidence_id": "doc_01:e1",
-  "document_id": "doc_01",
-  "file_id": "doc_01_p01",
+  "id": "e1",
   "page": 1,
-  "text": "예약 시각: 오전 9시 30분",
-  "bbox": null,
+  "text": "예약일시: 2023년04월17일(월요일)",
+  "bbox": [0.175, 0.342, 0.458, 0.369],
   "source": "printed"
 }
 ```
 
-`bbox`는 가림 이미지 기준 `[왼쪽, 위, 오른쪽, 아래]`의 0~1 좌표입니다. `schema_version`은 `2.0`, `timezone`은 `Asia/Seoul`입니다.
-
-| 구조 | 주요 항목 |
-| --- | --- |
-| `DocumentEvidence` | `schema_version`, `document_id`, `document_type`, `custom_model_id`, `pages[]`, `field_hints`, `evidence[]` |
-| `VisitPlan` | `schema_version`, `plan_id`, `timezone`, `source_document_ids[]`, `events[]`, `instructions[]`, `contacts[]`, `evidence[]`, `issues[]` |
+`bbox`는 `[왼쪽, 위, 오른쪽, 아래]` 순서의 0~1 좌표입니다.
 
 ---
 
@@ -312,7 +299,7 @@ hospital-chaebi/
 ├─ server/
 │  ├─ main.py            # /health, 라우터 등록, API 키 검사, CORS
 │  ├─ routers/           # documents · speech · plans · ask
-│  ├─ schemas/           # v2.0 규격 Pydantic 모델
+│  ├─ schemas/           # 공통 JSON 규격 Pydantic 모델
 │  ├─ services/          # Azure 호출 공통 코드 (Blob, DI, OpenAI, Speech)
 │  └─ requirements.txt
 ├─ app/                  # Expo 앱
@@ -393,7 +380,6 @@ hospital-chaebi/
 | 자유로운 의료 상담 | 이번 범위에서 제외 |
 | 개인화 · 고령 사용자 음성 학습(Whisper 등) | 이번 범위에서 제외, 확장 방향으로 제시 |
 | 병원 기관 연계형 서비스 | 공식 안내문 검수, QR 등 |
-| 금식·복약 시각의 상대 계산 자동화 | 이번 범위에서 제외 |
 
 문서 범위는 14종에서 **진료·검사 예약 2종**으로 축소했습니다. 입원·소견류는 비정형·도장·서명으로 인식 난이도가 높습니다.
 
