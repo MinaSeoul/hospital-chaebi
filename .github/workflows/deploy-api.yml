@@ -26,7 +26,6 @@ jobs:
       contents: read
       id-token: write
     env:
-      AZURE_CORE_OUTPUT: none
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - name: Check out source
