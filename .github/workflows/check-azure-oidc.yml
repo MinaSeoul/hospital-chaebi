@@ -1,0 +1,34 @@
+name: Check Azure OIDC
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  check-oidc:
+    if: github.repository == 'MinaSeoul/hospital-chaebi' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AZURE_CORE_OUTPUT: none
+    steps:
+      - name: Log in to Azure with OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify existing web app read access
+        shell: bash
+        run: |
+          az webapp show \
+            --resource-group smu-team4 \
+            --name hospitalchaebi-api \
+            --query name \
+            --output none \
+            --only-show-errors
+          echo "OIDC login and web app read access succeeded."
