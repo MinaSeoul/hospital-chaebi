@@ -1,0 +1,316 @@
+/**
+ * VisitPlan(서버/예시 JSON) → 화면용 모델 변환.
+ *
+ * 공통 JSON 규격이 확정되지 않았으므로, 화면은 VisitPlan을 직접 읽지 않고
+ * 이 파일이 만든 PlanView만 사용한다. 규격이 바뀌면 이 파일만 수정한다.
+ *
+ * 원칙
+ * - 원문에 없는 값(날짜·시각·안내)을 만들지 않는다. 값이 없으면 null로 두고 화면이 "확인 필요"로 표시한다.
+ * - 금식·접수 시각 같은 상대 시점을 시계 시각으로 계산하지 않는다. 원문 문장을 그대로 보여 준다.
+ */
+import type {
+  Contact,
+  Evidence,
+  Field,
+  Instruction,
+  VisitEvent,
+  VisitPlan,
+} from '../../types/visitPlan';
+
+/* ───────── 화면용 타입 ───────── */
+
+export interface ReviewInfo {
+  needsReview: boolean;
+  /** 쉬운 한국어 안내. 확인이 필요 없으면 null */
+  message: string | null;
+}
+
+export interface EvidenceView {
+  id: string;
+  text: string;
+  /** 인쇄 / 손글씨 */
+  sourceLabel: string | null;
+}
+
+export interface FieldView {
+  label: string;
+  /** 값이 없으면 null (화면에서 "확인이 필요해요"로 표시) */
+  text: string | null;
+  review: ReviewInfo;
+  evidence: EvidenceView[];
+}
+
+export interface TimeView {
+  label: string;
+  text: string | null;
+  review: ReviewInfo;
+  evidence: EvidenceView[];
+}
+
+export interface InstructionView {
+  id: string;
+  categoryLabel: string;
+  /** 금식·복약·주의사항처럼 꼭 지켜야 하는 항목 */
+  important: boolean;
+  text: string;
+  /** "해당하는 경우" 조건. 없으면 null */
+  condition: string | null;
+  review: ReviewInfo;
+  evidence: EvidenceView[];
+}
+
+export interface EventView {
+  id: string;
+  kindLabel: string;
+  title: string;
+  /** 예: "4월 17일 (월)". 값이 없으면 null */
+  dateText: string | null;
+  /** 예: "2023년" */
+  yearText: string | null;
+  dateReview: ReviewInfo;
+  dateEvidence: EvidenceView[];
+  times: TimeView[];
+  /** 진료과·장소 등 날짜·시각 외 항목. 데이터에 있는 항목만 포함한다. */
+  details: FieldView[];
+  /** 이 일정에 연결된 준비사항 */
+  instructions: InstructionView[];
+  /** 이 일정에서 확인이 필요한 항목 수 */
+  reviewCount: number;
+}
+
+export interface ContactView {
+  label: string;
+  value: string;
+  review: ReviewInfo;
+}
+
+export interface PlanView {
+  planId: string;
+  hospital: string | null;
+  events: EventView[];
+  /** 어느 일정의 안내인지 분명하지 않은 항목 */
+  unlinkedInstructions: InstructionView[];
+  contacts: ContactView[];
+  /** 문서 전체에서 확인이 필요한 항목 수 */
+  reviewCount: number;
+}
+
+/* ───────── 라벨 ───────── */
+
+const EVENT_KIND_LABEL: Record<string, string> = {
+  exam: '검사',
+  next_visit: '다음 진료',
+};
+
+const TIME_KIND_LABEL: Record<string, string> = {
+  appointment: '예약 시간',
+};
+
+const CATEGORY_LABEL: Record<string, string> = {
+  arrival: '접수·도착',
+  fasting: '금식',
+  medication: '복약',
+  bring: '준비물',
+  caution: '주의사항',
+};
+
+const IMPORTANT_CATEGORIES = new Set(['fasting', 'medication', 'caution']);
+
+const FIELD_LABEL: Record<string, string> = {
+  department: '진료과',
+  exam_name: '검사명',
+  location: '장소',
+};
+
+/** 화면에 표시할 순서 (date, exam_name은 별도 영역에서 표시) */
+const DETAIL_ORDER = ['department', 'location'] as const;
+
+const SOURCE_LABEL: Record<string, string> = {
+  printed: '인쇄',
+  handwritten: '손글씨',
+};
+
+const REVIEW_MESSAGE: Record<string, string> = {
+  insufficient_evidence: '원문에서 모두 확인되지 않았어요. 원문을 꼭 확인해 주세요.',
+  unclear_event_link: '어느 일정의 안내인지 분명하지 않아요. 병원에 확인해 주세요.',
+};
+const REVIEW_MESSAGE_DEFAULT = '정확하지 않을 수 있어요. 원문을 확인해 주세요.';
+
+/* ───────── 포맷 ───────── */
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** "YYYY-MM-DD" → { dateText: "4월 17일 (월)", yearText: "2023년" }. 형식이 다르면 null */
+export function formatDate(value: string | null): { dateText: string; yearText: string } | null {
+  if (!value) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(Date.UTC(year, month - 1, day));
+  // 존재하지 않는 날짜(예: 2월 30일)는 표시하지 않는다.
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+    return null;
+  }
+  return {
+    dateText: `${month}월 ${day}일 (${WEEKDAYS[d.getUTCDay()]})`,
+    yearText: `${year}년`,
+  };
+}
+
+/** "HH:MM" → "오전 11:05" / "오후 1:30". 형식이 다르면 null */
+export function formatTime(value: string | null): string | null {
+  if (!value) return null;
+  const m = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = m[2];
+  if (h > 23 || Number(min) > 59) return null;
+  const period = h < 12 ? '오전' : '오후';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${period} ${h12}:${min}`;
+}
+
+/* ───────── 변환 ───────── */
+
+function toReview(item: { needs_review: boolean; review_reason: string | null }): ReviewInfo {
+  if (!item.needs_review) return { needsReview: false, message: null };
+  return {
+    needsReview: true,
+    message: (item.review_reason && REVIEW_MESSAGE[item.review_reason]) || REVIEW_MESSAGE_DEFAULT,
+  };
+}
+
+function toEvidence(ids: string[], byId: Map<string, Evidence>): EvidenceView[] {
+  const out: EvidenceView[] = [];
+  for (const id of ids) {
+    const e = byId.get(id);
+    if (!e) continue;
+    out.push({ id: e.id, text: e.text, sourceLabel: SOURCE_LABEL[e.source] ?? null });
+  }
+  return out;
+}
+
+function toFieldView(key: string, f: Field, byId: Map<string, Evidence>): FieldView {
+  return {
+    label: FIELD_LABEL[key] ?? key,
+    text: f.value && f.value.trim() !== '' ? f.value : null,
+    review: toReview(f),
+    evidence: toEvidence(f.evidence_ids, byId),
+  };
+}
+
+function toTimeView(t: VisitEvent['times'][number], byId: Map<string, Evidence>): TimeView {
+  const start = formatTime(t.start);
+  const end = formatTime(t.end);
+  const text = start && end ? `${start} ~ ${end}` : start;
+  return {
+    label: TIME_KIND_LABEL[t.kind] ?? '시간',
+    text: text ?? null,
+    review: toReview(t),
+    evidence: toEvidence(t.evidence_ids, byId),
+  };
+}
+
+function toInstructionView(i: Instruction, byId: Map<string, Evidence>): InstructionView {
+  return {
+    id: i.instruction_id,
+    categoryLabel: CATEGORY_LABEL[i.category] ?? '안내',
+    important: IMPORTANT_CATEGORIES.has(i.category),
+    text: i.text,
+    condition: i.condition && i.condition.trim() !== '' ? i.condition : null,
+    review: toReview(i),
+    evidence: toEvidence(i.evidence_ids, byId),
+  };
+}
+
+function eventTitle(e: VisitEvent, examName: FieldView | undefined): string {
+  if (examName?.text) return examName.text;
+  return EVENT_KIND_LABEL[e.kind] ?? '일정';
+}
+
+function toEventView(
+  e: VisitEvent,
+  instructions: Instruction[],
+  byId: Map<string, Evidence>,
+): EventView {
+  const fields = e.fields ?? {};
+  const examName = fields.exam_name ? toFieldView('exam_name', fields.exam_name, byId) : undefined;
+
+  const dateField = fields.date;
+  const formatted = dateField ? formatDate(dateField.value) : null;
+
+  const details: FieldView[] = [];
+  for (const key of DETAIL_ORDER) {
+    const f = fields[key];
+    if (f) details.push(toFieldView(key, f, byId));
+  }
+
+  const times = (e.times ?? []).map((t) => toTimeView(t, byId));
+  const linked = instructions
+    .filter((i) => i.applies_to?.includes(e.event_id))
+    .map((i) => toInstructionView(i, byId));
+
+  const reviewCount =
+    (dateField?.needs_review ? 1 : 0) +
+    (examName?.review.needsReview ? 1 : 0) +
+    details.filter((d) => d.review.needsReview).length +
+    times.filter((t) => t.review.needsReview).length +
+    linked.filter((i) => i.review.needsReview).length;
+
+  return {
+    id: e.event_id,
+    kindLabel: EVENT_KIND_LABEL[e.kind] ?? '일정',
+    title: eventTitle(e, examName),
+    dateText: formatted?.dateText ?? null,
+    yearText: formatted?.yearText ?? null,
+    dateReview: dateField ? toReview(dateField) : { needsReview: false, message: null },
+    dateEvidence: dateField ? toEvidence(dateField.evidence_ids, byId) : [],
+    times,
+    details,
+    instructions: linked,
+    reviewCount,
+  };
+}
+
+function toContactView(c: Contact): ContactView {
+  return { label: c.label, value: c.value, review: toReview(c) };
+}
+
+/** 날짜 → 시각 순. 날짜가 없는 일정은 뒤로 보낸다. */
+function sortKey(e: VisitEvent): string {
+  const date = e.fields?.date?.value ?? '9999-99-99';
+  const time = e.times?.[0]?.start ?? '99:99';
+  return `${date} ${time}`;
+}
+
+export function toPlanView(plan: VisitPlan): PlanView {
+  const byId = new Map(plan.evidence.map((e) => [e.id, e]));
+
+  const events = [...plan.events]
+    .sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
+    .map((e) => toEventView(e, plan.instructions, byId));
+
+  const unlinkedInstructions = plan.instructions
+    .filter((i) => !i.applies_to || i.applies_to.length === 0)
+    .map((i) => toInstructionView(i, byId));
+
+  const contacts = plan.contacts.map(toContactView);
+
+  // 준비사항은 여러 일정에 연결될 수 있어 중복 집계하지 않는다.
+  const eventItemCount = events.reduce(
+    (sum, e) => sum + e.reviewCount - e.instructions.filter((i) => i.review.needsReview).length,
+    0,
+  );
+  const instructionCount = plan.instructions.filter((i) => i.needs_review).length;
+  const reviewCount =
+    eventItemCount + instructionCount + contacts.filter((c) => c.review.needsReview).length;
+
+  return {
+    planId: plan.document_id,
+    hospital: plan.document.hospital,
+    events,
+    unlinkedInstructions,
+    contacts,
+    reviewCount,
+  };
+}
