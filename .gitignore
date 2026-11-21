@@ -236,3 +236,5 @@ web-build/
 *.p12
 *.key
 *.mobileprovision
+/app/ios/
+/app/android/

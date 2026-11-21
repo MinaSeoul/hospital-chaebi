@@ -4,11 +4,15 @@
   "main": "index.ts",
   "dependencies": {
     "expo": "~58.0.26",
+    "expo-dev-client": "~58.0.21",
+    "expo-modules-core": "~58.1.0",
     "expo-status-bar": "~58.0.5",
     "react": "19.3.0",
-    "react-native": "0.88.1"
+    "react-native": "0.88.1",
+    "react-native-document-scanner-plugin": "2.0.4"
   },
   "devDependencies": {
+    "@types/node": "^24.19.2",
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3"
   },
@@ -16,7 +20,18 @@
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "start:go": "expo start --go",
+    "start:dev": "expo start --dev-client",
+    "ios:device": "expo run:ios --device",
+    "android:device": "expo run:android --device",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.tests.json && node --test build/tests/__tests__/*.test.js"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "11.0.1"
+    }
+  }
 }
