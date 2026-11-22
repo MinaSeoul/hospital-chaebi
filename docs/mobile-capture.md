@@ -31,7 +31,12 @@ npm run ios:device
 | 개인정보 탐지 | `redaction/piiDetector.ts`, 여러 페이지의 인식 결과를 함께 검사 |
 | 가림·전송 | `redact` → `redact-edit` → `redact-complete`. 가림을 합친 JPEG만 전송 |
 
-iOS OCR 호환 수정은 `app/patches/`에 있으며 `npm ci` 시 적용된다.
+iOS 호환 수정은 `app/patches/`에 있으며 `npm ci`의 `postinstall`에서 함께 적용된다.
+
+- `react-native-nitro-ocr+0.1.0-beta.0.patch`: Apple Vision API와 한국어 단어 좌표 처리 호환 수정.
+- `react-native-nitro-modules+0.35.10.patch`: React Native 0.88의 `installJSIBindingsWithRuntime:callInvoker:` 초기화 콜백을 기존 Nitro 설치 코드로 연결한다. 이 패치가 없으면 iOS 빌드는 성공해도 첫 OCR 실행에서 `installJSIBindingsWithRuntime: was not called` 오류가 발생한다.
+
+Nitro 패치 적용 후 iOS 개발 앱을 다시 빌드·설치해야 한다.
 
 `documentCapture.capture(maxPages)`는 보정본 `{ uri, width, height }[]`를 반환한다. OCR은 호출하지 않는다. 한 번에 최대 5장. 일부 파일 준비 실패 시 `failedPages`에 촬영 순서를 반환한다.
 
@@ -45,6 +50,7 @@ iOS OCR 호환 수정은 `app/patches/`에 있으며 `npm ci` 시 적용된다.
 - 상태: `pending`, `processing`, `succeeded`, `empty`, `failed`. 빈 결과·실패는 직접 확인하기 전까지 다음 단계 차단.
 - 수동 수정은 자동 탐지를 다시 실행해도 유지. 가림 변경 시 이전 출력은 전송 불가.
 - `getRedactedFiles()`로 모든 페이지의 최신 가림 출력 확인 후 전송. 가림 전 이미지·OCR 텍스트는 전송하지 않는다.
+- 모든 원본 이미지가 표시된 뒤에만 가림 이미지를 생성한다. 사진 교체·로딩 실패·화면 해제 시 해당 이미지의 준비 상태를 지운다.
 
 서버 Azure OCR은 가린 문서의 정보 추출용이며 기기 내 개인정보 탐지와 별개다.
 

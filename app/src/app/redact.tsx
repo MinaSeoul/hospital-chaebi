@@ -25,12 +25,42 @@ function ocrMessage(page: CapturedPage) {
   return '글씨를 읽지 못했어요. 다시 읽거나 가릴 곳을 직접 확인해 주세요.';
 }
 
+// Cached iOS images can emit onLoadStart after onLoad.
+function CaptureSourceImage({ pageId, uri, onReadyChange }: {
+  pageId: string;
+  uri: string;
+  onReadyChange: (pageId: string, uri: string, ready: boolean) => void;
+}) {
+  const ready = useRef(false);
+  useLayoutEffect(() => {
+    onReadyChange(pageId, uri, ready.current);
+    return () => onReadyChange(pageId, uri, false);
+  }, [pageId, uri, onReadyChange]);
+  return <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="stretch"
+    onLoad={() => {
+      ready.current = true;
+      onReadyChange(pageId, uri, true);
+    }}
+    onError={() => {
+      ready.current = false;
+      onReadyChange(pageId, uri, false);
+      Alert.alert('사진을 열지 못했어요', '이전 화면에서 사진을 다시 추가해 주세요.');
+    }}/>;
+}
+
 export default function Redact() {
   const { pages, notice } = useImageSession();
   const { width: windowWidth } = useWindowDimensions();
   const pageRefs = useRef(new Map<string, ComponentRef<typeof View>>());
-  const loaded = useRef(new Set<string>());
+  const loaded = useRef(new Map<string, string>());
   const [, setImageVersion] = useState(0);
+  const setImageReady = useCallback((pageId: string, uri: string, ready: boolean) => {
+    const wasReady = loaded.current.get(pageId) === uri;
+    if (ready === wasReady) return;
+    if (ready) loaded.current.set(pageId, uri);
+    else loaded.current.delete(pageId);
+    setImageVersion(value => value + 1);
+  }, []);
   const [blacking, setBlacking] = useState(false);
   const busy = useRef(false);
   const renderedBlackMasks = useRef<(() => void) | null>(null);
@@ -60,7 +90,7 @@ export default function Redact() {
 
   const blackOut = async () => {
     const snapshot = getImageSession().pages;
-    if (busy.current || !canFinalizePages(snapshot) || !snapshot.every(page => loaded.current.has(page.id))) return;
+    if (busy.current || !canFinalizePages(snapshot) || !snapshot.every(page => loaded.current.get(page.id) === page.source.uri)) return;
     busy.current = true;
     const masksCommitted = new Promise<void>(resolve => { renderedBlackMasks.current = resolve; });
     setBlacking(true);
@@ -107,7 +137,7 @@ export default function Redact() {
   const kinds = foundKinds(pages);
   const autoCount = pages.reduce((sum, page) => sum + page.masks.filter(mask => mask.kind !== 'stroke' && mask.source === 'automatic').length, 0);
   const cardWidth = windowWidth - spacing.md * 2 - spacing.sm * 2;
-  const imagesReady = pages.every(page => loaded.current.has(page.id));
+  const imagesReady = pages.every(page => loaded.current.get(page.id) === page.source.uri);
   return <View style={styles.fill}>
     <Stack.Screen options={{ gestureEnabled: !blacking, headerBackVisible: !blacking }}/>
     <Screen scrollEnabled={!blacking}>
@@ -124,10 +154,8 @@ export default function Redact() {
           <Text style={styles.pageLabel}>{index + 1}장 / {pages.length}장</Text>
           <View ref={node => { if (node) pageRefs.current.set(page.id, node); else pageRefs.current.delete(page.id); }}
             collapsable={false} style={{ width: cardWidth, height }}>
-            <Image source={{ uri: page.source.uri }} style={StyleSheet.absoluteFill} resizeMode="stretch"
-              onLoadStart={() => { loaded.current.delete(page.id); setImageVersion(value => value + 1); }}
-              onLoad={() => { loaded.current.add(page.id); setImageVersion(value => value + 1); }}
-              onError={() => { loaded.current.delete(page.id); setImageVersion(value => value + 1); Alert.alert('사진을 열지 못했어요', '이전 화면에서 사진을 다시 추가해 주세요.'); }}/>
+            <CaptureSourceImage key={`${page.id}:${page.source.uri}`} pageId={page.id}
+              uri={page.source.uri} onReadyChange={setImageReady}/>
             <MaskLayer masks={page.masks} width={cardWidth} height={height} variant={blacking ? 'black' : 'highlight'}/>
           </View>
           {message ? <Text style={styles.noticeText}>{message}</Text> : null}
