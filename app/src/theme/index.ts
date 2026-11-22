@@ -14,7 +14,7 @@ export const colors = {
   /** 카드 배경 */
   card: '#FFFFFF',
   text: '#191F28',
-  textSub: '#4E5968',
+  textSub: '#3F4B5C',
   /** 구분선 */
   border: '#E5E8EB',
 
@@ -42,41 +42,41 @@ export const colors = {
 
 export const fontSize = {
   /** 라벨·보조 설명 */
-  caption: 14,
+  caption: 15,
   /** 본문 */
-  body: 16,
+  body: 17,
   /** 핵심 값(장소, 항목 제목) */
-  bodyLarge: 17,
+  bodyLarge: 18,
   /** 섹션 제목 */
-  heading: 18,
+  heading: 20,
   /** 화면·카드 제목 */
   title: 22,
 } as const;
 
 export const lineHeight = {
-  caption: 20,
-  body: 24,
-  bodyLarge: 26,
-  heading: 26,
+  caption: 22,
+  body: 26,
+  bodyLarge: 28,
+  heading: 29,
   title: 30,
 } as const;
 
 /**
- * 안내·일정 흐름(결과 → 하루 일정 → 확인 필요 → 준비물 → 원문 → 읽어 주기 → 달력)의 글자 크기.
+ * 안내·일정 흐름(홈 → 캘린더 → 일정표 → 상세 안내, 일정 입력)의 글자 크기.
  * 고령층도 편하게 읽도록 본문은 18px을 기본으로 한다.
- * 위의 fontSize/lineHeight는 다른 화면(촬영·가림)이 쓰고 있어 값을 바꾸지 않았다.
+ * 위의 fontSize/lineHeight(촬영·가림 화면도 사용)도 읽기 편하도록 한 단계씩 키우고, 보조 글자색을 진하게 했다.
  */
 export const typo = {
   /** 화면 맨 위 결론 문장 */
   display: { fontSize: 28, lineHeight: 38 },
   /** 날짜·시간 같은 핵심 값 */
-  title: { fontSize: 22, lineHeight: 30 },
+  title: { fontSize: 22, lineHeight: 31 },
   /** 카드 제목, 버튼 */
-  heading: { fontSize: 20, lineHeight: 28 },
+  heading: { fontSize: 20, lineHeight: 29 },
   /** 본문 */
-  body: { fontSize: 18, lineHeight: 27 },
+  body: { fontSize: 18, lineHeight: 29 },
   /** 라벨·배지·보조 설명 (이보다 작게 쓰지 않는다) */
-  small: { fontSize: 15, lineHeight: 22 },
+  small: { fontSize: 16, lineHeight: 24 },
 } as const;
 
 /** 큰 버튼 높이 */

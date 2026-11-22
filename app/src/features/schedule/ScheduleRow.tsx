@@ -53,7 +53,7 @@ export function ScheduleRow({
         <Text style={[styles.sub, !item.timeText && styles.subMissing]}>{sub}</Text>
         <View style={styles.badges}>
           {distance ? <Badge label={distance} tone="primary" /> : null}
-          <Badge label={item.sourceLabel} tone={item.kind === 'manual' ? 'success' : 'primary'} />
+          {item.kind === 'manual' ? <Badge label="직접 입력" tone="success" /> : null}
           {item.reviewCount > 0 ? <Badge label={`확인 필요 ${item.reviewCount}`} tone="caution" /> : null}
         </View>
       </View>
@@ -76,12 +76,12 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.9 },
   dateCol: { width: 64, alignItems: 'center', paddingVertical: 8, borderRadius: radius.button, backgroundColor: colors.primarySoft },
   month: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.primary },
-  day: { fontSize: 28, lineHeight: 34, fontWeight: '800', color: colors.primary },
+  day: { fontSize: 28, lineHeight: 34, fontWeight: '700', color: colors.primary },
   weekday: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.primary },
-  noDate: { textAlign: 'center', fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '800', color: colors.caution },
+  noDate: { textAlign: 'center', fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.caution },
   body: { flex: 1, gap: 4 },
   titleRow: { flexDirection: 'row', alignItems: 'center' },
-  title: { flexShrink: 1, fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '800', color: colors.text },
+  title: { flexShrink: 1, fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
   sub: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
   subMissing: { color: colors.caution },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },

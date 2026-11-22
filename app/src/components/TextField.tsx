@@ -42,7 +42,7 @@ export function TextField({
 
 const styles = StyleSheet.create({
   box: { gap: 8 },
-  label: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '800', color: colors.text },
+  label: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.text },
   required: { fontSize: typo.small.fontSize, fontWeight: '700', color: colors.primary },
   optional: { fontSize: typo.small.fontSize, fontWeight: '600', color: colors.textSub },
   input: {

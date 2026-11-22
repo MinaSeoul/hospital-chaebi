@@ -21,7 +21,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textSub,
         tabBarStyle: { height: 68, paddingTop: 6, paddingBottom: 8, backgroundColor: colors.card, borderTopColor: colors.border },
-        tabBarLabelStyle: { fontSize: typo.small.fontSize, fontWeight: '800' },
+        tabBarLabelStyle: { fontSize: typo.small.fontSize, fontWeight: '700' },
         sceneStyle: { backgroundColor: colors.background },
       }}
     >

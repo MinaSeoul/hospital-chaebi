@@ -19,7 +19,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: typo.display.fontSize,
     lineHeight: typo.display.lineHeight,
-    fontWeight: '800',
+    fontWeight: '700',
     color: colors.text,
   },
   subtitle: {

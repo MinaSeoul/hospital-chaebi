@@ -82,6 +82,6 @@ export default function AddScheduleScreen() {
 
 const styles = StyleSheet.create({
   picked: { padding: 14, borderRadius: radius.button, backgroundColor: colors.primarySoft },
-  pickedText: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight, fontWeight: '800', color: colors.primary },
+  pickedText: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight, fontWeight: '700', color: colors.primary },
   optional: { gap: spacing.md, marginTop: spacing.sm },
 });

@@ -121,6 +121,6 @@ const styles = StyleSheet.create({
   },
   count: { fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.textSub },
   confirm: { gap: 12, padding: 16, borderRadius: 16, backgroundColor: colors.dangerBg },
-  confirmText: { fontSize: fontSize.heading, lineHeight: lineHeight.heading, fontWeight: '800', color: colors.danger },
+  confirmText: { fontSize: fontSize.heading, lineHeight: lineHeight.heading, fontWeight: '700', color: colors.danger },
   empty: { fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.text },
 });

@@ -79,11 +79,11 @@ function Row({ label, value, missing = false }: { label: string; value: string; 
 const styles = StyleSheet.create({
   body: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.text },
   card: { gap: spacing.sm },
-  title: { fontSize: typo.display.fontSize - 4, lineHeight: 34, fontWeight: '800', color: colors.text },
+  title: { fontSize: typo.display.fontSize - 4, lineHeight: 34, fontWeight: '700', color: colors.text },
   row: { gap: 2 },
   label: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.textSub },
   value: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
   missing: { color: colors.caution },
   confirm: { gap: spacing.sm, padding: spacing.md, borderRadius: 16, backgroundColor: colors.dangerBg },
-  confirmText: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '800', color: colors.danger },
+  confirmText: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.danger },
 });

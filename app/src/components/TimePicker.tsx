@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   segmentOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  segmentText: { fontSize: typo.body.fontSize, fontWeight: '800', color: colors.text },
+  segmentText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.text },
   segmentTextOn: { color: colors.primary },
   stepper: {
     flex: 1,
@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.border,
   },
-  stepValue: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight, fontWeight: '800', color: colors.text },
+  stepValue: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight, fontWeight: '700', color: colors.text },
   stepUnit: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.textSub },
   stepButton: {
     width: 48,
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepButtonText: { fontSize: 28, lineHeight: 32, fontWeight: '800', color: colors.primary },
+  stepButtonText: { fontSize: 28, lineHeight: 32, fontWeight: '700', color: colors.primary },
   chip: {
     alignSelf: 'flex-start',
     minHeight: 48,
@@ -174,6 +174,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipText: { fontSize: typo.small.fontSize, fontWeight: '800', color: colors.text },
+  chipText: { fontSize: typo.small.fontSize, fontWeight: '700', color: colors.text },
   pressed: { opacity: 0.85 },
 });
