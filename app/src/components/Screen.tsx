@@ -13,5 +13,6 @@ export function Screen({ children, scrollEnabled = true }: {
 }
 const styles = StyleSheet.create({
     scroll: { flex: 1, backgroundColor: colors.background },
-    content: { padding: spacing.md, gap: spacing.md },
+    // 넓은 화면(웹·태블릿)에서는 가운데에 읽기 좋은 폭으로 모은다.
+    content: { padding: spacing.md, gap: spacing.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
 });
