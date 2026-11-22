@@ -21,6 +21,7 @@ export function DateConfirm({
   currentKey,
   evidenceText,
   needsDate,
+  confirmed = false,
 }: {
   planId: string;
   eventId: string;
@@ -29,6 +30,8 @@ export function DateConfirm({
   evidenceText: string;
   /** true: 날짜가 비어 있음 / false: 날짜는 있지만 확인이 필요함 */
   needsDate: boolean;
+  /** 이미 사용자가 날짜를 확인한 경우: 다시 바꿀 수 있게만 한다 */
+  confirmed?: boolean;
 }) {
   const today = todayKey();
   const initial = currentKey ?? guessDateFromText(evidenceText, new Date()) ?? today;
@@ -42,11 +45,19 @@ export function DateConfirm({
   if (!open) {
     return (
       <Card style={styles.card}>
-        <Text style={styles.title}>{needsDate ? '날짜를 알 수 없어요' : '날짜를 확인해 주세요'}</Text>
-        <Text style={styles.body}>
-          원문을 보고 날짜를 직접 골라 주세요. 고른 날짜는 이 휴대폰에만 저장돼요.
+        <Text style={styles.title}>
+          {confirmed ? '직접 확인한 날짜예요' : needsDate ? '날짜를 알 수 없어요' : '날짜를 확인해 주세요'}
         </Text>
-        <Button label={needsDate ? '날짜 고르기' : '날짜 바꾸기'} onPress={() => setOpen(true)} />
+        <Text style={styles.body}>
+          {confirmed
+            ? '날짜가 틀렸다면 다시 고를 수 있어요. 날짜를 바꾸면 설정한 알림은 꺼져요.'
+            : '원문을 보고 날짜를 직접 골라 주세요. 고른 날짜는 이 휴대폰에만 저장돼요.'}
+        </Text>
+        <Button
+          label={needsDate ? '날짜 고르기' : '날짜 바꾸기'}
+          variant={confirmed ? 'outline' : 'primary'}
+          onPress={() => setOpen(true)}
+        />
       </Card>
     );
   }

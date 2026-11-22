@@ -9,6 +9,8 @@ import { Notice } from '../../../../components/Notice';
 import { Screen } from '../../../../components/Screen';
 import { SectionTitle } from '../../../../components/SectionTitle';
 import { useChecklist } from '../../../../features/checklist/checklistStore';
+import { useDateEdits } from '../../../../features/plan/planStore';
+import { editKey } from '../../../../features/plan/planEdits';
 import { DateConfirm } from '../../../../features/plan/DateConfirm';
 import { ContactsCard } from '../../../../features/plan/ContactsCard';
 import { EventHero } from '../../../../features/plan/EventHero';
@@ -26,6 +28,7 @@ export default function EventDetailScreen() {
   const { planId, eventId } = useLocalSearchParams<{ planId: string; eventId: string }>();
   const { status, view, errorMessage, retry } = usePlanView(planId);
   const { isDone, toggleDone } = useChecklist(planId ?? '');
+  const edits = useDateEdits();
 
   if (status !== 'ready' || !view) {
     return (
@@ -64,13 +67,14 @@ export default function EventDetailScreen() {
       />
       <EventHero event={event} hospital={view.hospital} />
 
-      {!event.dateKey || event.dateReview.needsReview ? (
+      {!event.dateKey || event.dateReview.needsReview || edits[editKey(view.planId, event.id)] ? (
         <DateConfirm
           planId={view.planId}
           eventId={event.id}
           currentKey={event.dateKey}
           evidenceText={event.dateEvidence.map((d) => d.text).join(' ')}
           needsDate={!event.dateKey}
+          confirmed={!!edits[editKey(view.planId, event.id)]}
         />
       ) : null}
 
