@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Button } from '../../../../components/Button';
 import { Card } from '../../../../components/Card';
 import { AddToPhoneCalendar } from '../../../../features/calendar/AddToPhoneCalendar';
 import { draftFromEvent } from '../../../../features/calendar/phoneEventDraft';
@@ -67,15 +68,21 @@ export default function EventDetailScreen() {
       />
       <EventHero event={event} hospital={view.hospital} />
 
-      {!event.dateKey || event.dateReview.needsReview || edits[editKey(view.planId, event.id)] ? (
+      {!event.dateKey || event.dateReview.needsReview || edits[editKey(view.planId, event.id)]?.dateKey !== undefined ? (
         <DateConfirm
           planId={view.planId}
           eventId={event.id}
           currentKey={event.dateKey}
           evidenceText={event.dateEvidence.map((d) => d.text).join(' ')}
           needsDate={!event.dateKey}
-          confirmed={!!edits[editKey(view.planId, event.id)]}
+          confirmed={edits[editKey(view.planId, event.id)]?.dateKey !== undefined}
         />
+      ) : null}
+
+      <Button label="일정 수정" variant="outline" size="large"
+        onPress={() => router.push(`/result/${planId}/event/${event.id}/edit`)} />
+      {edits[editKey(view.planId, event.id)] ? (
+        <Text style={styles.body}>직접 수정한 일정이에요. 원문 보기에는 처음 받은 안내가 표시돼요.</Text>
       ) : null}
 
       <ReminderSettings

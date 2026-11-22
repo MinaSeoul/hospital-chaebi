@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -7,6 +7,7 @@ import { MonthCalendar } from '../../components/MonthCalendar';
 import { parseDateKey, todayKey } from '../schedule/dateUtils';
 import { formatDate } from './viewModel';
 import { confirmDate } from './planStore';
+import { CALENDAR_EDIT_NOTE, showReminderResult } from '../schedule/editFeedback';
 import { guessDateFromText } from './planEdits';
 import { colors, fontSize, lineHeight } from '../../theme';
 
@@ -37,6 +38,7 @@ export function DateConfirm({
   const initial = currentKey ?? guessDateFromText(evidenceText, new Date()) ?? today;
   const parsed = parseDateKey(initial) ?? parseDateKey(today)!;
   const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [month, setMonth] = useState({ year: parsed.year, month: parsed.month });
   const [selected, setSelected] = useState<string | null>(currentKey ?? guessDateFromText(evidenceText, new Date()));
 
@@ -50,13 +52,19 @@ export function DateConfirm({
         </Text>
         <Text style={styles.body}>
           {confirmed
-            ? '날짜가 틀렸다면 다시 고를 수 있어요. 날짜를 바꾸면 설정한 알림은 꺼져요.'
+            ? '날짜가 틀렸다면 다시 고를 수 있어요. 설정한 알림도 새 날짜에 맞춰 바뀌어요.'
             : '원문을 보고 날짜를 직접 골라 주세요. 고른 날짜는 이 휴대폰에만 저장돼요.'}
         </Text>
         <Button
           label={needsDate ? '날짜 고르기' : '날짜 바꾸기'}
           variant={confirmed ? 'outline' : 'primary'}
-          onPress={() => setOpen(true)}
+          onPress={() => {
+            const next = currentKey ?? guessDateFromText(evidenceText, new Date());
+            const date = parseDateKey(next ?? today)!;
+            setSelected(next);
+            setMonth({ year: date.year, month: date.month });
+            setOpen(true);
+          }}
         />
       </Card>
     );
@@ -78,16 +86,21 @@ export function DateConfirm({
           {selectedText ? `${selectedText.yearText} ${selectedText.dateText}` : '날짜를 눌러 골라 주세요.'}
         </Text>
       </View>
+      <Text style={styles.body}>{CALENDAR_EDIT_NOTE}</Text>
       <Button
-        label="이 날짜로 확인했어요"
-        disabled={!selected}
+        label={saving ? '저장하고 있어요' : '이 날짜로 확인했어요'}
+        disabled={!selected || saving}
         onPress={() => {
-          if (!selected) return;
-          void confirmDate(planId, eventId, selected);
-          setOpen(false);
+          if (!selected || saving) return;
+          setSaving(true);
+          void confirmDate(planId, eventId, selected).then(result => {
+            setOpen(false);
+            showReminderResult(result);
+          }).catch(() => Alert.alert('저장하지 못했어요', '다시 시도해 주세요.'))
+            .finally(() => setSaving(false));
         }}
       />
-      <Button label="취소" variant="outline" onPress={() => setOpen(false)} />
+      <Button label="취소" disabled={saving} variant="outline" onPress={() => setOpen(false)} />
     </Card>
   );
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing } from '../theme';
+import { colors, contentMaxWidth, spacing } from '../theme';
 
 /**
  * 화면 기본 틀. 내용은 스크롤되고, 넓은 화면(웹·태블릿)에서는 읽기 좋은 폭으로 가운데에 모인다.
@@ -20,6 +20,7 @@ export function Screen({
   return (
     <View style={styles.root}>
       <ScrollView
+        removeClippedSubviews={false}
         style={styles.scroll}
         scrollEnabled={scrollEnabled}
         contentContainerStyle={[
@@ -44,7 +45,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   scroll: { flex: 1, backgroundColor: colors.background },
   // 넓은 화면(웹·태블릿)에서는 가운데에 읽기 좋은 폭으로 모은다.
-  content: { padding: spacing.md, gap: spacing.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  content: { padding: spacing.md, gap: spacing.md, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   footer: {
     backgroundColor: colors.background,
     paddingTop: spacing.sm,
@@ -52,5 +53,5 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
-  footerInner: { width: '100%', maxWidth: 720, alignSelf: 'center', gap: spacing.sm },
+  footerInner: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', gap: spacing.sm },
 });

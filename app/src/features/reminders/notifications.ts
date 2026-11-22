@@ -59,10 +59,10 @@ export async function scheduleReminder(reminder: PlannedReminder, route: string)
   });
 }
 
-export async function cancelReminder(id: string): Promise<void> {
+export async function cancelReminder(id: string, strict = false): Promise<void> {
   try {
     await Notifications.cancelScheduledNotificationAsync(id);
-  } catch {
-    // 이미 울렸거나 없는 알림이면 넘어간다.
+  } catch (error) {
+    if (strict) throw error;
   }
 }

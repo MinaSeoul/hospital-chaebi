@@ -1,45 +1,75 @@
-import type { VisitPlan } from '../../types/visitPlan';
+import type { ExtractionMeta, VisitEvent, VisitPlan } from '../../types/visitPlan';
+import { validDate, validTime } from '../schedule/manualSchedule';
 
-/**
- * 사용자가 직접 확인해 정한 값을 안내문 결과에 덧씌운다. (순수 계산)
- * 서버가 준 결과(VisitPlan)는 바꾸지 않고, 화면용 모델을 만들기 직전에 한 번 적용한다.
- */
-export interface ConfirmedDate {
-  /** "YYYY-MM-DD" */
-  dateKey: string;
+export interface TimeEdit {
+  index: number;
+  start: string | null;
+  end: string | null;
 }
 
-export type DateEdits = Readonly<Record<string, ConfirmedDate>>;
+export interface EventEdit {
+  dateKey?: string;
+  location?: string | null;
+  times?: TimeEdit[];
+}
 
-/** 일정 하나의 수정 키 */
+export type DateEdits = Readonly<Record<string, EventEdit>>;
+
 export function editKey(planId: string, eventId: string): string {
   return `${planId}:${eventId}`;
 }
 
-/** 확인한 날짜를 일정의 날짜 칸에 넣는다. 사용자가 확인했으므로 "확인 필요"는 해제한다. */
+export function validateEventEdit(edit: EventEdit, event?: VisitEvent): void {
+  if (edit.times !== undefined && !Array.isArray(edit.times)) throw new Error('시간을 확인해 주세요.');
+  if (edit.dateKey !== undefined && !validDate(edit.dateKey)) throw new Error('날짜를 확인해 주세요.');
+  if (edit.location !== undefined && edit.location !== null && typeof edit.location !== 'string') {
+    throw new Error('장소를 확인해 주세요.');
+  }
+  const seen = new Set<number>();
+  for (const time of edit.times ?? []) {
+    if (!time || !Number.isInteger(time.index) || time.index < 0 || seen.has(time.index)
+      || (event && time.index >= Math.max(1, event.times.length))) throw new Error('수정할 시간을 찾을 수 없어요.');
+    seen.add(time.index);
+    if (!validTime(time.start) || !validTime(time.end)) throw new Error('시간을 확인해 주세요.');
+    if (time.end && (!time.start || time.end <= time.start)) throw new Error('종료 시간은 시작 시간보다 늦게 정해 주세요.');
+  }
+}
+
+export function mergeEventEdit(previous: EventEdit | undefined, patch: EventEdit): EventEdit {
+  const times = new Map((previous?.times ?? []).map(time => [time.index, time]));
+  for (const time of patch.times ?? []) times.set(time.index, time);
+  const merged = { ...previous, ...patch };
+  if (times.size) merged.times = [...times.values()].sort((a,b) => a.index - b.index);
+  return merged;
+}
+
+function confirmed(source?: ExtractionMeta): ExtractionMeta {
+  return {
+    confidence: null, status: 'user_confirmed', evidence_ids: source?.evidence_ids ?? [],
+    needs_review: false, review_reason: null,
+  };
+}
+
+// 원문과 서버 결과는 보존하고, 화면·알림에 사용할 값만 덧씌운다.
 export function applyDateEdits(plan: VisitPlan, edits: DateEdits): VisitPlan {
   if (Object.keys(edits).length === 0) return plan;
-  let changed = false;
-  const events = plan.events.map((event) => {
+  const events = plan.events.map(event => {
     const edit = edits[editKey(plan.document_id, event.event_id)];
     if (!edit) return event;
-    changed = true;
-    return {
-      ...event,
-      fields: {
-        ...event.fields,
-        date: {
-          value: edit.dateKey,
-          confidence: null,
-          status: 'user_confirmed',
-          evidence_ids: event.fields.date?.evidence_ids ?? [],
-          needs_review: false,
-          review_reason: null,
-        },
-      },
-    };
+    const fields = { ...event.fields };
+    if (edit.dateKey !== undefined) fields.date = { ...confirmed(fields.date), value: edit.dateKey };
+    if (edit.location !== undefined) fields.location = { ...confirmed(fields.location), value: edit.location };
+    const times = [...event.times];
+    for (const time of edit.times ?? []) {
+      const source = times[time.index];
+      if (!source && (times.length !== 0 || time.index !== 0)) continue;
+      times[time.index] = {
+        ...confirmed(source), kind: source?.kind ?? 'appointment', start: time.start, end: time.end,
+      };
+    }
+    return { ...event, fields, times };
   });
-  return changed ? { ...plan, events } : plan;
+  return { ...plan, events };
 }
 
 function isRealDate(year: number, month: number, day: number): boolean {

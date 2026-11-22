@@ -3,9 +3,11 @@ import { useSyncExternalStore } from 'react';
 import { getPlan } from '../../api/plans';
 import { mockPlans } from '../../mocks';
 import type { VisitPlan } from '../../types/visitPlan';
-import { clearReminders } from '../reminders/reminderStore';
+import { rescheduleReminders, type ApplyResult } from '../reminders/reminderStore';
+import { draftFromEvent } from '../calendar/phoneEventDraft';
+import { toPlanView } from './viewModel';
 import { readStored, writeStored } from '../schedule/storage';
-import { editKey, type ConfirmedDate, type DateEdits } from './planEdits';
+import { editKey, applyDateEdits, mergeEventEdit, validateEventEdit, type EventEdit, type DateEdits } from './planEdits';
 
 /**
  * 안내문 결과를 기기에 보관한다.
@@ -14,7 +16,7 @@ import { editKey, type ConfirmedDate, type DateEdits } from './planEdits';
  * 서버에서 지워진 뒤에도 일정이 남고 인터넷이 없어도 열린다. (앱 SQLite 저장이 생기면 이 파일의 저장 부분만 교체)
  *
  * - plans: 결과 ID → 서버가 준 결과 그대로
- * - edits: 사용자가 직접 확인한 날짜 (서버 결과는 바꾸지 않고 따로 둔다)
+ * - edits: 사용자가 수정한 날짜·시간·장소 (서버 결과와 별도 보관)
  * 시연용 목 데이터는 앱에 들어 있으니 보관하지 않는다.
  */
 interface State {
@@ -25,11 +27,13 @@ interface State {
 const FILE = 'plans';
 let state: State = { plans: {}, edits: {} };
 const listeners = new Set<() => void>();
+let persistence = Promise.resolve();
 
 function set(next: State) {
   state = next;
   listeners.forEach((l) => l());
-  void writeStored(JSON.stringify(next), FILE);
+  const saved = JSON.stringify(next);
+  persistence = persistence.then(() => writeStored(saved, FILE));
 }
 
 function subscribe(listener: () => void) {
@@ -49,10 +53,14 @@ async function hydrate() {
     const parsed = JSON.parse(raw) as { plans?: Record<string, unknown>; edits?: Record<string, unknown> };
     const plans: Record<string, VisitPlan> = {};
     for (const [id, value] of Object.entries(parsed.plans ?? {})) if (isPlan(value)) plans[id] = value;
-    const edits: Record<string, ConfirmedDate> = {};
+    const edits: Record<string, EventEdit> = {};
     for (const [key, value] of Object.entries(parsed.edits ?? {})) {
-      const v = value as Partial<ConfirmedDate> | null;
-      if (v && typeof v.dateKey === 'string') edits[key] = { dateKey: v.dateKey };
+      if (!value || typeof value !== 'object') continue;
+      try {
+        const edit = value as EventEdit;
+        validateEventEdit(edit);
+        edits[key] = edit;
+      } catch { /* 손상된 수정 항목만 제외한다. */ }
     }
     // 읽는 동안 새로 생긴 항목이 있으면 함께 보존한다.
     state = { plans: { ...plans, ...state.plans }, edits: { ...edits, ...state.edits } };
@@ -94,14 +102,29 @@ export async function forgetPlan(planId: string): Promise<void> {
   set({ plans, edits });
 }
 
-/** 사용자가 확인한 날짜를 저장한다. 날짜가 바뀌면 이미 설정한 알림은 틀려지므로 함께 끈다. */
-export async function confirmDate(planId: string, eventId: string, dateKey: string): Promise<void> {
+export async function updateEvent(planId: string, eventId: string, patch: EventEdit): Promise<ApplyResult> {
   await ready;
-  set({ ...state, edits: { ...state.edits, [editKey(planId, eventId)]: { dateKey } } });
-  await clearReminders(`d:${planId}:${eventId}`);
+  const plan = await loadPlan(planId);
+  const source = plan.events.find(event => event.event_id === eventId);
+  if (!source) throw new Error('이 일정을 찾을 수 없어요.');
+  validateEventEdit(patch, source);
+  const key = editKey(planId, eventId);
+  const edit = mergeEventEdit(state.edits[key], patch);
+  const edits = { ...state.edits, [key]: edit };
+  set({ ...state, edits });
+  await persistence;
+  const view = toPlanView(applyDateEdits(plan, edits));
+  const event = view.events.find(item => item.id === eventId)!;
+  const result = draftFromEvent(event, view.hospital, view.contacts);
+  return rescheduleReminders(`d:${planId}:${eventId}`, result.ok ? result.draft : null,
+    result.ok && result.needsReview, `/result/${planId}/event/${eventId}`);
 }
 
-/** 사용자가 직접 확인한 날짜 목록 (바뀌면 화면이 다시 그려진다) */
+export function confirmDate(planId: string, eventId: string, dateKey: string): Promise<ApplyResult> {
+  return updateEvent(planId, eventId, { dateKey });
+}
+
+/** 사용자 수정값 구독. 기존 날짜 확인 저장 형식도 지원한다. */
 export function useDateEdits(): DateEdits {
   return useSyncExternalStore(subscribe, () => state.edits, () => state.edits);
 }

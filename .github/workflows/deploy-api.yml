@@ -58,18 +58,26 @@ jobs:
           from zipfile import ZIP_DEFLATED, ZipFile
 
           root = Path.cwd()
-          files = (
+          example_file = 'schema/examples/EX_NORMAL_001_v1_final_evidence_review.json'
+          files = {
               'requirements.txt',
+              'server/__init__.py',
               'server/requirements.txt',
+              'server/requirements-ocr.txt',
+              'server/requirements-speech.txt',
+              'server/requirements-whisper.txt',
               'server/main.py',
-              'server/routers/plans.py',
-              'server/schemas/visit_plan.py',
-              'server/services/plan_repository.py',
-              'schema/examples/EX_NORMAL_001_v1_final_evidence_review.json',
-          )
+              example_file,
+          }
+          for directory in ('routers', 'schemas', 'services'):
+              files.update(
+                  path.relative_to(root).as_posix()
+                  for path in (root / 'server' / directory).rglob('*.py')
+              )
+          files = sorted(files)
           package = Path(os.environ['RUNNER_TEMP']) / 'hospitalchaebi-api.zip'
           assert (root / 'requirements.txt').read_text().strip() == '-r server/requirements.txt'
-          original = json.loads((root / files[-1]).read_text(encoding='utf-8'))
+          original = json.loads((root / example_file).read_text(encoding='utf-8'))
           with ZipFile(package, 'w', ZIP_DEFLATED) as archive:
               for name in files:
                   source = root / name
@@ -94,6 +102,9 @@ jobs:
               assert DEFAULT_EXAMPLE_PATH.is_file()
               with TestClient(server.main.app) as client:
                   assert client.get('/health').status_code == 200
+                  paths = server.main.app.openapi()['paths']
+                  for route in ('/api/documents', '/api/documents/{document_id}', '/api/speech/stt'):
+                      assert route in paths, route
                   response = client.get(
                       '/api/plans/' + original['document_id'],
                       headers={'X-API-Key': os.environ['API_KEY']},
@@ -101,7 +112,7 @@ jobs:
                   assert response.status_code == 200
                   assert response.json() == original
               os.chdir(root)
-          print('Validated deployment ZIP: 7 runtime files; health and example response passed.')
+          print(f'Validated deployment ZIP: {len(files)} runtime files; routes, health and example response passed.')
           PY
 
       - name: Log in to Azure with OIDC

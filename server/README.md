@@ -1,90 +1,130 @@
-# 병원채비 조회 API
+# 병원채비 API
 
-저장소 루트에서 실행합니다. Azure 대상 환경은 Linux / Python 3.11이며, 로컬 검증 환경은 Python 3.12입니다.
+Python 3.11 이상. 저장소 루트에서 실행.
+
+## 실행
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pip install -r server/requirements-dev.txt
-$env:API_KEY = '<로컬에서 정한 키>'
-$env:CORS_ORIGINS = 'http://localhost:8081'
-.\.venv\Scripts\python.exe -m uvicorn server.main:app --host 0.0.0.0 --port 8000 --reload
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r server/requirements-dev.txt
+.\.venv\Scripts\python.exe -m uvicorn server.main:app --host 127.0.0.1 --port 8000 --reload --env-file .env
 ```
 
-`/health`는 인증 없이 `{"status":"ok"}`를 반환합니다.
-`/api/plans/EX_NORMAL_001`은 `X-API-Key` 헤더가 필요합니다.
-키가 없거나 틀리면 401, 결과 ID가 없으면 404, 서버 키 미설정·예시 파일 로드/검증 실패는 500입니다.
-오류 본문은 `error_code`, `message`, `detail`로 구성됩니다.
+macOS·Linux에서는 `.venv/bin/python` 사용. 실기기 연결 시 `--host 0.0.0.0`과 PC의 접근 가능한 주소 사용.
 
-환경변수는 프로세스 환경에서 읽습니다. `.env` 파일은 자동으로 로드하지 않습니다.
-`API_KEY`와 `CORS_ORIGINS` 변경 후 서버를 재시작해야 합니다.
-`CORS_ORIGINS`는 허용할 웹 origin의 쉼표 구분 목록이며 기본값은 비어 있습니다.
+설정은 루트 `.env` 또는 프로세스 환경변수로 전달한다. 로컬 `.env`는 Uvicorn의 `--env-file`로 읽으며 변경 후 재시작한다.
+
+| 환경변수 | 용도 |
+| --- | --- |
+| `API_KEY` | `/api/*`의 `X-API-Key` 인증 |
+| `BLOB_CONNECTION_STRING` | 비공개 `uploads` 컨테이너 접근 |
+| `DI_ENDPOINT`, `DI_KEY` | Document Intelligence Layout 분석 |
+| `CORS_ORIGINS` | 허용할 웹 origin. 쉼표 구분, 기본값 없음 |
+| `PLAN_EXAMPLE_PATH` | 예시 JSON 경로 변경 시 지정 |
+
+`/health`는 인증 없이 `{"status":"ok"}`를 반환한다. `/docs`에서 API를 실행할 수 있다.
+
+## 문서 업로드·OCR
+
+`POST /api/documents`: 가린 JPG·PNG → Blob 저장 → Layout 분석 → OCR JSON 저장.
+
+- `files`: 같은 안내문의 페이지 순서대로 전달. 최대 10장, 장당 10MB.
+- `document_type`: 선택 항목. 서로 다른 안내문은 별도 요청으로 등록.
+- Swagger: `POST /api/documents` → `Try it out` → 파일 선택 → `x-api-key` 입력 → `Execute`.
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s server/tests -v
+curl.exe -X POST http://127.0.0.1:8000/api/documents -H "X-API-Key: <API_KEY>" -F "files=@eval/fixtures/appointment_sample.png" -F "document_type=appointment"
 ```
 
-## Expo 연결
+| 응답 필드 | 내용 |
+| --- | --- |
+| `document_id`, `document_type` | 문서 식별값·종류 |
+| `processing_status` | `succeeded`, `partial`, `failed` |
+| `needs_review` | 인식 오류·불확실성·빈 문서 확인 여부 |
+| `pages[]` | 업로드 순서. `file_id`, `page`, `image_ref`, 이미지 크기 |
+| `pages[].ocr_input` | OCR 원문·근거 위치·표·체크 표시·검토 항목. 실패 시 `null` |
+| `pages[].processing_status`, `pages[].error` | 페이지별 상태·오류 |
 
-앱 환경변수에 서버 기본 주소, 동일한 키, 목 사용 해제를 설정합니다.
-기본 주소 끝에 `/api`를 붙이지 않습니다. 실기기에서는 PC에 접근 가능한 주소를 사용합니다.
+저장 이미지와 OCR 입력은 같은 JPEG 바이트를 사용한다. 근거의 페이지 번호는 업로드 순서이며 근거 ID는 파일별로 구분한다. ID 내부 형식은 파싱하지 않는다.
+Custom 모델은 호출하지 않는다(`field_extraction.status=not_run`). 원시 Azure 응답은 별도 저장하지 않는다(`ocr.raw_result_ref=null`).
+
+OCR은 요청당 최대 2장씩 병렬 처리하며 전체 제한은 60초다. 분석 접수의 429와 결과 조회의 일시적 오류는 HTTP 요청별 최대 2회 재시도하고 `Retry-After`를 따른다. 재시도 대기도 60초 제한에 포함된다.
+결과 조회는 기존 분석 ID를 사용한다. 접수 여부가 불분명한 POST 연결 오류·5xx와 인증·입력 오류는 자동 재전송하지 않는다. 로컬 대기 취소는 Azure에 접수된 분석의 취소를 의미하지 않는다.
+
+| HTTP 상태 | 처리 결과 |
+| --- | --- |
+| 200 | 전체 성공 또는 `partial`. 후속 해석에서 페이지별 상태·`needs_review` 확인 |
+| 502 / 504 | 전체 실패 / 시간 초과를 포함한 전체 실패. `detail.document_id`로 오류 결과 조회 |
+| 503 | OCR·저장소 설정 누락 또는 저장소 연결 실패 |
+
+페이지 오류: `ocr_throttled`, `ocr_access_denied`, `ocr_connection_failed`, `ocr_service_unavailable`, `ocr_failed`, `ocr_timeout`, `invalid_ocr_result`.
+OCR 오류 로그는 문서 ID·페이지·오류 종류·HTTP 상태·Azure 오류 코드·요청 ID만 기록한다.
+
+저장 경로는 비공개 `uploads/<document_id>/p01.jpg`, `uploads/<document_id>/ocr.json`. `uploads` 컨테이너는 사전 생성이 필요하다. 응답에 공개 URL·SAS 토큰을 포함하지 않는다.
+
+- 결과 조회: `GET /api/documents/{document_id}` (`X-API-Key` 필요)
+- 서버 내부 조회: `server.services.blob.load_document(document_id)`
+- 후속 해석 입력: `pages[].ocr_input`, 이미지 참조: `pages[].image_ref`
+
+## 음성 인식
+
+`POST /api/speech/stt`: multipart `audio`와 `X-API-Key` 전달. 한국어 PCM WAV(16kHz·16비트·모노), 최대 30초·2MB. M4A·MP3는 변환이 필요하다. 음성 파일은 Blob에 저장하지 않는다.
+
+| 환경변수 | 기본값·용도 |
+| --- | --- |
+| `STT_PROVIDER` | `azure`(기본) 또는 `faster-whisper` |
+| `SPEECH_KEY`, `SPEECH_REGION` | Azure 사용 시 필수 |
+| `WHISPER_MODEL` | 기본 `small`. `tiny`, `base`, `medium`, `large-v2`, `large-v3`, `large-v3-turbo`, `turbo` 지원 |
+| `WHISPER_MODEL_DIR` | 기본 `data/models/whisper`. 모델별 하위 폴더 |
+
+Azure 패키지는 기본 의존성에 포함된다. Whisper는 추가 의존성과 모델이 필요하다.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r server/requirements-whisper.txt
+.\.venv\Scripts\python.exe eval/run_stt.py --prepare-whisper
+curl.exe -X POST http://127.0.0.1:8000/api/speech/stt -H "X-API-Key: <API_KEY>" -F "audio=@data/stt-samples/question.wav"
+```
+
+`STT_PROVIDER=faster-whisper` 설정 후 서버를 재시작하면 같은 API에서 Whisper를 사용한다. 모델 변경 시 `WHISPER_MODEL` 수정 → `--prepare-whisper` 실행 → 서버 재시작.
+Whisper는 CPU·INT8·4스레드로 실행하며 모델을 프로세스 안에서 재사용한다. API 요청 중 모델 다운로드나 다른 엔진으로의 자동 전환은 하지 않는다.
+
+응답: `text`, `language`, `provider`, `model`, `status`, `audio_duration_seconds`, `processing_ms`.
+`status`는 `recognized` 또는 `no_match`이며 미인식 시 `text`는 빈 문자열이다. `processing_ms`는 최초 모델 로딩을 포함한 인식 시간으로 HTTP 업로드 시간은 제외한다.
+
+처리 오류는 `error_code`, `message`, `detail`을 반환한다. 400: 누락·손상, 413: 크기·길이 초과, 415: 형식 오류, 502: 엔진 실패, 503: 설정·모델 미준비 또는 처리 중, 504: 시간 초과.
+프로세스당 한 건을 처리한다. 시간 제한은 60초이며 취소 후 네이티브 연산이 종료될 때까지 처리 슬롯을 유지한다. 임시 업로드 파일은 요청 종료 시 닫는다.
+
+엔진 비교 실행: [eval/README.md](../eval/README.md#stt). 질문 해석·일정 조회·TTS는 별도 기능이다.
+
+## 앱 연결
 
 ```dotenv
-EXPO_PUBLIC_API_BASE_URL=https://hospitalchaebi-api.azurewebsites.net
-EXPO_PUBLIC_API_KEY=<API_KEY와 동일한 값>
+EXPO_PUBLIC_API_BASE_URL=http://<서버 주소>:8000
+EXPO_PUBLIC_API_KEY=<서버 API_KEY와 같은 값>
 EXPO_PUBLIC_USE_MOCK=false
 ```
 
-## Azure 배포 패키지
+기본 주소 끝에 `/api`를 붙이지 않는다. 현재 공유 API 키는 개발용 인증이며 사용자별 문서 접근 권한은 분리하지 않는다. `EXPO_PUBLIC_*` 값은 앱에 포함된다.
 
-배포 루트는 저장소 루트 `hospital-chaebi/`입니다. ZIP으로 전달할 때는 이 폴더의 내용이 ZIP 루트에 오도록 구성하며, 바깥에 `hospital-chaebi/` 폴더를 한 겹 더 넣지 않습니다.
-루트 `requirements.txt`가 `server/requirements.txt`를 참조하므로 의존성 목록을 복제하거나 파일을 옮길 필요가 없습니다.
+`GET /api/plans/{plan_id}`는 `schema/examples/EX_NORMAL_001_v1_final_evidence_review.json` 예시를 반환한다. 키 오류는 401, 없는 ID는 404, 예시 로드·검증 실패는 500이다.
+업로드 이후 `POST /api/plans`로 Vision 해석·일정을 생성하는 단계와 앱의 녹음·STT 호출은 별도 연결 대상이다.
 
-```text
-<배포 루트>/
-  requirements.txt       # -r server/requirements.txt
-  server/                # main.py, requirements.txt, routers/, schemas/, services/
-  schema/examples/EX_NORMAL_001_v1_final_evidence_review.json
-```
+## 배포·검증
 
-웹앱 `hospitalchaebi-api`의 런타임은 Linux / Python 3.11로 유지하고, 시작 명령은 다음으로 설정합니다.
+배포 루트는 저장소 루트다. `requirements.txt`, `server/`, `schema/examples/EX_NORMAL_001_v1_final_evidence_review.json`을 포함한다.
+App Service는 Linux / Python 3.11, 소스 원격 빌드는 `SCM_DO_BUILD_DURING_DEPLOYMENT=true`를 사용한다.
 
 ```bash
 python -m uvicorn server.main:app --host 0.0.0.0 --port 8000
 ```
 
-App Service 환경변수:
+키·연결 문자열은 App Service 환경변수로 설정한다. `.env`, `.venv`, `.git`, 로컬 입력·결과를 담은 `data/`는 배포 패키지에서 제외한다.
+Whisper 사용 시 추가 의존성과 지정한 모델 디렉터리를 별도 배치한다.
 
-| 이름 | 설정 |
-| --- | --- |
-| `SCM_DO_BUILD_DURING_DEPLOYMENT` | 소스 원격 빌드 시 `true` |
-| `API_KEY` | 필수. 앱이 보내는 `X-API-Key`와 동일한 값 |
-| `CORS_ORIGINS` | 선택. Expo 웹을 사용할 때 실제 origin을 쉼표로 구분 |
-| `PLAN_EXAMPLE_PATH` | 기본 배포 구조에서는 미설정. 파일 위치를 바꾼 경우에만 절대 경로 지정 |
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s server/tests -v
+.\.venv\Scripts\python.exe -m unittest discover -s eval -p "test_*.py" -v
+```
 
-기본 경로는 Python 파일 위치 기준이므로 실행 디렉터리에 의존하지 않습니다.
-예시 JSON은 기존 `schema/examples/` 파일을 그대로 포함합니다. 실행 경로를 `/home/site/wwwroot`로 고정하지 않습니다.
-`server/`만 단독 배포하면 예시 JSON이 누락되므로 위 구조를 유지해야 합니다.
-배포 패키지에 `.venv/`, `.git/`, 실제 키를 담은 `.env` 파일은 포함하지 않습니다.
-현재 구현에서는 Azure OpenAI, Document Intelligence, Blob, Speech 환경변수가 필요하지 않습니다.
+자동 테스트는 가상 입력·모의 저장소·모의 음성 엔진을 사용하며 외부 API나 모델 다운로드를 실행하지 않는다.
 
-## GitHub Actions 배포
-
-`.github/workflows/deploy-api.yml`은 `main`에 서버·예시 JSON·의존성·워크플로 변경이 push되거나 `main`에서 수동 실행되면 기존 웹앱에 배포합니다.
-워크플로를 반영한 push부터 자동 실행될 수 있으므로 반영 전에 검토합니다.
-
-Ubuntu / Python 3.11에서 의존성을 설치하고 API 테스트를 실행한 후, 실행에 필요한 파일 7개만 ZIP으로 만듭니다.
-ZIP을 별도 폴더에 풀어 모듈 import와 예시 조회를 검증하며, 실패하면 Azure 로그인·배포로 진행하지 않습니다.
-모바일 `app/`, 환경변수 파일, 가상환경, 캐시, 테스트, 문서는 ZIP에 포함하지 않습니다.
-새 런타임 모듈이 생기면 워크플로의 파일 목록도 갱신해야 합니다.
-
-인증은 `azure/login`의 OIDC를 사용하며 Repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`를 참조합니다.
-사용자 할당 관리 ID에 `main` 브랜치용 페더레이션 자격 증명과 웹앱 권한이 필요합니다.
-GitHub Environment는 지정하지 않으므로 OIDC subject가 Environment 기준으로 바뀌지 않습니다.
-클라이언트 비밀키나 publish profile은 사용하지 않으며 SCM 기본 인증을 활성화하지 않습니다.
-
-`azure/webapps-deploy`로 소스 ZIP을 전달하고 Azure Oryx가 런타임 의존성을 설치합니다.
-기존 `SCM_DO_BUILD_DURING_DEPLOYMENT=true`, `API_KEY`, Linux / Python 3.11 설정을 유지해야 합니다.
-`API_KEY`는 Azure에만 보관하고 워크플로에 전달하지 않습니다. 패키지 검증에는 실행 중 생성한 임시 키를 사용합니다.
-
-현재 저장소는 기존 예시 1건만 조회합니다. OCR·계획 생성·Azure 서비스 호출·영구 저장은 포함하지 않습니다.

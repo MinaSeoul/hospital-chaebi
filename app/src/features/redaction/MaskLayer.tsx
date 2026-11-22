@@ -16,7 +16,7 @@ export function MaskLayer({ masks, width, height, variant = 'black', }: {
                 const bx = mask.x2 * width;
                 const by = mask.y2 * height;
                 const size = mask.thickness * width;
-                const length = Math.max(Math.hypot(bx - ax, by - ay), mask.id === 'draft' ? size : 0);
+                const length = Math.max(Math.hypot(bx - ax, by - ay), size);
                 return (<View key={mask.id} style={[
                         styles.base,
                         style,

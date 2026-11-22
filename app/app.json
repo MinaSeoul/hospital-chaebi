@@ -9,7 +9,7 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.eunseocandoit.hospitalchaebi"
+      "bundleIdentifier": "kr.ac.smu.team4.hospitalchaebi"
     },
     "android": {
       "adaptiveIcon": {
@@ -19,7 +19,11 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.eunseocandoit.hospitalchaebi"
+      "package": "kr.ac.smu.team4.hospitalchaebi",
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -36,6 +40,22 @@
         }
       ],
       [
+        "react-native-nitro-ocr",
+        {
+          "androidScriptModels": [
+            "korean"
+          ],
+          "cameraPermission": false
+        }
+      ],
+      [
+        "react-native-document-scanner-plugin",
+        {
+          "cameraPermission": "병원 안내문을 스캔하려면 카메라 접근이 필요합니다."
+        }
+      ],
+      "./plugins/withAndroidBuildPaths",
+      [
         "expo-calendar",
         {
           "calendarPermission": "병원 일정을 휴대폰 달력에 넣으려면 달력 접근 권한이 필요합니다.",
@@ -49,15 +69,6 @@
           "color": "#1B64DA",
           "defaultChannel": "reminders",
           "enableRemoteNotifications": false
-        }
-      ],
-      [
-        "react-native-nitro-ocr",
-        {
-          "androidScriptModels": [
-            "korean"
-          ],
-          "cameraPermission": false
         }
       ]
     ]

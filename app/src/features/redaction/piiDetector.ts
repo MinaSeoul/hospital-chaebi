@@ -1,4 +1,4 @@
-import { BIRTH_YEARS_BEFORE_NOW, GLUED_NAME_EXCLUDE, HOSPITAL_ADDRESS_CONTEXT, KEEP_LABELS, KIND_LABELS, LABEL_PREFIXES, NOT_NAME_BEFORE_NIM, NOT_NAME_WORDS, PHONE_SAFE_CONTEXT, PII_LABELS, type PiiKind, RE_AGE_SEX, RE_CARD, RE_DATE, RE_ID_LIKE, RE_MOBILE, RE_RRN, STAFF_SUFFIXES, } from './piiRules';
+import { BIRTH_YEARS_BEFORE_NOW, GLUED_NAME_EXCLUDE, HOSPITAL_ADDRESS_CONTEXT, KEEP_LABELS, KIND_LABELS, LABEL_BULLET, LABEL_PREFIXES, NOT_NAME_BEFORE_NIM, NOT_NAME_SUFFIXES, NOT_NAME_WORDS, PHONE_SAFE_CONTEXT, PII_LABELS, type PiiKind, RE_AGE_SEX, RE_CARD, RE_DATE, RE_ID_LIKE, RE_MOBILE, RE_RRN, STAFF_SUFFIXES, } from './piiRules';
 import type { NormalizedRect, OCRElement, OCRLine, OcrFrame } from './types';
 export type KnownValues = {
     ids: string[];
@@ -18,7 +18,8 @@ type LabelHit = {
     word: string;
 };
 const RE_STAFF = new RegExp(`^[가-힣]{2,4}(${STAFF_SUFFIXES.join('|')})`);
-const compact = (s: string) => s.replace(/[\s=:：·.\-\[\]()\/■□◆◇▶▣☆★※•]/g, '');
+// 띄어쓰기와 기호를 지운 형태로 비교. OCR은 ':'를 ';'로 자주 잘못 읽는다.
+const compact = (s: string) => s.replace(/[\s=:：;；·.\-\[\]()\/■□◆◇▶▣☆★※•]/g, '');
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const overlap = (a: OcrFrame, b: OcrFrame) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 function editDistance(a: string, b: string): number {
@@ -39,6 +40,11 @@ function matchLabel(text: string): {
         return null;
     if (KEEP_LABELS.includes(t))
         return null;
+    if (LABEL_BULLET.test(t) && t.length > 2) {
+        const m = matchLabel(t.slice(1));
+        if (m)
+            return m;
+    }
     for (const group of PII_LABELS)
         for (const w of group.words) {
             if (t === w)
@@ -61,6 +67,39 @@ function keepLabelEnd(els: OCRElement[], k: number): number {
             break;
     }
     return -1;
+}
+function ageSexIn(text: string): RegExpMatchArray | null {
+    const m = text.match(RE_AGE_SEX);
+    if (!m || m.index === undefined)
+        return null;
+    const before = text[m.index - 1] ?? '';
+    const after = text[m.index + m[0].length] ?? '';
+    if (/[A-Za-z0-9\/.]/.test(before) || /[0-9\/]/.test(after))
+        return null;
+    if ((m[0].match(/\d+/g) ?? []).some((n) => +n > 120))
+        return null;
+    return m;
+}
+function pageSlope(lines: OCRLine[]): number {
+    const slopes = lines.flatMap((l) => {
+        if (l.elements.length < 2)
+            return [];
+        const a = l.elements[0].frame, b = l.elements[l.elements.length - 1].frame;
+        const dx = b.x + b.w / 2 - (a.x + a.w / 2);
+        if (dx < 50)
+            return [];
+        const v = (b.y + b.h / 2 - (a.y + a.h / 2)) / dx;
+        return Math.abs(v) < 0.3 ? [v] : [];
+    }).sort((x, y) => x - y);
+    return slopes.length ? slopes[Math.floor(slopes.length / 2)] : 0;
+}
+function sameRow(label: OcrFrame, cell: OcrFrame, slope: number): boolean {
+    const ov = Math.min(label.y + label.h, cell.y + cell.h) - Math.max(label.y, cell.y);
+    if (ov > Math.min(label.h, cell.h) * 0.5)
+        return true;
+    const lcx = label.x + label.w / 2, lcy = label.y + label.h / 2;
+    const dy = cell.y + cell.h / 2 - (lcy + slope * (cell.x + cell.w / 2 - lcx));
+    return Math.abs(dy) < Math.min(label.h, cell.h) * 0.5;
 }
 function union(frames: OcrFrame[]): OcrFrame {
     const x0 = Math.min(...frames.map((f) => f.x));
@@ -208,7 +247,7 @@ function cutElement(e: OCRElement, n: number): OCRElement[] {
 }
 function splitGlued(e: OCRElement): OCRElement[] {
     const chars = [...e.text];
-    const colon = chars.findIndex((c) => c === ':' || c === '：');
+    const colon = chars.findIndex((c) => c === ':' || c === '：' || c === ';' || c === '；');
     if (colon > 0 && colon < chars.length - 1 && /[가-힣A-Za-z]/.test(chars.slice(0, colon).join(''))) {
         const [label, value] = cutElement(e, colon + 1);
         return [label, ...splitGlued(value)];
@@ -242,10 +281,11 @@ function detectWithKnown(linesIn: OCRLine[], imgW: number, imgH: number, opts: {
     const lines = normalizeLines(linesIn);
     const pad = opts.pad ?? 0.005;
     const raw: Candidate[] = [];
-    for (const line of lines) {
+    const slope = pageSlope(lines);
+    for (const [li, line] of lines.entries()) {
         const hits = findLabelsInLine(line);
         for (const h of hits) {
-            if (h.kind === 'address' && HOSPITAL_ADDRESS_CONTEXT.test(line.text))
+            if (h.kind === 'address' && [lines[li - 1], line, lines[li + 1]].some((l) => l && HOSPITAL_ADDRESS_CONTEXT.test(l.text)))
                 continue;
             const vals: OCRElement[] = [];
             const nextLabelStart = hits.find((x) => x.start > h.end)?.start ?? line.elements.length;
@@ -266,7 +306,7 @@ function detectWithKnown(linesIn: OCRLine[], imgW: number, imgH: number, opts: {
                         nameLen += c.length;
                         continue;
                     }
-                    if (nameLen && RE_AGE_SEX.test(piece.replace(/\s/g, ''))) {
+                    if (nameLen && ageSexIn(piece.replace(/\s/g, ''))) {
                         vals.push(line.elements[k]);
                         continue;
                     }
@@ -294,15 +334,21 @@ function detectWithKnown(linesIn: OCRLine[], imgW: number, imgH: number, opts: {
                 continue;
             }
             const lf = line.frame;
-            const cand = lines
-                .filter((o) => o !== line && o.frame.x > lf.x + lf.w - 2)
-                .filter((o) => {
-                const ov = Math.min(lf.y + lf.h, o.frame.y + o.frame.h) - Math.max(lf.y, o.frame.y);
-                return ov > Math.min(lf.h, o.frame.h) * 0.5;
-            })
-                .sort((a, b) => a.frame.x - b.frame.x)[0];
+            const cells = lines
+                .filter((o) => o !== line && o.frame.x > lf.x + lf.w / 2 && o.frame.x + o.frame.w / 2 > lf.x + lf.w && sameRow(lf, o.frame, slope))
+                .sort((a, b) => a.frame.x - b.frame.x);
+            const cand = cells[0];
             if (cand && cand.frame.x - (lf.x + lf.w) < imgW * 0.25 && !isLabel(cand.text) && valueLooksRight(h.kind, cand.text)) {
-                raw.push({ kind: h.kind, reason: `이름표 '${h.word}' 옆 칸`, frame: cand.frame });
+                const frames = [cand.frame];
+                if (h.kind === 'age_sex') {
+                    for (const next of cells.slice(1)) {
+                        const last = frames[frames.length - 1];
+                        if (next.frame.x - (last.x + last.w) > lf.h * 2 || isLabel(next.text) || !valueLooksRight('age_sex', next.text))
+                            break;
+                        frames.push(next.frame);
+                    }
+                }
+                raw.push({ kind: h.kind, reason: `이름표 '${h.word}' 옆 칸`, frame: union(frames) });
             }
         }
         for (const el of line.elements) {
@@ -357,7 +403,7 @@ function detectWithKnown(linesIn: OCRLine[], imgW: number, imgH: number, opts: {
             const recentDate = dm8 && +(dm8[1] + dm8[2]) >= thisYear - BIRTH_YEARS_BEFORE_NOW;
             if (RE_ID_LIKE.test(idc) && !recentDate && !PHONE_SAFE_CONTEXT.test(line.text) && !/^(\d)\1+$/.test(idc.replace(/^\D+/, '')))
                 raw.push({ kind: 'patient_id', reason: '환자번호 모양 (구분 기호 없는 7~10자리 숫자)', frame: el.frame, weak: true });
-            if (compact(t) && RE_AGE_SEX.test(t))
+            if (compact(t) && ageSexIn(t))
                 raw.push({ kind: 'age_sex', reason: '나이/성별 형식', frame: el.frame });
             const dm = t.match(RE_DATE);
             if (dm && +dm[1] < thisYear - BIRTH_YEARS_BEFORE_NOW) {
@@ -375,7 +421,7 @@ function detectWithKnown(linesIn: OCRLine[], imgW: number, imgH: number, opts: {
                 raw.push({ kind: 'age_sex', reason: '성별 + 나이', frame: union([...prev, line.elements[i], line.elements[i + 1]].map((e) => e.frame)) });
             }
         }
-        const am = line.text.replace(/\s/g, '').match(RE_AGE_SEX);
+        const am = ageSexIn(line.text.replace(/\s/g, ''));
         if (am) {
             const span = spanOf(line, am[0]);
             if (span)
@@ -387,6 +433,23 @@ function detectWithKnown(linesIn: OCRLine[], imgW: number, imgH: number, opts: {
             if (before && /^[가-힣]{2,4}$/.test(nm) && !isLabel(before.text) && !RE_STAFF.test(nm) && !NOT_NAME_WORDS.includes(nm))
                 raw.push({ kind: 'name', reason: '나이·성별 바로 앞 이름', frame: before.frame });
         }
+    }
+    const idFrames = raw.filter((r) => r.kind === 'patient_id').map((r) => r.frame);
+    for (const line of lines) {
+        const nm = compact(line.text);
+        if (line.elements.length !== 1 || !/^[가-힣]{2,4}$/.test(nm) || isLabel(line.text) || RE_STAFF.test(nm) || NOT_NAME_WORDS.includes(nm) || NOT_NAME_SUFFIXES.some((s) => nm.endsWith(s)))
+            continue;
+        const f = line.frame;
+        const nearId = idFrames.some((id) => {
+            const h = Math.max(f.h, id.h);
+            const gapX = id.x - (f.x + f.w);
+            const leftOf = Math.abs(f.y + f.h / 2 - (id.y + id.h / 2)) < h * 0.6 && gapX >= -2 && gapX < h * 3;
+            const gapY = id.y - (f.y + f.h);
+            const above = gapY >= -h * 0.3 && gapY < h && Math.abs(f.x - id.x) < h * 1.5;
+            return leftOf || above;
+        });
+        if (nearId)
+            raw.push({ kind: 'name', reason: '환자번호 옆·위 이름', frame: f });
     }
     const found = collectKnown(lines, raw.filter((r) => !r.weak));
     const known: KnownValues = {

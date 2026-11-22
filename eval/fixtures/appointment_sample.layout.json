@@ -1,0 +1,2141 @@
+{
+  "apiVersion": "2024-11-30",
+  "modelId": "prebuilt-layout",
+  "stringIndexType": "textElements",
+  "content": "병원채비 · 가상 병원 안내문\n개발용 가상 문서 / 실제 예약·의료 지침이 아닙니다\n진료일: 2026년 11월 25일\n진료 시각: 오전 9시 30분\n도착 시각: 오전 9시\n진료과: 내과\n장소: 본관 2층 내과 접수\n준비물: 예약 안내문을 가져오세요.",
+  "pages": [
+    {
+      "pageNumber": 1,
+      "angle": 0.014775889925658703,
+      "width": 1200,
+      "height": 1600,
+      "unit": "pixel",
+      "words": [
+        {
+          "content": "병",
+          "polygon": [
+            60,
+            65,
+            99,
+            65,
+            99,
+            114,
+            60,
+            114
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 0,
+            "length": 1
+          }
+        },
+        {
+          "content": "원",
+          "polygon": [
+            113,
+            66,
+            144,
+            66,
+            144,
+            114,
+            113,
+            114
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 1,
+            "length": 1
+          }
+        },
+        {
+          "content": "채",
+          "polygon": [
+            145,
+            66,
+            181,
+            66,
+            181,
+            114,
+            144,
+            114
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 2,
+            "length": 1
+          }
+        },
+        {
+          "content": "비",
+          "polygon": [
+            191,
+            66,
+            220,
+            65,
+            220,
+            114,
+            191,
+            114
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 3,
+            "length": 1
+          }
+        },
+        {
+          "content": "·",
+          "polygon": [
+            228,
+            65,
+            252,
+            65,
+            252,
+            114,
+            227,
+            114
+          ],
+          "confidence": 0.867,
+          "span": {
+            "offset": 5,
+            "length": 1
+          }
+        },
+        {
+          "content": "가",
+          "polygon": [
+            271,
+            65,
+            303,
+            65,
+            303,
+            114,
+            271,
+            114
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 7,
+            "length": 1
+          }
+        },
+        {
+          "content": "상",
+          "polygon": [
+            323,
+            66,
+            352,
+            66,
+            352,
+            114,
+            323,
+            114
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 8,
+            "length": 1
+          }
+        },
+        {
+          "content": "병",
+          "polygon": [
+            372,
+            65,
+            412,
+            66,
+            412,
+            114,
+            372,
+            114
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 10,
+            "length": 1
+          }
+        },
+        {
+          "content": "원",
+          "polygon": [
+            425,
+            66,
+            448,
+            66,
+            447,
+            114,
+            425,
+            114
+          ],
+          "confidence": 0.988,
+          "span": {
+            "offset": 11,
+            "length": 1
+          }
+        },
+        {
+          "content": "안",
+          "polygon": [
+            470,
+            66,
+            508,
+            66,
+            507,
+            114,
+            470,
+            114
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 13,
+            "length": 1
+          }
+        },
+        {
+          "content": "내",
+          "polygon": [
+            508,
+            66,
+            540,
+            66,
+            539,
+            114,
+            508,
+            114
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 14,
+            "length": 1
+          }
+        },
+        {
+          "content": "문",
+          "polygon": [
+            559,
+            67,
+            593,
+            66,
+            593,
+            114,
+            559,
+            114
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 15,
+            "length": 1
+          }
+        },
+        {
+          "content": "개",
+          "polygon": [
+            59,
+            133,
+            87,
+            133,
+            87,
+            172,
+            58,
+            172
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 17,
+            "length": 1
+          }
+        },
+        {
+          "content": "발",
+          "polygon": [
+            95,
+            133,
+            124,
+            134,
+            124,
+            172,
+            95,
+            172
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 18,
+            "length": 1
+          }
+        },
+        {
+          "content": "용",
+          "polygon": [
+            130,
+            134,
+            154,
+            134,
+            154,
+            172,
+            129,
+            172
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 19,
+            "length": 1
+          }
+        },
+        {
+          "content": "가",
+          "polygon": [
+            170,
+            134,
+            194,
+            134,
+            194,
+            172,
+            169,
+            172
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 21,
+            "length": 1
+          }
+        },
+        {
+          "content": "상",
+          "polygon": [
+            204,
+            134,
+            229,
+            134,
+            229,
+            172,
+            204,
+            172
+          ],
+          "confidence": 0.989,
+          "span": {
+            "offset": 22,
+            "length": 1
+          }
+        },
+        {
+          "content": "문",
+          "polygon": [
+            244,
+            134,
+            274,
+            134,
+            273,
+            172,
+            243,
+            172
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 24,
+            "length": 1
+          }
+        },
+        {
+          "content": "서",
+          "polygon": [
+            274,
+            134,
+            302,
+            134,
+            301,
+            172,
+            274,
+            172
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 25,
+            "length": 1
+          }
+        },
+        {
+          "content": "/",
+          "polygon": [
+            316,
+            134,
+            330,
+            134,
+            330,
+            172,
+            316,
+            172
+          ],
+          "confidence": 0.994,
+          "span": {
+            "offset": 27,
+            "length": 1
+          }
+        },
+        {
+          "content": "실",
+          "polygon": [
+            343,
+            134,
+            373,
+            134,
+            373,
+            172,
+            342,
+            172
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 29,
+            "length": 1
+          }
+        },
+        {
+          "content": "제",
+          "polygon": [
+            374,
+            134,
+            401,
+            134,
+            400,
+            172,
+            374,
+            172
+          ],
+          "confidence": 0.991,
+          "span": {
+            "offset": 30,
+            "length": 1
+          }
+        },
+        {
+          "content": "예",
+          "polygon": [
+            419,
+            134,
+            443,
+            134,
+            443,
+            172,
+            418,
+            172
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 32,
+            "length": 1
+          }
+        },
+        {
+          "content": "약",
+          "polygon": [
+            453,
+            134,
+            473,
+            133,
+            472,
+            172,
+            453,
+            172
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 33,
+            "length": 1
+          }
+        },
+        {
+          "content": "·",
+          "polygon": [
+            473,
+            133,
+            488,
+            133,
+            487,
+            172,
+            473,
+            172
+          ],
+          "confidence": 0.918,
+          "span": {
+            "offset": 34,
+            "length": 1
+          }
+        },
+        {
+          "content": "의",
+          "polygon": [
+            488,
+            133,
+            513,
+            134,
+            512,
+            172,
+            488,
+            172
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 35,
+            "length": 1
+          }
+        },
+        {
+          "content": "료",
+          "polygon": [
+            523,
+            134,
+            549,
+            134,
+            549,
+            172,
+            523,
+            172
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 36,
+            "length": 1
+          }
+        },
+        {
+          "content": "지",
+          "polygon": [
+            564,
+            134,
+            589,
+            134,
+            588,
+            172,
+            563,
+            172
+          ],
+          "confidence": 0.99,
+          "span": {
+            "offset": 38,
+            "length": 1
+          }
+        },
+        {
+          "content": "침",
+          "polygon": [
+            597,
+            134,
+            622,
+            134,
+            622,
+            171,
+            597,
+            172
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 39,
+            "length": 1
+          }
+        },
+        {
+          "content": "이",
+          "polygon": [
+            623,
+            134,
+            653,
+            134,
+            653,
+            171,
+            623,
+            171
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 40,
+            "length": 1
+          }
+        },
+        {
+          "content": "아",
+          "polygon": [
+            671,
+            134,
+            692,
+            134,
+            692,
+            171,
+            671,
+            171
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 42,
+            "length": 1
+          }
+        },
+        {
+          "content": "닙",
+          "polygon": [
+            712,
+            134,
+            732,
+            134,
+            731,
+            171,
+            712,
+            171
+          ],
+          "confidence": 0.986,
+          "span": {
+            "offset": 43,
+            "length": 1
+          }
+        },
+        {
+          "content": "니",
+          "polygon": [
+            732,
+            134,
+            760,
+            134,
+            760,
+            171,
+            732,
+            171
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 44,
+            "length": 1
+          }
+        },
+        {
+          "content": "다",
+          "polygon": [
+            768,
+            134,
+            799,
+            134,
+            799,
+            172,
+            768,
+            171
+          ],
+          "confidence": 0.994,
+          "span": {
+            "offset": 45,
+            "length": 1
+          }
+        },
+        {
+          "content": "진",
+          "polygon": [
+            60,
+            254,
+            90,
+            254,
+            90,
+            292,
+            60,
+            292
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 47,
+            "length": 1
+          }
+        },
+        {
+          "content": "료",
+          "polygon": [
+            96,
+            254,
+            120,
+            254,
+            120,
+            292,
+            96,
+            292
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 48,
+            "length": 1
+          }
+        },
+        {
+          "content": "일",
+          "polygon": [
+            130,
+            254,
+            145,
+            254,
+            144,
+            292,
+            130,
+            292
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 49,
+            "length": 1
+          }
+        },
+        {
+          "content": ":",
+          "polygon": [
+            145,
+            254,
+            169,
+            254,
+            169,
+            292,
+            145,
+            292
+          ],
+          "confidence": 0.991,
+          "span": {
+            "offset": 50,
+            "length": 1
+          }
+        },
+        {
+          "content": "2026",
+          "polygon": [
+            170,
+            254,
+            244,
+            254,
+            244,
+            292,
+            170,
+            292
+          ],
+          "confidence": 0.988,
+          "span": {
+            "offset": 52,
+            "length": 4
+          }
+        },
+        {
+          "content": "년",
+          "polygon": [
+            249,
+            254,
+            274,
+            254,
+            273,
+            292,
+            249,
+            292
+          ],
+          "confidence": 0.991,
+          "span": {
+            "offset": 56,
+            "length": 1
+          }
+        },
+        {
+          "content": "11",
+          "polygon": [
+            292,
+            254,
+            328,
+            254,
+            328,
+            292,
+            292,
+            292
+          ],
+          "confidence": 0.989,
+          "span": {
+            "offset": 58,
+            "length": 2
+          }
+        },
+        {
+          "content": "월",
+          "polygon": [
+            334,
+            254,
+            363,
+            254,
+            363,
+            292,
+            334,
+            292
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 60,
+            "length": 1
+          }
+        },
+        {
+          "content": "25",
+          "polygon": [
+            363,
+            254,
+            407,
+            254,
+            407,
+            292,
+            363,
+            292
+          ],
+          "confidence": 0.994,
+          "span": {
+            "offset": 62,
+            "length": 2
+          }
+        },
+        {
+          "content": "일",
+          "polygon": [
+            408,
+            254,
+            436,
+            253,
+            436,
+            292,
+            408,
+            292
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 64,
+            "length": 1
+          }
+        },
+        {
+          "content": "진",
+          "polygon": [
+            59,
+            339,
+            90,
+            339,
+            90,
+            377,
+            60,
+            377
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 66,
+            "length": 1
+          }
+        },
+        {
+          "content": "료",
+          "polygon": [
+            96,
+            339,
+            122,
+            339,
+            122,
+            377,
+            96,
+            377
+          ],
+          "confidence": 0.991,
+          "span": {
+            "offset": 67,
+            "length": 1
+          }
+        },
+        {
+          "content": "시",
+          "polygon": [
+            137,
+            339,
+            160,
+            339,
+            160,
+            377,
+            137,
+            377
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 69,
+            "length": 1
+          }
+        },
+        {
+          "content": "각",
+          "polygon": [
+            170,
+            339,
+            190,
+            339,
+            190,
+            377,
+            170,
+            377
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 70,
+            "length": 1
+          }
+        },
+        {
+          "content": ":",
+          "polygon": [
+            190,
+            339,
+            214,
+            339,
+            214,
+            377,
+            190,
+            377
+          ],
+          "confidence": 0.986,
+          "span": {
+            "offset": 71,
+            "length": 1
+          }
+        },
+        {
+          "content": "오",
+          "polygon": [
+            220,
+            339,
+            244,
+            339,
+            244,
+            377,
+            220,
+            377
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 73,
+            "length": 1
+          }
+        },
+        {
+          "content": "전",
+          "polygon": [
+            255,
+            339,
+            276,
+            339,
+            276,
+            377,
+            255,
+            377
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 74,
+            "length": 1
+          }
+        },
+        {
+          "content": "9",
+          "polygon": [
+            293,
+            339,
+            309,
+            339,
+            309,
+            377,
+            293,
+            377
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 76,
+            "length": 1
+          }
+        },
+        {
+          "content": "시",
+          "polygon": [
+            310,
+            339,
+            331,
+            339,
+            331,
+            377,
+            310,
+            377
+          ],
+          "confidence": 0.994,
+          "span": {
+            "offset": 77,
+            "length": 1
+          }
+        },
+        {
+          "content": "30",
+          "polygon": [
+            354,
+            339,
+            389,
+            339,
+            389,
+            377,
+            354,
+            377
+          ],
+          "confidence": 0.991,
+          "span": {
+            "offset": 79,
+            "length": 2
+          }
+        },
+        {
+          "content": "분",
+          "polygon": [
+            394,
+            339,
+            422,
+            339,
+            422,
+            377,
+            394,
+            377
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 81,
+            "length": 1
+          }
+        },
+        {
+          "content": "도",
+          "polygon": [
+            61,
+            423,
+            86,
+            424,
+            86,
+            461,
+            61,
+            461
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 83,
+            "length": 1
+          }
+        },
+        {
+          "content": "착",
+          "polygon": [
+            97,
+            424,
+            122,
+            424,
+            122,
+            462,
+            97,
+            462
+          ],
+          "confidence": 0.99,
+          "span": {
+            "offset": 84,
+            "length": 1
+          }
+        },
+        {
+          "content": "시",
+          "polygon": [
+            137,
+            423,
+            161,
+            423,
+            161,
+            462,
+            136,
+            462
+          ],
+          "confidence": 0.994,
+          "span": {
+            "offset": 86,
+            "length": 1
+          }
+        },
+        {
+          "content": "각",
+          "polygon": [
+            171,
+            423,
+            191,
+            424,
+            190,
+            462,
+            171,
+            462
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 87,
+            "length": 1
+          }
+        },
+        {
+          "content": ":",
+          "polygon": [
+            191,
+            424,
+            215,
+            424,
+            215,
+            462,
+            191,
+            462
+          ],
+          "confidence": 0.986,
+          "span": {
+            "offset": 88,
+            "length": 1
+          }
+        },
+        {
+          "content": "오",
+          "polygon": [
+            221,
+            424,
+            245,
+            424,
+            245,
+            462,
+            221,
+            462
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 90,
+            "length": 1
+          }
+        },
+        {
+          "content": "전",
+          "polygon": [
+            256,
+            424,
+            276,
+            424,
+            276,
+            461,
+            256,
+            462
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 91,
+            "length": 1
+          }
+        },
+        {
+          "content": "9",
+          "polygon": [
+            294,
+            424,
+            310,
+            424,
+            310,
+            462,
+            293,
+            462
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 93,
+            "length": 1
+          }
+        },
+        {
+          "content": "시",
+          "polygon": [
+            311,
+            424,
+            342,
+            424,
+            342,
+            462,
+            310,
+            462
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 94,
+            "length": 1
+          }
+        },
+        {
+          "content": "진",
+          "polygon": [
+            60,
+            509,
+            89,
+            509,
+            90,
+            546,
+            60,
+            546
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 96,
+            "length": 1
+          }
+        },
+        {
+          "content": "료",
+          "polygon": [
+            95,
+            509,
+            119,
+            509,
+            119,
+            546,
+            95,
+            546
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 97,
+            "length": 1
+          }
+        },
+        {
+          "content": "과",
+          "polygon": [
+            124,
+            509,
+            148,
+            509,
+            148,
+            546,
+            124,
+            546
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 98,
+            "length": 1
+          }
+        },
+        {
+          "content": ":",
+          "polygon": [
+            149,
+            509,
+            172,
+            509,
+            172,
+            546,
+            149,
+            546
+          ],
+          "confidence": 0.994,
+          "span": {
+            "offset": 99,
+            "length": 1
+          }
+        },
+        {
+          "content": "내",
+          "polygon": [
+            173,
+            509,
+            197,
+            509,
+            197,
+            546,
+            173,
+            546
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 101,
+            "length": 1
+          }
+        },
+        {
+          "content": "과",
+          "polygon": [
+            207,
+            509,
+            240,
+            508,
+            240,
+            546,
+            207,
+            546
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 102,
+            "length": 1
+          }
+        },
+        {
+          "content": "장",
+          "polygon": [
+            58,
+            593,
+            89,
+            594,
+            89,
+            631,
+            58,
+            632
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 104,
+            "length": 1
+          }
+        },
+        {
+          "content": "소",
+          "polygon": [
+            94,
+            594,
+            114,
+            594,
+            113,
+            631,
+            94,
+            631
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 105,
+            "length": 1
+          }
+        },
+        {
+          "content": ":",
+          "polygon": [
+            114,
+            594,
+            138,
+            593,
+            138,
+            631,
+            114,
+            631
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 106,
+            "length": 1
+          }
+        },
+        {
+          "content": "본",
+          "polygon": [
+            154,
+            593,
+            178,
+            593,
+            178,
+            631,
+            154,
+            631
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 108,
+            "length": 1
+          }
+        },
+        {
+          "content": "관",
+          "polygon": [
+            184,
+            593,
+            204,
+            593,
+            204,
+            632,
+            184,
+            631
+          ],
+          "confidence": 0.99,
+          "span": {
+            "offset": 109,
+            "length": 1
+          }
+        },
+        {
+          "content": "2",
+          "polygon": [
+            219,
+            593,
+            238,
+            594,
+            238,
+            632,
+            218,
+            632
+          ],
+          "confidence": 0.993,
+          "span": {
+            "offset": 111,
+            "length": 1
+          }
+        },
+        {
+          "content": "층",
+          "polygon": [
+            243,
+            594,
+            265,
+            593,
+            265,
+            631,
+            243,
+            632
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 112,
+            "length": 1
+          }
+        },
+        {
+          "content": "내",
+          "polygon": [
+            281,
+            594,
+            302,
+            594,
+            302,
+            631,
+            281,
+            631
+          ],
+          "confidence": 0.994,
+          "span": {
+            "offset": 114,
+            "length": 1
+          }
+        },
+        {
+          "content": "과",
+          "polygon": [
+            313,
+            594,
+            342,
+            594,
+            341,
+            631,
+            313,
+            631
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 115,
+            "length": 1
+          }
+        },
+        {
+          "content": "접",
+          "polygon": [
+            355,
+            594,
+            387,
+            594,
+            387,
+            631,
+            354,
+            631
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 117,
+            "length": 1
+          }
+        },
+        {
+          "content": "수",
+          "polygon": [
+            392,
+            594,
+            418,
+            593,
+            418,
+            632,
+            392,
+            631
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 118,
+            "length": 1
+          }
+        },
+        {
+          "content": "준",
+          "polygon": [
+            58,
+            678,
+            89,
+            678,
+            89,
+            717,
+            58,
+            717
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 120,
+            "length": 1
+          }
+        },
+        {
+          "content": "비",
+          "polygon": [
+            90,
+            678,
+            118,
+            678,
+            118,
+            717,
+            90,
+            717
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 121,
+            "length": 1
+          }
+        },
+        {
+          "content": "물",
+          "polygon": [
+            125,
+            678,
+            149,
+            678,
+            149,
+            717,
+            126,
+            717
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 122,
+            "length": 1
+          }
+        },
+        {
+          "content": ":",
+          "polygon": [
+            150,
+            678,
+            174,
+            678,
+            174,
+            717,
+            150,
+            717
+          ],
+          "confidence": 0.99,
+          "span": {
+            "offset": 123,
+            "length": 1
+          }
+        },
+        {
+          "content": "예",
+          "polygon": [
+            175,
+            678,
+            201,
+            678,
+            201,
+            717,
+            175,
+            717
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 125,
+            "length": 1
+          }
+        },
+        {
+          "content": "약",
+          "polygon": [
+            209,
+            678,
+            236,
+            678,
+            236,
+            717,
+            209,
+            717
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 126,
+            "length": 1
+          }
+        },
+        {
+          "content": "안",
+          "polygon": [
+            251,
+            678,
+            279,
+            678,
+            279,
+            717,
+            251,
+            717
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 128,
+            "length": 1
+          }
+        },
+        {
+          "content": "내",
+          "polygon": [
+            280,
+            678,
+            305,
+            678,
+            304,
+            717,
+            280,
+            717
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 129,
+            "length": 1
+          }
+        },
+        {
+          "content": "문",
+          "polygon": [
+            320,
+            678,
+            345,
+            678,
+            344,
+            717,
+            320,
+            717
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 130,
+            "length": 1
+          }
+        },
+        {
+          "content": "을",
+          "polygon": [
+            355,
+            678,
+            375,
+            678,
+            375,
+            717,
+            355,
+            717
+          ],
+          "confidence": 0.995,
+          "span": {
+            "offset": 131,
+            "length": 1
+          }
+        },
+        {
+          "content": "가",
+          "polygon": [
+            390,
+            679,
+            415,
+            679,
+            415,
+            716,
+            390,
+            717
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 133,
+            "length": 1
+          }
+        },
+        {
+          "content": "져",
+          "polygon": [
+            425,
+            679,
+            450,
+            679,
+            450,
+            716,
+            425,
+            716
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 134,
+            "length": 1
+          }
+        },
+        {
+          "content": "오",
+          "polygon": [
+            455,
+            679,
+            480,
+            679,
+            480,
+            716,
+            455,
+            716
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 135,
+            "length": 1
+          }
+        },
+        {
+          "content": "세",
+          "polygon": [
+            491,
+            679,
+            515,
+            679,
+            515,
+            716,
+            491,
+            716
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 136,
+            "length": 1
+          }
+        },
+        {
+          "content": "요",
+          "polygon": [
+            521,
+            679,
+            540,
+            679,
+            540,
+            717,
+            521,
+            716
+          ],
+          "confidence": 0.996,
+          "span": {
+            "offset": 137,
+            "length": 1
+          }
+        },
+        {
+          "content": ".",
+          "polygon": [
+            541,
+            679,
+            556,
+            679,
+            556,
+            717,
+            541,
+            717
+          ],
+          "confidence": 0.991,
+          "span": {
+            "offset": 138,
+            "length": 1
+          }
+        }
+      ],
+      "lines": [
+        {
+          "content": "병원채비 · 가상 병원 안내문",
+          "polygon": [
+            60,
+            65,
+            593,
+            65,
+            593,
+            114,
+            60,
+            114
+          ],
+          "spans": [
+            {
+              "offset": 0,
+              "length": 16
+            }
+          ]
+        },
+        {
+          "content": "개발용 가상 문서 / 실제 예약·의료 지침이 아닙니다",
+          "polygon": [
+            59,
+            133,
+            799,
+            134,
+            799,
+            172,
+            58,
+            171
+          ],
+          "spans": [
+            {
+              "offset": 17,
+              "length": 29
+            }
+          ]
+        },
+        {
+          "content": "진료일: 2026년 11월 25일",
+          "polygon": [
+            60,
+            254,
+            436,
+            253,
+            436,
+            291,
+            60,
+            292
+          ],
+          "spans": [
+            {
+              "offset": 47,
+              "length": 18
+            }
+          ]
+        },
+        {
+          "content": "진료 시각: 오전 9시 30분",
+          "polygon": [
+            59,
+            338,
+            421,
+            339,
+            421,
+            377,
+            59,
+            376
+          ],
+          "spans": [
+            {
+              "offset": 66,
+              "length": 16
+            }
+          ]
+        },
+        {
+          "content": "도착 시각: 오전 9시",
+          "polygon": [
+            61,
+            423,
+            342,
+            424,
+            342,
+            461,
+            61,
+            461
+          ],
+          "spans": [
+            {
+              "offset": 83,
+              "length": 12
+            }
+          ]
+        },
+        {
+          "content": "진료과: 내과",
+          "polygon": [
+            60,
+            509,
+            239,
+            508,
+            239,
+            546,
+            60,
+            546
+          ],
+          "spans": [
+            {
+              "offset": 96,
+              "length": 7
+            }
+          ]
+        },
+        {
+          "content": "장소: 본관 2층 내과 접수",
+          "polygon": [
+            58,
+            593,
+            418,
+            593,
+            418,
+            631,
+            58,
+            631
+          ],
+          "spans": [
+            {
+              "offset": 104,
+              "length": 15
+            }
+          ]
+        },
+        {
+          "content": "준비물: 예약 안내문을 가져오세요.",
+          "polygon": [
+            58,
+            678,
+            555,
+            678,
+            555,
+            717,
+            58,
+            716
+          ],
+          "spans": [
+            {
+              "offset": 120,
+              "length": 19
+            }
+          ]
+        }
+      ],
+      "spans": [
+        {
+          "offset": 0,
+          "length": 139
+        }
+      ]
+    }
+  ],
+  "tables": [],
+  "paragraphs": [
+    {
+      "spans": [
+        {
+          "offset": 0,
+          "length": 16
+        }
+      ],
+      "boundingRegions": [
+        {
+          "pageNumber": 1,
+          "polygon": [
+            60,
+            65,
+            593,
+            65,
+            593,
+            114,
+            60,
+            114
+          ]
+        }
+      ],
+      "role": "title",
+      "content": "병원채비 · 가상 병원 안내문"
+    },
+    {
+      "spans": [
+        {
+          "offset": 17,
+          "length": 29
+        }
+      ],
+      "boundingRegions": [
+        {
+          "pageNumber": 1,
+          "polygon": [
+            59,
+            133,
+            799,
+            134,
+            799,
+            172,
+            58,
+            171
+          ]
+        }
+      ],
+      "content": "개발용 가상 문서 / 실제 예약·의료 지침이 아닙니다"
+    },
+    {
+      "spans": [
+        {
+          "offset": 47,
+          "length": 18
+        }
+      ],
+      "boundingRegions": [
+        {
+          "pageNumber": 1,
+          "polygon": [
+            60,
+            254,
+            436,
+            253,
+            436,
+            291,
+            60,
+            292
+          ]
+        }
+      ],
+      "content": "진료일: 2026년 11월 25일"
+    },
+    {
+      "spans": [
+        {
+          "offset": 66,
+          "length": 16
+        }
+      ],
+      "boundingRegions": [
+        {
+          "pageNumber": 1,
+          "polygon": [
+            59,
+            338,
+            421,
+            339,
+            421,
+            377,
+            59,
+            376
+          ]
+        }
+      ],
+      "content": "진료 시각: 오전 9시 30분"
+    },
+    {
+      "spans": [
+        {
+          "offset": 83,
+          "length": 12
+        }
+      ],
+      "boundingRegions": [
+        {
+          "pageNumber": 1,
+          "polygon": [
+            61,
+            423,
+            342,
+            424,
+            342,
+            461,
+            61,
+            461
+          ]
+        }
+      ],
+      "content": "도착 시각: 오전 9시"
+    },
+    {
+      "spans": [
+        {
+          "offset": 96,
+          "length": 7
+        }
+      ],
+      "boundingRegions": [
+        {
+          "pageNumber": 1,
+          "polygon": [
+            60,
+            509,
+            239,
+            508,
+            239,
+            546,
+            60,
+            546
+          ]
+        }
+      ],
+      "content": "진료과: 내과"
+    },
+    {
+      "spans": [
+        {
+          "offset": 104,
+          "length": 15
+        }
+      ],
+      "boundingRegions": [
+        {
+          "pageNumber": 1,
+          "polygon": [
+            58,
+            593,
+            418,
+            593,
+            418,
+            631,
+            58,
+            631
+          ]
+        }
+      ],
+      "content": "장소: 본관 2층 내과 접수"
+    },
+    {
+      "spans": [
+        {
+          "offset": 120,
+          "length": 19
+        }
+      ],
+      "boundingRegions": [
+        {
+          "pageNumber": 1,
+          "polygon": [
+            58,
+            678,
+            555,
+            678,
+            555,
+            717,
+            58,
+            716
+          ]
+        }
+      ],
+      "content": "준비물: 예약 안내문을 가져오세요."
+    }
+  ],
+  "styles": [],
+  "contentFormat": "text",
+  "sections": [
+    {
+      "spans": [
+        {
+          "offset": 0,
+          "length": 139
+        }
+      ],
+      "elements": [
+        "/paragraphs/0",
+        "/paragraphs/1",
+        "/paragraphs/2",
+        "/paragraphs/3",
+        "/paragraphs/4",
+        "/paragraphs/5",
+        "/paragraphs/6",
+        "/paragraphs/7"
+      ]
+    }
+  ]
+}

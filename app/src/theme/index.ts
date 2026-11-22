@@ -92,6 +92,7 @@ export const spacing = {
 
 /** 카드 안쪽 여백 */
 export const cardPadding = 20;
+export const contentMaxWidth = 720;
 
 export const radius = {
   card: 16,

@@ -1,21 +1,33 @@
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Platform, StyleSheet, Text, View } from 'react-native';
-import { API_MOCK_MODE, MOCK_PLAN_ID, PlanApiError, createPlan, createPlanFromDocuments, sendDocument } from '../api/plans';
+import { ActivityIndicator, BackHandler, Image, StyleSheet, Text, View } from 'react-native';
+import { API_MOCK_MODE, MOCK_PLAN_ID, PlanApiError, createPlan, createPlanFromDocuments, getDocumentOcr, sendDocument, type DocumentOcrResult } from '../api/plans';
 import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
-import { useImageSession } from '../features/redaction/imageSession';
+import { getImageSession, getRedactedFiles, useImageSession } from '../features/redaction/imageSession';
 import { folderSaveTarget, isFolderSaveEnabled, saveRedactedToFolder } from '../features/redaction/saveToFolder';
-import { discardImageSession } from '../features/redaction/sessionFiles';
 import { colors, fontSize, radius, spacing } from '../theme';
 const MAX_PARALLEL = 2;
+type SendTarget = 'plan' | 'ocr';
 export default function RedactComplete() {
     const { pages } = useImageSession();
     const [sending, setSending] = useState(false);
-    const previews = pages.flatMap((page) => (page.previewUri ? [page.previewUri] : []));
-    const ready = pages.length > 0 && previews.length === pages.length;
+    const [ocrResults, setOcrResults] = useState<DocumentOcrResult[] | null>(null);
+    const sendTarget = useRef<SendTarget>('plan');
+    const sendingRef = useRef(false);
+    const leaving = useRef(false);
+    const mounted = useRef(true);
+    useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
     useEffect(() => {
-        if (!ready && !sending)
+        if (!sending) return;
+        const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+        return () => subscription.remove();
+    }, [sending]);
+    const previews = pages.flatMap((page) => (page.previewUri ? [page.previewUri] : []));
+    let ready = false;
+    try { getRedactedFiles(pages); ready = true; } catch {}
+    useEffect(() => {
+        if (!ready && !sending && !leaving.current)
             router.back();
     }, [ready, sending]);
     const [failure, setFailure] = useState<{
@@ -26,95 +38,97 @@ export default function RedactComplete() {
     const [progress, setProgress] = useState<{
         done: number;
         total: number;
-        step: 'documents' | 'plan';
+        step: 'documents' | 'plan' | 'ocr';
     } | null>(null);
     const documentIds = useRef<(string | null)[]>([]);
+    const uploadedFiles = useRef<string[]>([]);
     const savedToFolder = useRef(false);
     const openResult = async (planId: string) => {
+        leaving.current = true;
         router.dismissAll();
         router.push(`/result/${planId}`);
-        await discardImageSession();
     };
-    const send = async () => {
+    const send = async (target: SendTarget = 'plan') => {
+        if (sendingRef.current || !ready) return;
+        sendingRef.current = true;
+        sendTarget.current = target;
         setSending(true);
         setFailure(null);
-        if (isFolderSaveEnabled && !savedToFolder.current) {
-            try {
-                const batchId = await saveRedactedToFolder(pages);
+        setOcrResults(null);
+        try {
+            const snapshot = getImageSession().pages;
+            const files = getRedactedFiles(snapshot);
+            if (isFolderSaveEnabled && !savedToFolder.current) {
+                await saveRedactedToFolder(snapshot);
                 savedToFolder.current = true;
-                console.log(`[보내기] data/redacted 저장 완료: ${batchId}`);
             }
-            catch (error) {
-                console.warn('[보내기] 폴더 저장 실패', error);
-                setSending(false);
-                Alert.alert('저장 폴더로 보내지 못했어요', `${error instanceof Error ? error.message : String(error)}\n\n노트북에서 수신기(python3 tools/redacted_receiver.py)가 켜져 있고 같은 와이파이인지 확인해 주세요.${Platform.OS === 'ios' ? '\n아이폰은 설정 > 개인정보 보호 > 로컬 네트워크에서 이 앱이 켜져 있어야 해요.' : ''}`);
+            if (API_MOCK_MODE) {
+                await openResult(await createPlan([]));
                 return;
             }
-        }
-        else if (!isFolderSaveEnabled && __DEV__) {
-            console.warn('[보내기] EXPO_PUBLIC_REDACTED_SAVE_URL이 비어 있어 폴더에 저장하지 않았어요.');
-        }
-        if (API_MOCK_MODE) {
-            await openResult(await createPlan([]));
-            return;
-        }
-        const total = previews.length;
-        if (documentIds.current.length !== total)
-            documentIds.current = Array<string | null>(total).fill(null);
-        const queue = documentIds.current.flatMap((id, index) => (id ? [] : [index]));
-        const failedPages: number[] = [];
-        const errors: unknown[] = [];
-        const doneCount = () => documentIds.current.filter(Boolean).length;
-        setProgress({ done: doneCount(), total, step: 'documents' });
-        const worker = async () => {
-            for (let index = queue.shift(); index !== undefined; index = queue.shift()) {
-                try {
-                    documentIds.current[index] = await sendDocument([{ uri: previews[index], name: `page-${index + 1}.jpg`, type: 'image/jpeg' }]);
-                }
-                catch (error) {
-                    failedPages.push(index);
-                    errors.push(error);
-                }
-                setProgress({ done: doneCount(), total, step: 'documents' });
+            const total = files.length;
+            if (files.length !== uploadedFiles.current.length || files.some((uri, index) => uri !== uploadedFiles.current[index])) {
+                documentIds.current = Array<string | null>(total).fill(null);
+                uploadedFiles.current = [...files];
             }
-        };
-        await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL, queue.length) }, worker));
-        if (failedPages.length) {
-            fail(errors, failedPages.sort((x, y) => x - y));
-            return;
-        }
-        try {
+            const queue = documentIds.current.flatMap((id, index) => id ? [] : [index]);
+            const failedPages: number[] = [];
+            const errors: unknown[] = [];
+            const doneCount = () => documentIds.current.filter(Boolean).length;
+            setProgress({ done: doneCount(), total, step: 'documents' });
+            const worker = async () => {
+                for (let index = queue.shift(); index !== undefined && mounted.current; index = queue.shift()) {
+                    try {
+                        documentIds.current[index] = await sendDocument([{ uri: files[index], name: `page-${index + 1}.jpg`, type: 'image/jpeg' }]);
+                    } catch (error) {
+                        failedPages.push(index);
+                        errors.push(error);
+                    }
+                    if (mounted.current) setProgress({ done: doneCount(), total, step: 'documents' });
+                }
+            };
+            await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL, queue.length) }, worker));
+            if (!mounted.current) return;
+            if (failedPages.length) { fail(errors, failedPages.sort((a, b) => a - b)); return; }
+            if (target === 'ocr' && __DEV__) {
+                setProgress({ done: total, total, step: 'ocr' });
+                const results = await Promise.all(documentIds.current.map(id => getDocumentOcr(id!)));
+                if (mounted.current) setOcrResults(results);
+                return;
+            }
             setProgress({ done: total, total, step: 'plan' });
             await openResult(await createPlanFromDocuments(documentIds.current as string[]));
-        }
-        catch (error) {
-            fail([error], []);
+        } catch (error) {
+            if (mounted.current) fail([error], []);
+        } finally {
+            sendingRef.current = false;
+            if (mounted.current) setSending(false);
         }
     };
     const fail = (errors: unknown[], failedPages: number[]) => {
-        errors.forEach((error) => console.warn('[보내기] 서버 전송 실패', error instanceof PlanApiError ? { code: error.code, detail: error.detail } : error));
         const first = errors[0];
-        const reason = first instanceof PlanApiError ? first.message : '안내문을 보내지 못했어요. 다시 보내 주세요.';
+        const reason = first instanceof PlanApiError ? first.message : '안내문을 보내지 못했어요. 연결을 확인하고 다시 보내 주세요.';
         const partial = failedPages.length && failedPages.length < previews.length;
         setFailure({
-            message: partial ? `${failedPages.map((i) => i + 1).join(', ')}장째를 보내지 못했어요. ${reason}` : reason,
-            notReady: errors.some((error) => error instanceof PlanApiError && error.code === 'server_not_ready'),
+            message: partial ? `${failedPages.map(i => i + 1).join(', ')}장째를 보내지 못했어요. ${reason}` : reason,
+            notReady: errors.some(error => error instanceof PlanApiError && error.code === 'server_not_ready'),
             failedPages,
         });
         setProgress(null);
-        setSending(false);
     };
     if (sending || !ready)
         return (<Screen>
+      <Stack.Screen options={{ gestureEnabled: false, headerBackVisible: false }}/>
       <View style={styles.loading}>
         <ActivityIndicator size="large" color={colors.primary}/>
         <Text style={styles.loadingTitle}>
-          {progress?.step === 'plan' ? '안내문을 정리하고 있어요' : '안내문을 보내고 있어요'}
+          {progress?.step === 'plan' ? '안내문을 정리하고 있어요' : progress?.step === 'ocr' ? '저장된 OCR 결과를 확인하고 있어요' : '안내문을 보내고 있어요'}
         </Text>
         {progress?.step === 'documents' ? (<Text style={styles.progressText}>{progress.done}/{progress.total}장 보내는 중</Text>) : null}
       </View>
     </Screen>);
     return (<Screen>
+      <Stack.Screen options={{ gestureEnabled: true, headerBackVisible: true }}/>
       {previews.map((uri, index) => (<View key={uri} style={styles.previewCard}>
           {previews.length > 1 ? (<Text style={styles.pageLabel}>
               {index + 1}장{failure?.failedPages.includes(index) ? <Text style={styles.failedMark}>  · 못 보냄</Text> : null}
@@ -125,7 +139,7 @@ export default function RedactComplete() {
       <View style={styles.consent}>
         <Text style={styles.consentLine}>✓  가린 사진 <Text style={styles.bold}>{previews.length}장</Text>만 보냅니다</Text>
         <Text style={styles.consentLine}>✓  날짜·장소·준비물을 찾는 데만 씁니다</Text>
-        <Text style={styles.consentLine}>✓  <Text style={styles.bold}>7일</Text> 보관한 뒤 <Text style={styles.bold}>지웁니다</Text></Text>
+        <Text style={styles.consentLine}>✓  이름·번호가 가려졌는지 확인해 주세요</Text>
       </View>
 
       {failure ? (<View style={styles.failure} accessibilityRole="alert">
@@ -142,17 +156,44 @@ export default function RedactComplete() {
           {'\n'}개발용 폴더 저장: {folderSaveTarget ? `켜짐 → ${folderSaveTarget}` : '꺼짐 (EXPO_PUBLIC_REDACTED_SAVE_URL 비어 있음)'}
         </Text>) : null}
 
+      {__DEV__ && !API_MOCK_MODE ? (
+        <Button label="Azure OCR 확인" variant="secondary" onPress={() => void send('ocr')}/>
+      ) : null}
+      {__DEV__ && ocrResults ? (
+        <View style={styles.ocrResults}>
+          <Text style={styles.ocrTitle}>Azure OCR 결과</Text>
+          <Text style={styles.ocrText}>Blob에 저장된 인식 결과입니다. 일정 생성은 실행하지 않았습니다.</Text>
+          {ocrResults.map((document, index) => (
+            <View key={document.document_id} style={styles.ocrPage}>
+              <Text selectable style={styles.ocrText}>{index + 1}번째 업로드 · {document.processing_status}{'\n'}문서 ID: {document.document_id}</Text>
+              {document.needs_review ? <Text style={styles.reviewNotice}>인식 결과에 확인이 필요한 항목이 있습니다.</Text> : null}
+              {document.pages.map(page => (
+                <View key={page.page} style={styles.ocrPage}>
+                  <Text style={styles.ocrText}>{page.page}페이지 · {page.ocr_input?.ocr.model_id ?? page.processing_status}</Text>
+                  <Text selectable style={styles.ocrText}>{page.error?.message ?? (page.ocr_input?.ocr.text || '인식된 글자가 없습니다.')}</Text>
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
+      ) : null}
+
       <View style={styles.row}>
         <View style={styles.cancel}>
           <Button label="취소" variant="secondary" onPress={() => router.back()}/>
         </View>
         <View style={styles.flex}>
-          <Button label={!failure ? '보내기' : failure.failedPages.length && failure.failedPages.length < previews.length ? `${failure.failedPages.length}장 다시 보내기` : '다시 보내기'} onPress={() => void send()}/>
+          <Button label={!failure ? '보내기' : failure.failedPages.length && failure.failedPages.length < previews.length ? `${failure.failedPages.length}장 다시 보내기` : '다시 보내기'} onPress={() => void send(failure ? sendTarget.current : 'plan')}/>
         </View>
       </View>
     </Screen>);
 }
 const styles = StyleSheet.create({
+    ocrResults: { padding: spacing.md, gap: spacing.md, backgroundColor: colors.card, borderRadius: radius.card },
+    ocrPage: { gap: spacing.sm },
+    ocrTitle: { color: colors.text, fontSize: fontSize.bodyLarge, fontWeight: '800' },
+    ocrText: { color: colors.text, fontSize: fontSize.body, lineHeight: 26 },
+    reviewNotice: { color: colors.caution, fontSize: fontSize.body },
     previewCard: { backgroundColor: colors.card, borderRadius: radius.card, padding: spacing.sm, gap: spacing.xs },
     pageLabel: { color: colors.text, fontSize: fontSize.body, fontWeight: '800' },
     preview: { width: '100%', height: 380, borderRadius: radius.button },

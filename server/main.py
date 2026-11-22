@@ -7,11 +7,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .routers.documents import router as documents_router
 from .routers.plans import router as plans_router
+from .routers.speech import router as speech_router
 
 
 logger = logging.getLogger(__name__)
-ERROR_CODES = {401: 'unauthorized', 404: 'not_found', 500: 'internal_error'}
+ERROR_CODES = {
+    400: 'invalid_request',
+    401: 'unauthorized',
+    404: 'not_found',
+    413: 'payload_too_large',
+    415: 'unsupported_media_type',
+    500: 'internal_error',
+    503: 'service_unavailable',
+}
 
 
 def create_app() -> FastAPI:
@@ -40,7 +50,7 @@ def create_app() -> FastAPI:
 
     @application.exception_handler(Exception)
     async def internal_error(_request: Request, exc: Exception) -> JSONResponse:
-        # 키, 문서 원문, 검증 오류의 입력값을 로그나 응답에 담지 않는다.
+        # 예외 메시지에 원문이나 인증정보가 포함될 수 있다.
         logger.error('Unhandled server error: %s', type(exc).__name__)
         return JSONResponse(
             status_code=500,
@@ -56,13 +66,15 @@ def create_app() -> FastAPI:
         return {'status': 'ok'}
 
     application.include_router(plans_router, dependencies=[Depends(require_api_key)])
+    application.include_router(documents_router, dependencies=[Depends(require_api_key)])
+    application.include_router(speech_router, dependencies=[Depends(require_api_key)])
 
     origins = [origin.strip() for origin in os.environ.get('CORS_ORIGINS', '').split(',') if origin.strip()]
     if origins:
         application.add_middleware(
             CORSMiddleware,
             allow_origins=origins,
-            allow_methods=['GET'],
+            allow_methods=['GET', 'POST'],
             allow_headers=['X-API-Key'],
         )
     return application

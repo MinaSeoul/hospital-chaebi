@@ -4,7 +4,7 @@ import { StyleSheet, Text } from 'react-native';
 import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
 import { RedactionCanvas } from '../features/redaction/RedactionCanvas';
-import { setPageMasks, useImageSession } from '../features/redaction/imageSession';
+import { confirmManualReview, setPageMasks, useImageSession } from '../features/redaction/imageSession';
 import { colors, fontSize } from '../theme';
 export default function RedactEdit() {
     const { pageId } = useLocalSearchParams<{
@@ -27,7 +27,7 @@ export default function RedactEdit() {
         {'가릴 글자 위를 손가락으로 꾹 누른 채 그어 주세요.\n잘못 가린 곳은 살짝 누르면 지워져요.'}
       </Text>
       <RedactionCanvas image={page.source} masks={page.masks} onChange={(masks) => setPageMasks(page.id, masks)} onDrawingChange={setDrawing}/>
-      <Button label="가리기 완료" onPress={() => router.back()}/>
+      <Button label="확인 완료" disabled={drawing} onPress={() => { confirmManualReview(page.id); router.back(); }}/>
     </Screen>);
 }
 const styles = StyleSheet.create({

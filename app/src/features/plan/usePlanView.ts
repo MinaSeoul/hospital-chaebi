@@ -13,7 +13,7 @@ type State =
 
 /**
  * 분석 결과를 불러와 화면용 모델로 돌려준다. 오류 문구는 쉬운 한국어로 바꾼다.
- * 기기에 보관된 결과가 있으면 그것을 쓰고, 사용자가 직접 확인한 날짜가 있으면 반영한다.
+ * 기기에 보관된 결과가 있으면 그것을 쓰고, 사용자가 수정한 날짜·시간·장소를 반영한다.
  */
 export function usePlanView(planId: string | undefined) {
   const [state, setState] = useState<State>({ status: 'loading' });
@@ -50,6 +50,7 @@ export function usePlanView(planId: string | undefined) {
 
   return {
     status: state.status,
+    plan: state.status === 'ready' ? state.plan : null,
     view,
     errorMessage: state.status === 'error' ? state.message : null,
     retry,
