@@ -56,6 +56,18 @@ export default function ScheduleScreen() {
         <Text style={styles.count}>일정 {view.events.length}건</Text>
       </View>
 
+      {view.outOfScope ? (
+        <Notice
+          title="병원 안내문이 아닌 것 같아요"
+          message="안내문을 다시 찍어 주세요. 병원 이름과 날짜가 보이게 찍으면 더 잘 읽어요."
+        />
+      ) : view.mixed ? (
+        <Notice
+          title="여러 종류의 안내문이 섞여 있어요"
+          message="일정이 맞는지 원문을 꼭 확인해 주세요."
+        />
+      ) : null}
+
       {view.reviewCount > 0 ? (
         <Notice
           title={`확인이 필요한 내용이 ${view.reviewCount}개 있어요`}
