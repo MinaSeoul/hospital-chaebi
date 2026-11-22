@@ -19,6 +19,8 @@ npm run ios:device
 - 앱 설치 후 같은 네트워크에서 `npm run start:dev` 실행.
 - 네이티브 의존성·설정 변경 시 `npx expo prebuild --platform android` 또는 `--platform ios` 후 재빌드.
 - `app/.env.local`의 `EXPO_PUBLIC_API_BASE_URL`이 비어 있으면 예시 결과 사용. `EXPO_PUBLIC_*`는 앱에 공개되므로 Azure 키를 넣지 않는다.
+- 실제 API 연결은 [서버 설정](../server/README.md#앱-연결) 참조. `EXPO_PUBLIC_USE_MOCK=false`로 설정한다. iPhone에서는 같은 네트워크의 서버 주소(`http://<서버 IP>:8000`)를 사용하고 API 서버를 `--host 0.0.0.0`으로 실행한다.
+- 개발 빌드의 `보내기 전에` → `Azure OCR 확인`에서 가린 사진을 업로드하고 저장된 OCR 결과를 조회한다. 일정 생성은 호출하지 않는다.
 
 ## 구성
 

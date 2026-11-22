@@ -1,3 +1,5 @@
+import { File } from 'expo-file-system';
+import { fetch } from 'expo/fetch';
 import { Platform } from 'react-native';
 import { RequestTimeoutError, withTimeout } from '../utils/withTimeout';
 import { DEFAULT_MOCK_ID, mockPlans } from '../mocks';
@@ -83,6 +85,23 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
         throw new PlanApiError('network', '연결이 끊겼거나 서버 응답을 읽지 못했어요. 다시 보내 주세요.');
     }
 }
+export type DocumentOcrResult = {
+    document_id: string;
+    processing_status: 'succeeded' | 'partial' | 'failed';
+    needs_review: boolean;
+    pages: {
+        page: number;
+        processing_status: 'succeeded' | 'partial' | 'failed';
+        ocr_input: {
+            ocr: { model_id: string; text: string };
+            quality: { needs_review: boolean };
+        } | null;
+        error: { code: string; message: string } | null;
+    }[];
+};
+export function getDocumentOcr(documentId: string): Promise<DocumentOcrResult> {
+    return request(`/api/documents/${encodeURIComponent(documentId)}`, { method: 'GET' });
+}
 export async function sendDocument(files: RedactedPageFile[], documentType?: DocumentType): Promise<string> {
     const form = new FormData();
     for (const file of files) {
@@ -90,7 +109,7 @@ export async function sendDocument(files: RedactedPageFile[], documentType?: Doc
             form.append('files', await (await fetch(file.uri)).blob(), file.name);
         }
         else {
-            form.append('files', file as unknown as Blob);
+            form.append('files', new File(file.uri));
         }
     }
     if (documentType)
