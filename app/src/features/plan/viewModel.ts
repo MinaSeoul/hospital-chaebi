@@ -63,6 +63,10 @@ export interface EventView {
   id: string;
   kindLabel: string;
   title: string;
+  /** 날짜 묶음의 기준 값 "YYYY-MM-DD". 값이 없거나 형식이 맞지 않으면 null */
+  dateKey: string | null;
+  /** 첫 번째 시각의 원래 값 "HH:MM" (정렬용). 없으면 null */
+  startTime: string | null;
   /** 예: "4월 17일 (월)". 값이 없으면 null */
   dateText: string | null;
   /** 예: "2023년" */
@@ -261,6 +265,8 @@ function toEventView(
     id: e.event_id,
     kindLabel: EVENT_KIND_LABEL[e.kind] ?? '일정',
     title: eventTitle(e, examName),
+    dateKey: formatted ? (dateField?.value ?? null) : null,
+    startTime: times.length > 0 ? ((e.times ?? []).find((t) => formatTime(t.start))?.start ?? null) : null,
     dateText: formatted?.dateText ?? null,
     yearText: formatted?.yearText ?? null,
     dateReview: dateField ? toReview(dateField) : { needsReview: false, message: null },
@@ -315,4 +321,44 @@ export function toPlanView(plan: VisitPlan): PlanView {
     contacts,
     reviewCount,
   };
+}
+
+/* ───────── 홈·캘린더·읽어 주기에서 쓰는 도우미 ───────── */
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/** 기기의 오늘 날짜(시각 제외) 기준으로 몇 일 뒤인지 말로 바꾼다. 지난 날짜면 null. */
+export function distanceText(dateKey: string | null, today: Date): string | null {
+  if (!dateKey) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!m) return null;
+  const target = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const base = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const days = Math.round((target - base) / MS_PER_DAY);
+  if (days < 0) return null;
+  if (days === 0) return '오늘';
+  if (days === 1) return '내일';
+  if (days === 7) return '일주일 뒤';
+  return `${days}일 뒤`;
+}
+
+/** 모든 준비사항을 한 번씩만 (여러 일정에 연결된 항목 중복 제거) */
+export function allInstructions(view: PlanView): InstructionView[] {
+  const seen = new Set<string>();
+  const out: InstructionView[] = [];
+  for (const e of view.events) {
+    for (const i of e.instructions) {
+      if (!seen.has(i.id)) {
+        seen.add(i.id);
+        out.push(i);
+      }
+    }
+  }
+  for (const i of view.unlinkedInstructions) {
+    if (!seen.has(i.id)) {
+      seen.add(i.id);
+      out.push(i);
+    }
+  }
+  return out;
 }
