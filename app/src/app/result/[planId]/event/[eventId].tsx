@@ -2,6 +2,8 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Card } from '../../../../components/Card';
+import { AddToPhoneCalendar } from '../../../../features/calendar/AddToPhoneCalendar';
+import { draftFromEvent } from '../../../../features/calendar/phoneEventDraft';
 import { ListenButton } from '../../../../components/ListenButton';
 import { Notice } from '../../../../components/Notice';
 import { Screen } from '../../../../components/Screen';
@@ -49,7 +51,7 @@ export default function EventDetailScreen() {
   const doneCount = event.instructions.filter((i) => isDone(i.id)).length;
 
   return (
-    <Screen>
+    <Screen footer={<AddToPhoneCalendar result={draftFromEvent(event, view.hospital, view.contacts)} />}>
       <Stack.Screen
         options={{
           headerRight: () => (

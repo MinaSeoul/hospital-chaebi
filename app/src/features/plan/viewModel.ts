@@ -65,8 +65,10 @@ export interface EventView {
   title: string;
   /** 날짜 묶음의 기준 값 "YYYY-MM-DD". 값이 없거나 형식이 맞지 않으면 null */
   dateKey: string | null;
-  /** 첫 번째 시각의 원래 값 "HH:MM" (정렬용). 없으면 null */
+  /** 첫 번째 시각의 원래 값 "HH:MM" (정렬·달력 등록용). 없으면 null */
   startTime: string | null;
+  /** 그 시각의 끝 "HH:MM". 없으면 null */
+  endTime: string | null;
   /** 예: "4월 17일 (월)". 값이 없으면 null */
   dateText: string | null;
   /** 예: "2023년" */
@@ -267,6 +269,7 @@ function toEventView(
     title: eventTitle(e, examName),
     dateKey: formatted ? (dateField?.value ?? null) : null,
     startTime: times.length > 0 ? ((e.times ?? []).find((t) => formatTime(t.start))?.start ?? null) : null,
+    endTime: times.length > 0 ? ((e.times ?? []).find((t) => formatTime(t.start))?.end ?? null) : null,
     dateText: formatted?.dateText ?? null,
     yearText: formatted?.yearText ?? null,
     dateReview: dateField ? toReview(dateField) : { needsReview: false, message: null },
