@@ -61,6 +61,27 @@ export const lineHeight = {
   title: 30,
 } as const;
 
+/**
+ * 안내·일정 흐름(결과 → 하루 일정 → 확인 필요 → 준비물 → 원문 → 읽어 주기 → 달력)의 글자 크기.
+ * 고령층도 편하게 읽도록 본문은 18px을 기본으로 한다.
+ * 위의 fontSize/lineHeight는 다른 화면(촬영·가림)이 쓰고 있어 값을 바꾸지 않았다.
+ */
+export const typo = {
+  /** 화면 맨 위 결론 문장 */
+  display: { fontSize: 28, lineHeight: 38 },
+  /** 날짜·시간 같은 핵심 값 */
+  title: { fontSize: 22, lineHeight: 30 },
+  /** 카드 제목, 버튼 */
+  heading: { fontSize: 20, lineHeight: 28 },
+  /** 본문 */
+  body: { fontSize: 18, lineHeight: 27 },
+  /** 라벨·배지·보조 설명 (이보다 작게 쓰지 않는다) */
+  small: { fontSize: 15, lineHeight: 22 },
+} as const;
+
+/** 큰 버튼 높이 */
+export const buttonHeight = 56;
+
 export const spacing = {
   xs: 8,
   sm: 12,
