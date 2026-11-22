@@ -1,13 +1,21 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Button } from '../../../../components/Button';
 import { Card } from '../../../../components/Card';
+import { AddToPhoneCalendar } from '../../../../features/calendar/AddToPhoneCalendar';
+import { draftFromEvent } from '../../../../features/calendar/phoneEventDraft';
+import { ListenButton } from '../../../../components/ListenButton';
 import { Notice } from '../../../../components/Notice';
 import { Screen } from '../../../../components/Screen';
 import { SectionTitle } from '../../../../components/SectionTitle';
 import { useChecklist } from '../../../../features/checklist/checklistStore';
+import { useDateEdits } from '../../../../features/plan/planStore';
+import { editKey } from '../../../../features/plan/planEdits';
+import { DateConfirm } from '../../../../features/plan/DateConfirm';
 import { ContactsCard } from '../../../../features/plan/ContactsCard';
 import { EventHero } from '../../../../features/plan/EventHero';
+import { ReminderSettings } from '../../../../features/reminders/ReminderSettings';
 import { InstructionList } from '../../../../features/plan/InstructionList';
 import { PlanLoadState } from '../../../../features/plan/PlanLoadState';
 import { usePlanView } from '../../../../features/plan/usePlanView';
@@ -21,6 +29,7 @@ export default function EventDetailScreen() {
   const { planId, eventId } = useLocalSearchParams<{ planId: string; eventId: string }>();
   const { status, view, errorMessage, retry } = usePlanView(planId);
   const { isDone, toggleDone } = useChecklist(planId ?? '');
+  const edits = useDateEdits();
 
   if (status !== 'ready' || !view) {
     return (
@@ -43,13 +52,44 @@ export default function EventDetailScreen() {
     );
   }
 
+  const phoneDraft = draftFromEvent(event, view.hospital, view.contacts);
   const important = event.instructions.filter((i) => i.important);
   const normal = event.instructions.filter((i) => !i.important);
   const doneCount = event.instructions.filter((i) => isDone(i.id)).length;
 
   return (
-    <Screen>
+    <Screen footer={<AddToPhoneCalendar result={phoneDraft} />}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <ListenButton onPress={() => router.push(`/result/${planId}/read?scope=event:${event.id}`)} />
+          ),
+        }}
+      />
       <EventHero event={event} hospital={view.hospital} />
+
+      {!event.dateKey || event.dateReview.needsReview || edits[editKey(view.planId, event.id)]?.dateKey !== undefined ? (
+        <DateConfirm
+          planId={view.planId}
+          eventId={event.id}
+          currentKey={event.dateKey}
+          evidenceText={event.dateEvidence.map((d) => d.text).join(' ')}
+          needsDate={!event.dateKey}
+          confirmed={edits[editKey(view.planId, event.id)]?.dateKey !== undefined}
+        />
+      ) : null}
+
+      <Button label="일정 수정" variant="outline" size="large"
+        onPress={() => router.push(`/result/${planId}/event/${event.id}/edit`)} />
+      {edits[editKey(view.planId, event.id)] ? (
+        <Text style={styles.body}>직접 수정한 일정이에요. 원문 보기에는 처음 받은 안내가 표시돼요.</Text>
+      ) : null}
+
+      <ReminderSettings
+        storeKey={`d:${planId}:${event.id}`}
+        result={phoneDraft}
+        route={`/result/${planId}/event/${event.id}`}
+      />
 
       {event.reviewCount > 0 ? (
         <Notice

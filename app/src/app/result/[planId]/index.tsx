@@ -1,5 +1,9 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+
+import { Button } from '../../../components/Button';
+import { ListenButton } from '../../../components/ListenButton';
 
 import { Card } from '../../../components/Card';
 import { Notice } from '../../../components/Notice';
@@ -10,6 +14,7 @@ import { EventCard } from '../../../features/plan/EventCard';
 import { InstructionList } from '../../../features/plan/InstructionList';
 import { PlanLoadState } from '../../../features/plan/PlanLoadState';
 import { usePlanView } from '../../../features/plan/usePlanView';
+import { addPlan, removePlan } from '../../../features/schedule/scheduleStore';
 import { colors, fontSize, lineHeight } from '../../../theme';
 
 /**
@@ -20,6 +25,12 @@ export default function ScheduleScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
   const router = useRouter();
   const { status, view, errorMessage, retry } = usePlanView(planId);
+  const [confirming, setConfirming] = useState(false);
+
+  // 결과를 불러오면 홈·캘린더에 일정이 보이도록 내 일정에 넣는다. (이미 있으면 그대로)
+  useEffect(() => {
+    if (status === 'ready' && planId) addPlan(planId);
+  }, [status, planId]);
 
   if (status !== 'ready' || !view) {
     return (
@@ -33,12 +44,29 @@ export default function ScheduleScreen() {
 
   return (
     <Screen>
+      <Stack.Screen
+        options={{
+          headerRight: () => <ListenButton onPress={() => router.push(`/result/${view.planId}/read?scope=all`)} />,
+        }}
+      />
       <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.hospital}>
           {view.hospital ?? '병원 이름을 확인해 주세요'}
         </Text>
         <Text style={styles.count}>일정 {view.events.length}건</Text>
       </View>
+
+      {view.outOfScope ? (
+        <Notice
+          title="병원 안내문이 아닌 것 같아요"
+          message="안내문을 다시 찍어 주세요. 병원 이름과 날짜가 보이게 찍으면 더 잘 읽어요."
+        />
+      ) : view.mixed ? (
+        <Notice
+          title="여러 종류의 안내문이 섞여 있어요"
+          message="일정이 맞는지 원문을 꼭 확인해 주세요."
+        />
+      ) : null}
 
       {view.reviewCount > 0 ? (
         <Notice
@@ -75,6 +103,22 @@ export default function ScheduleScreen() {
           <ContactsCard contacts={view.contacts} />
         </>
       ) : null}
+
+      {confirming ? (
+        <View style={styles.confirm} accessibilityLiveRegion="polite">
+          <Text style={styles.confirmText}>이 안내문의 일정을 내 일정에서 뺄까요?</Text>
+          <Button
+            label="빼기"
+            onPress={() => {
+              removePlan(view.planId);
+              router.navigate('/');
+            }}
+          />
+          <Button label="그대로 두기" variant="outline" onPress={() => setConfirming(false)} />
+        </View>
+      ) : (
+        <Button label="내 일정에서 빼기" variant="outline" onPress={() => setConfirming(true)} />
+      )}
     </Screen>
   );
 }
@@ -88,5 +132,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   count: { fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.textSub },
+  confirm: { gap: 12, padding: 16, borderRadius: 16, backgroundColor: colors.dangerBg },
+  confirmText: { fontSize: fontSize.heading, lineHeight: lineHeight.heading, fontWeight: '700', color: colors.danger },
   empty: { fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.text },
 });

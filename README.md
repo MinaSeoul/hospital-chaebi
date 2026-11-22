@@ -23,7 +23,7 @@
 8. [API 명세 (v0.1)](#8-api-명세-v01)
 9. [평가 계획](#9-평가-계획)
 10. [개인정보 및 보안](#10-개인정보-및-보안)
-11. [저장소 구조 (계획)](#11-저장소-구조-계획)
+11. [저장소 구조](#11-저장소-구조)
 12. [실행 방법](#12-실행-방법)
 13. [개발 일정](#13-개발-일정)
 14. [팀 구성 및 역할](#14-팀-구성-및-역할)
@@ -34,18 +34,21 @@
 
 ## 1. 프로젝트 현황
 
-> ⚠️ 이 저장소는 **개발 초기 단계**입니다. 현재 커밋된 코드는 없으며, 이 문서의 내용은 팀이 합의했거나 제안한 **설계와 계획**입니다. 아직 확정되지 않은 항목은 "미확정"으로 표시했습니다.
+현재 브랜치 기준 구현 현황입니다. 서버 배포 상태와 별도 개발 중인 기능은 구분합니다.
 
 | 영역 | 상태 |
 | --- | --- |
-| 저장소 | 초기화 완료 (README, `.gitignore`) |
-| 공통 JSON 스키마 | v1 최종 예시 파일 기준 (규격 상세 미확정), 앱 타입에만 반영 |
-| 서버 (FastAPI) | 설계 단계 (서버 아키텍처 기본안 v0.1, 팀 검토 후 v1.0 확정 예정) |
-| 앱 (Expo) | 개발 예정 |
-| Azure 리소스 | 11/20~21 생성 계획 |
-| 커스텀 OCR 모델 | 학습 예정 (1차 모델 전달 목표 11/24) |
+| 촬영·가림 | iOS·Android 문서 스캔, 기기 내 OCR, 자동 탐지·수동 보완, 가림 이미지 생성 |
+| 업로드·OCR | Blob 저장, Azure Layout 분석, 페이지별 결과·실패 상태 반환 |
+| 해석·일정 생성 | Vision 연동은 별도 PR. 현재 `GET /api/plans/{id}`는 예시 결과 조회 |
+| 일정 관리 | 홈·캘린더·직접 입력, 일정 수정, 준비 체크리스트, 기기 저장 |
+| 음성·알림 | 기기 TTS, 휴대폰 달력 등록, 로컬 알림. STT 서버 API는 Azure·faster-whisper 전환 지원 |
+| 커스텀 OCR | 추출 응답 변환 지원. 모델 학습·실제 호출 연결은 별도 작업 |
+| 배포 | `main`용 Azure App Service 배포 워크플로 포함 |
 
-구현이 저장소에 반영되면 이 표를 갱신합니다.
+직접 입력한 일정은 이름·날짜·시간·장소·메모를 수정할 수 있습니다. 안내문 일정은 날짜·시간·장소의 수정값을 원문과 별도로 저장하며, 앱 알림을 다시 예약합니다. 휴대폰 달력에 이미 추가한 사본은 달력 앱에서 별도로 수정해야 합니다.
+
+상세 실행·연결 규격: [서버](server/README.md) · [OCR·STT](eval/README.md) · [스캔·가림](docs/mobile-capture.md).
 
 ---
 
@@ -80,32 +83,33 @@
 
 ## 3. 주요 기능
 
-1차 멘토링 피드백을 반영해 지원 문서를 **진료예약·검사예약 안내문 2종**으로 한정했습니다.
+지원 문서는 진료예약·검사예약 안내문을 기준으로 합니다.
 
-| 기능 | 설명 | 구현 상태 |
-| --- | --- | --- |
-| 안내문 촬영·등록 | 여러 장의 안내문 사진 등록 | 개발 예정 |
-| 개인정보 사전 가림 | 외부 전송 전 기기에서 수동 가림, 원본은 서버로 전송하지 않음 | 개발 예정 |
-| 문서 인식 (OCR) | 텍스트·표·원문 위치 추출, 6개 필드 후보 추출 | 개발 예정 |
-| 정보 해석·구조화 | 가림 이미지 + OCR 결과를 함께 해석, 체크·필기·수정 후보 처리 | 개발 예정 |
-| 다중 문서 통합 | 여러 안내문을 시간순 일정표로 통합, 충돌·누락 표시 | 개발 예정 |
-| 쉬운말 변환 | 원문에 있는 내용만 쉽게 풀어 설명 | 개발 예정 |
-| 준비 체크리스트 | 준비사항 완료 상태 관리 (앱 SQLite) | 개발 예정 |
-| 원문 근거 확인 | 추출 항목과 원문 구절 연결 | 개발 예정 |
-| 음성 안내 (TTS) | 일정·준비사항 읽어주기 | 개발 예정 |
-| 음성 질문 (STT) | "금식 언제부터야?" 같은 짧은 질문에 추출 결과로 답변 | 개발 예정 |
-| 캘린더 등록 | 사용자가 확인한 명확한 일정만 등록 (Expo Calendar) | 개발 예정 |
-| 고령친화 UI | 큰 글씨, 쉬운 어투. 토스 스타일·문체 프로토타입 제작 예정 | 개발 예정 |
+| 기능 | 구현 상태 |
+| --- | --- |
+| 촬영·스캔 | iOS VisionKit, Android ML Kit 문서 스캐너, 앨범 선택 |
+| 개인정보 가림 | 기기 내 OCR·규칙으로 자동 탐지, 사용자 확인·수동 보완 후 새 이미지 생성 |
+| Azure OCR | Layout의 글자·표·체크 표시·근거 위치, 인식 불확실성·부분 실패 처리 |
+| Vision 해석·다중 문서 통합·쉬운말 | 별도 PR·후속 연결 대상 |
+| 일정표·상세 안내 | 일정 카드, 원문 구절, 확인 필요 표시 |
+| 일정 수정 | 직접 입력 일정과 안내문 일정의 수정값 저장. 안내문 원문·준비사항 유지 |
+| 준비 체크리스트 | 완료 상태를 기기 파일에 저장. 웹은 localStorage 사용 |
+| 음성 안내 | 기기 내장 한국어 TTS. Azure TTS는 별도 연결 대상 |
+| 음성 인식 | Azure Speech·faster-whisper 서버 API. 앱 녹음·질문 답변 연결은 후속 작업 |
+| 캘린더·알림 | 휴대폰 일정 추가 화면, 앱 로컬 알림, 일정 수정 시 알림 재예약 |
+| 접근성 | 큰 글씨·버튼, 쉬운 안내 문구 |
+
+스캔·자동 가림은 네이티브 개발 빌드가 필요합니다. Expo Go·웹에서는 해당 기능을 사용할 수 없습니다.
 
 ---
 
 ## 4. 시스템 아키텍처
 
-앱은 Azure 키를 갖지 않고 **공통 서버만 호출**합니다. 모든 Azure AI 호출은 서버에서 수행합니다. (서버 아키텍처 기본안 v0.1, 팀 검토 후 v1.0 확정 예정)
+앱은 Azure 키를 갖지 않고 **공통 서버만 호출**합니다. 모든 Azure AI 호출은 서버에서 수행합니다. 아래는 Vision·음성 질문의 후속 연결을 포함한 목표 구조입니다.
 
 ```mermaid
 flowchart LR
-    A["Expo 앱<br/>촬영 · 수동 가림"] -->|가림 이미지만 업로드| S["공통 서버<br/>FastAPI on App Service"]
+    A["Expo 앱<br/>스캔 · 자동 탐지 · 가림 확인"] -->|가림 이미지만 업로드| S["공통 서버<br/>FastAPI on App Service"]
     S --> B[("Blob Storage<br/>uploads / results")]
     S --> D["Document Intelligence<br/>기본 OCR + Custom Neural"]
     D -->|DocumentEvidence| S
@@ -113,18 +117,18 @@ flowchart LR
     O --> V["Python 검증<br/>날짜·시간 형식, 충돌·누락"]
     V -->|VisitPlan| A
     S --> P["Azure AI Speech<br/>TTS · STT"]
-    A --> L[("앱 SQLite<br/>체크리스트 · 확인 일정")]
+    A --> L[("기기 파일<br/>일정 · 체크리스트 · 수정값")]
 ```
 
 ### 요청 흐름
 
-1. 앱에서 촬영 → 기기에서 수동 가림 → **가림 이미지만** 서버로 업로드
+1. 앱에서 스캔·촬영 → 기기 내 OCR·개인정보 탐지 → 사용자 확인·가림 → **가림 이미지만** 서버로 업로드
 2. `POST /api/documents` → Blob 저장 → Document Intelligence OCR·필드 후보 → `DocumentEvidence` 반환
 3. `POST /api/plans` → `DocumentEvidence` 여러 개 + 가림 이미지 → Azure OpenAI 해석 → Python 검증 → `VisitPlan` 반환
-4. 앱에서 일정표·체크리스트 표시, 확인된 일정만 캘린더 등록, 상태는 앱 SQLite에 저장
+4. 앱에서 일정표·체크리스트 표시, 확인된 일정만 캘린더 등록, 상태는 기기 파일에 저장
 5. 음성: `POST /api/speech/tts`(읽어주기), `POST /api/speech/stt` + `POST /api/ask`(음성 질문)
 
-커스텀 모델 학습이 늦어지면 2단계에서 `custom_model_id=null`, 필드 후보는 `not_extracted`로 전달하고 3단계는 그대로 진행합니다. 기본 OCR + Vision만으로도 앱 개발을 계속할 수 있습니다.
+커스텀 모델 학습이 늦어지면 2단계에서 `custom_model_id=null`, `field_extraction.status=not_run`으로 전달합니다. 해석 단계는 커스텀 결과 없이도 연결할 수 있습니다. 기본 OCR + Vision만으로도 앱 개발을 계속할 수 있습니다.
 
 ### 저장 정책
 
@@ -132,8 +136,38 @@ flowchart LR
 | --- | --- | --- |
 | 가림 이미지 | Blob `uploads` | 7일 후 자동 삭제 (기본안) |
 | DocumentEvidence · VisitPlan | Blob `results` | 7일 후 자동 삭제 (기본안) |
-| 체크리스트 완료 상태 · 확인한 일정 | 앱 SQLite | 사용자 기기 |
+| 일정 · 체크리스트 · 사용자 수정값 | 기기 파일 (웹: localStorage) | 사용자 기기 |
 | 원본(가림 전) 이미지 | 서버로 전송하지 않음 | 기기에만 존재 |
+| 가림 이미지 (개발용 수집본) | 노트북 `data/redacted/` (깃 제외) | 팀 구글 드라이브로 직접 공유 |
+
+앱의 '보내기 전에' 화면은 사용자에게 **"가린 사진만 보냅니다 / 날짜·장소·준비물을 찾는 데만 씁니다 / 7일 보관한 뒤 지웁니다"** 세 줄로 알립니다.
+
+### 가린 이미지 모으기 (개발용)
+
+가림 평가용 이미지는 선택적으로 노트북 수신기에 저장할 수 있습니다. 실제 OCR 업로드는 서버와 Blob을 사용합니다. `data/`는 `.gitignore`에 있어 깃허브에 올라가지 않습니다.
+
+1. 노트북(저장소 루트)에서 수신기 실행: `python3 tools/redacted_receiver.py` (외부 라이브러리 불필요)
+2. 출력된 주소를 `app/.env.local`에 넣고 앱 재시작
+   ```
+   EXPO_PUBLIC_REDACTED_SAVE_URL=http://192.168.0.12:8787
+   EXPO_PUBLIC_REDACTED_UPLOADER=eunseo
+   ```
+3. 휴대폰과 노트북을 같은 와이파이에 두고, 앱의 '보내기 전에' 화면에서 '보내기'를 누르면 저장됩니다. (사용자가 보내기에 동의한 사진만 저장하고, 취소하면 저장하지 않습니다.)
+
+**폴더·이름 규칙** — 날짜 폴더 아래, 한 번에 보낸 장들은 같은 묶음 id로 묶입니다.
+
+```text
+data/redacted/
+└─ 2026-11-22/                                   # 찍은 날짜
+   ├─ 20261122-153012-k3f9_eunseo_p1of3.jpg      # {날짜}-{시각}-{임의4자}_{올린 사람}_p{장}of{전체}.jpg (JPEG 품질 0.9, EXIF 없음)
+   ├─ 20261122-153012-k3f9_eunseo_p2of3.jpg
+   ├─ 20261122-153012-k3f9_eunseo_p3of3.jpg
+   └─ 20261122-153012-k3f9_eunseo_masks.json     # 장마다 가린 위치·종류(자동/직접). OCR 글자는 넣지 않음
+```
+
+- 이름 순으로 정렬하면 시간순이 되고, 같은 묶음의 장이 붙어 있습니다.
+- `masks.json`은 자동 가림 평가(`eval/`)에 그대로 쓸 수 있습니다: `source`가 `automatic`이면 자동 탐지, `manual`이면 사용자가 직접 그은 곳입니다.
+- 수신기에 `RECEIVER_TOKEN`을 설정하면 앱의 `EXPO_PUBLIC_REDACTED_SAVE_TOKEN`이 같아야 저장됩니다.
 
 > **미확정:** 서버 DB 사용 여부는 아직 결정되지 않았습니다. "서버에 의료 문서를 장기 보관하지 않는다"는 원칙에 따라 서버 DB를 두지 않는 안이 제시되었으나 팀 확인 전입니다. Blob 보관 기간(7일)과 리전, `/api/ask`의 처리 방식(규칙 조회 우선 여부)도 기본안 단계의 확인 대기 항목입니다.
 
@@ -143,8 +177,9 @@ flowchart LR
 
 | 구분 | 기술 | 용도 |
 | --- | --- | --- |
-| 모바일 앱 | React Native, Expo | 촬영·가림·업로드, 일정표·체크리스트 UI |
-| 앱 저장소 | SQLite | 체크리스트 완료 상태, 확인한 일정 |
+| 모바일 앱 | React Native, Expo, TypeScript | 촬영·가림·업로드, 일정표·체크리스트 UI |
+| 화면 이동 | Expo Router | 파일 기반 라우팅 (`app/src/app/`) |
+| 앱 저장소 | Expo FileSystem (웹: localStorage) | 일정·체크리스트·수정값 |
 | 캘린더 | Expo Calendar | 확인된 일정 등록 |
 | 서버 | Python 3.11, FastAPI, Pydantic | API, 스키마 검증, 날짜·충돌 검증 로직 |
 | 배포 | Azure App Service (Linux, B1), GitHub Actions | `main` 병합 시 자동 배포 |
@@ -187,7 +222,7 @@ flowchart LR
 
 팀 간 전달 형식 이름은 `DocumentEvidence`(OCR 단계 결과)와 `VisitPlan`(해석·통합 결과)입니다. 필드 상세 규격은 아직 확정 전이며, 현재 앱은 팀 회의록에 첨부된 **공통 JSON 스키마 v1 최종 예시**(`EX_NORMAL_001_v1_final_evidence_review.json`, `schema_version: "1.0"`)를 기준으로 합니다. 예시 파일은 [`schema/examples/`](schema/examples)에 있습니다. 변경은 `변경 제안 → 양 팀 확인 → 버전 올림` 순서로만 진행합니다.
 
-문서 한 장의 분석 결과는 `document`, `events[]`, `instructions[]`, `contacts[]`, `evidence[]`로 구성됩니다.
+현재 OCR 응답은 `pages[].ocr_input`에 원문·표·근거·검토 항목을 담습니다. 상세 규격은 [서버 문서](server/README.md#문서-업로드ocr)를 따릅니다. 아래는 OCR 원시 결과가 아닌, 앱이 표시하는 `VisitPlan` v1.0 구조입니다.
 
 | 항목 | 내용 |
 | --- | --- |
@@ -239,19 +274,19 @@ flowchart LR
 
 ## 8. API 명세 (v0.1)
 
-기본안 단계의 명세이며 변경될 수 있습니다. 오류 응답은 `{ "error_code", "message", "detail" }` 형식으로 통일합니다.
+현재 브랜치의 API입니다. 요청 필드·제한·오류 코드는 [서버 문서](server/README.md)에 정리합니다.
 
-| 메서드·경로 | 입력 | 출력 |
+| 메서드·경로 | 입력 | 출력·상태 |
 | --- | --- | --- |
-| `GET /health` | — | 서버 상태 |
-| `POST /api/documents` | multipart: 가림 이미지(jpg·png, 페이지 순서), 문서 종류(선택) | `DocumentEvidence` |
-| `POST /api/plans` | `document_id` 목록 | `VisitPlan` |
-| `GET /api/plans/{plan_id}` | `plan_id` | `VisitPlan` |
-| `POST /api/speech/tts` | 읽을 문장 | 음성 파일(mp3) |
-| `POST /api/speech/stt` | 음성 파일 | 인식 문장 + 질문 의도(시간·장소·준비사항) |
-| `POST /api/ask` | `plan_id` + 질문 의도 | `VisitPlan`에서 찾은 답 문장 + 근거 ID |
+| `GET /health` | 없음 | 서버 상태, 인증 불필요 |
+| `POST /api/documents` | multipart `files`, `document_type`(선택) | Blob 저장·OCR 분석, `pages[].ocr_input`과 처리 상태 |
+| `GET /api/documents/{document_id}` | 문서 ID | 저장된 OCR 결과 |
+| `GET /api/plans/{plan_id}` | 결과 ID | 예시 `VisitPlan` 조회 |
+| `POST /api/speech/stt` | multipart `audio` (PCM WAV) | 인식 문장·엔진·처리시간. 질문 의도 해석은 별도 |
+| `POST /api/plans` | 문서 ID 목록 | 별도 Vision PR에서 연결 |
+| `POST /api/speech/tts`, `POST /api/ask` | — | 후속 연결 대상 |
 
-Azure에서 한 요청이 약 230초를 넘으면 연결이 끊기므로 **문서 1장 = 요청 1번**으로 나누고, 문서당 처리시간 목표는 60초 이내입니다.
+앱은 이미지 1장씩 업로드합니다. OCR 요청의 처리 제한은 60초이며 일부 페이지 실패 시 사용 가능한 결과와 오류 상태를 함께 반환합니다.
 
 ---
 
@@ -282,7 +317,7 @@ Azure에서 한 요청이 약 230초를 넘으면 연결이 끊기므로 **문�
 
 - **사전 비식별화:** 이름·등록번호 등 개인정보는 기기에서 가린 뒤 가림 이미지만 서버로 전송합니다. 원본은 기기에만 존재합니다.
 - **API 키 관리:** 앱·저장소에는 Azure 키를 넣지 않고, 서버의 App Service 환경 변수로만 보관합니다. `.env`는 커밋하지 않습니다.
-- **앱 → 서버 인증:** 모든 요청에 `X-API-Key` 헤더를 사용하며, 없거나 틀리면 401을 반환합니다. 모바일 환경에서 IP가 계속 바뀌므로 IP 제한은 사용하지 않습니다.
+- **앱 → 서버 인증:** `/api/*`는 `X-API-Key`가 필요합니다. 현재 공유 키는 개발용이며 앱 번들에 포함됩니다. 사용자별 문서 접근 권한을 제공하지 않으므로 실제 서비스 배포 전 인증·권한 분리가 필요합니다.
 - **CORS:** Expo 웹 미리보기 주소만 허용합니다.
 - **로그:** 이미지·OCR 원문은 기록하지 않고 문서 ID·처리시간·오류만 남깁니다.
 - **데이터 보관 원칙:** 서버에 의료 문서를 장기 보관하지 않습니다. 기본안은 Blob 7일 후 자동 삭제이며, 서버 DB 사용 여부는 미확정입니다.
@@ -290,22 +325,39 @@ Azure에서 한 요청이 약 230초를 넘으면 연결이 끊기므로 **문�
 
 ---
 
-## 11. 저장소 구조 (계획)
+## 11. 저장소 구조
 
-아키텍처 기본안의 계획이며, 현재 저장소에는 아직 생성되지 않았습니다.
+서버 아키텍처 기본안의 구조를 따릅니다. `eval/`은 폴더만 있고 구현은 아직 없습니다.
 
 ```text
 hospital-chaebi/
+├─ app/                        # Expo 앱
+│  └─ src/
+│     ├─ app/                  # 화면 (Expo Router)
+│     │  ├─ (tabs)/            # 아래 탭: index(홈: 다음 일정·새 일정 추가), calendar(전체 일정 캘린더)
+│     │  ├─ add.tsx            # 일정 직접 입력
+│     │  ├─ schedule/[id].tsx  # 직접 입력한 일정 보기·지우기
+│     │  ├─ upload.tsx         # 촬영 (다른 담당)
+│     │  ├─ review.tsx, redact*.tsx  # 사진 확인·이름 가리기·보내기 전 확인 (다른 담당)
+│     │  └─ result/[planId]/   # 안내·일정(일정표), event/[eventId] 상세 안내, read(듣기)
+│     ├─ components/           # 공통 UI (카드, 배지, 알림 등)
+│     ├─ features/             # plan(데이터 변환·일정표 구성 요소), schedule(내 일정 저장·캘린더 데이터), checklist(완료 상태), redaction(가림, 다른 담당)
+│     ├─ api/                  # getPlan·문서 전송: 목 데이터 / 서버 조회 전환
+│     ├─ mocks/                # 예시 JSON 기반 목 데이터
+│     ├─ theme/                # 색·글자·간격 디자인 토큰
+│     └─ types/                # 공통 JSON 타입
 ├─ server/
-│  ├─ main.py            # /health, 라우터 등록, API 키 검사, CORS
-│  ├─ routers/           # documents · speech · plans · ask
-│  ├─ schemas/           # 공통 JSON 규격 Pydantic 모델
-│  ├─ services/          # Azure 호출 공통 코드 (Blob, DI, OpenAI, Speech)
+│  ├─ main.py                  # /health, 라우터 등록, API 키 검사, CORS
+│  ├─ routers/                 # plans (documents · speech · ask 는 구현 예정)
+│  ├─ schemas/                 # 공통 JSON 규격 Pydantic 모델
+│  ├─ services/                # 조회 저장소 (Blob, DI, OpenAI, Speech 호출 코드는 구현 예정)
 │  └─ requirements.txt
-├─ app/                  # Expo 앱
-├─ schema/               # 공통 JSON 규격 원본·예시
-├─ eval/                 # 평가 스크립트 (A/B/C 비교)
-├─ .env.example          # 키 이름만
+├─ schema/
+│  └─ examples/                # 공통 JSON 예시
+├─ eval/                       # 평가 스크립트 (A/B/C 비교, 구현 예정)
+├─ tools/                      # 개발 도구 (redacted_receiver.py: 가린 이미지 수신기)
+├─ data/                       # 로컬 데이터 (깃 제외, 가린 이미지 수집본 data/redacted/)
+├─ .env.example                # 키 이름만
 └─ .gitignore
 ```
 
@@ -313,29 +365,27 @@ hospital-chaebi/
 
 ## 12. 실행 방법
 
-> 🚧 서버와 앱 코드가 아직 없어 실행 가능한 빌드가 없습니다. **설치·실행·배포 명령어는 개발 환경 구축 후 추가 예정입니다.**
+### 앱
 
-### 필요한 환경 변수 (계획)
+```bash
+cd app
+npm ci
+npx expo start --dev-client
+```
 
-아키텍처 기본안에 정리된 변수 이름이며, `.env.example`에는 키 이름만 제공할 예정입니다. 실제 값은 저장소에 올리지 않습니다.
+스캔·자동 가림을 처음 실행할 때는 개발 빌드를 기기에 설치합니다. 설치·권한·연결 방법은 [모바일 실행 문서](docs/mobile-capture.md)를 참고합니다. 화면만 확인할 때는 `npx expo start --go` 또는 `--web`을 사용합니다.
 
-| 변수 | 설명 |
-| --- | --- |
-| `API_KEY` | 앱 → 서버 인증 키 |
-| `AZURE_OPENAI_ENDPOINT` · `AZURE_OPENAI_KEY` · `AZURE_OPENAI_DEPLOYMENT` | Azure OpenAI |
-| `DI_ENDPOINT` · `DI_KEY` · `CUSTOM_MODEL_ID` | Document Intelligence, 커스텀 모델 ID |
-| `SPEECH_KEY` · `SPEECH_REGION` | Azure AI Speech |
-| `BLOB_CONNECTION_STRING` | Azure Blob Storage |
+`app/.env.example`을 참고해 `app/.env.local`을 작성합니다. 서버 주소가 없으면 목 데이터를 사용하며, 홈의 개발용 예시 일정으로 결과 화면을 확인할 수 있습니다. `EXPO_PUBLIC_*` 값은 앱에 포함되므로 Azure 키·Blob 연결 문자열을 넣지 않습니다.
 
-### 서버 · 앱
+### 서버·OCR·음성
 
-- 서버 실행: 개발 환경 구축 후 추가 예정
-- 앱 실행: 개발 환경 구축 후 추가 예정
-- 배포: Azure App Service + GitHub Actions 연동 (설정 후 추가 예정)
+- 서버 실행·환경변수: [server/README.md](server/README.md)
+- OCR 샘플 실행·STT 비교: [eval/README.md](eval/README.md)
+- 로컬 서버 설정: 루트 `.env`. 실제 값은 커밋하지 않습니다.
 
-### 브랜치 규칙
+### 브랜치·배포
 
-`main`은 항상 실행 가능한 상태로 유지합니다. 작업은 `feature/이름-기능` 브랜치에서 진행하고, 다른 팀 1명이 확인한 뒤 병합합니다. `main`에 병합되면 GitHub Actions로 자동 배포합니다.
+작업 브랜치에서 변경사항을 검토한 뒤 `main`에 병합합니다. Azure 배포는 `main`의 서버 관련 변경을 대상으로 `.github/workflows/deploy-api.yml`에서 실행합니다.
 
 ---
 

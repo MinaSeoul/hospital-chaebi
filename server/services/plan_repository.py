@@ -21,6 +21,7 @@ class PlanRepositoryError(Exception):
 
 
 def get_plan(plan_id: str) -> VisitPlan:
+    # 배포 패키지에서 파일 위치가 달라지면 환경변수로 지정한다.
     example_path = Path(os.environ.get('PLAN_EXAMPLE_PATH') or DEFAULT_EXAMPLE_PATH)
     try:
         plan = VisitPlan.model_validate_json(example_path.read_bytes())

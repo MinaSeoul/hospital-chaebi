@@ -10,7 +10,7 @@ import { deleteWorkingCopy, saveRedactedPreview } from '../features/redaction/fi
 import { processPendingPages } from '../features/redaction/processOcr';
 import { outputSize } from '../features/redaction/redactImage';
 import { discardPreviews } from '../features/redaction/sessionFiles';
-import { colors, fontSize, minTouchSize, radius, spacing } from '../theme';
+import { colors, contentMaxWidth, fontSize, minTouchSize, radius, spacing } from '../theme';
 
 function foundKinds(pages: CapturedPage[]) {
   return [...new Set(pages.flatMap(page => page.masks.flatMap(mask =>
@@ -136,7 +136,7 @@ export default function Redact() {
   </View></View>;
   const kinds = foundKinds(pages);
   const autoCount = pages.reduce((sum, page) => sum + page.masks.filter(mask => mask.kind !== 'stroke' && mask.source === 'automatic').length, 0);
-  const cardWidth = windowWidth - spacing.md * 2 - spacing.sm * 2;
+  const cardWidth = Math.min(windowWidth, contentMaxWidth) - spacing.md * 2 - spacing.sm * 2;
   const imagesReady = pages.every(page => loaded.current.get(page.id) === page.source.uri);
   return <View style={styles.fill}>
     <Stack.Screen options={{ gestureEnabled: !blacking, headerBackVisible: !blacking }}/>

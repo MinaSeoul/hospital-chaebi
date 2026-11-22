@@ -22,7 +22,10 @@
     "react-native-view-shot": "6.1.1",
     "react-native-web": "^0.21.4",
     "expo-modules-core": "~58.1.0",
-    "react-native-document-scanner-plugin": "2.0.4"
+    "react-native-document-scanner-plugin": "2.0.4",
+    "expo-calendar": "~58.0.8",
+    "expo-notifications": "~58.1.9",
+    "expo-speech": "~58.0.4"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
@@ -32,8 +35,8 @@
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "postinstall": "patch-package",
     "web": "expo start --web",
     "start:go": "expo start --go",
@@ -41,7 +44,7 @@
     "ios:device": "expo run:ios --device",
     "android:device": "expo run:android --device",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.tests.json && node --test build/tests/features/documentCapture/__tests__/*.test.js build/tests/features/redaction/__tests__/*.test.js build/tests/utils/__tests__/*.test.js"
+    "test": "tsc -p tsconfig.tests.json && node --test build/tests/features/documentCapture/__tests__/*.test.js build/tests/features/redaction/__tests__/*.test.js build/tests/utils/__tests__/*.test.js build/tests/features/plan/__tests__/*.test.js"
   },
   "private": true,
   "overrides": {

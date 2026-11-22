@@ -1,0 +1,33 @@
+import { Pressable, StyleSheet, Text } from 'react-native';
+
+import { colors, radius, typo } from '../theme';
+
+/** 화면 오른쪽 위의 "듣기" 버튼. 모든 화면에서 같은 자리에 둔다. */
+export function ListenButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="듣기"
+      accessibilityHint="이 화면의 내용을 읽어 주는 화면으로 이동해요"
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => [styles.base, pressed && styles.pressed]}
+    >
+      <Text style={styles.text}>🔊 듣기</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  base: {
+    minHeight: 44,
+    marginRight: 8,
+    paddingHorizontal: 14,
+    borderRadius: radius.chip,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: { opacity: 0.8 },
+  text: { fontSize: typo.small.fontSize, fontWeight: '700', color: colors.primary },
+});

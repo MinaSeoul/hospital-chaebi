@@ -1,0 +1,93 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, BackHandler, Text, View } from 'react-native';
+
+import { Button } from '../../../../../components/Button';
+import { ScheduleDateField } from '../../../../../components/ScheduleDateField';
+import { Screen } from '../../../../../components/Screen';
+import { SectionTitle } from '../../../../../components/SectionTitle';
+import { TextField } from '../../../../../components/TextField';
+import { TimePicker } from '../../../../../components/TimePicker';
+import { PlanLoadState } from '../../../../../features/plan/PlanLoadState';
+import { applyDateEdits, validateEventEdit, type EventEdit, type TimeEdit } from '../../../../../features/plan/planEdits';
+import { updateEvent, useDateEdits } from '../../../../../features/plan/planStore';
+import { usePlanView } from '../../../../../features/plan/usePlanView';
+import { CALENDAR_EDIT_NOTE, showReminderResult } from '../../../../../features/schedule/editFeedback';
+import type { VisitEvent } from '../../../../../types/visitPlan';
+import { colors, spacing, typo } from '../../../../../theme';
+
+const TIME_LABEL: Record<string, string> = {
+  appointment: '예약 시간', check_in: '접수 시간', arrive_by: '도착 시간', unknown: '시간',
+};
+
+export default function EditEventScreen() {
+  const { planId, eventId } = useLocalSearchParams<{ planId: string; eventId: string }>();
+  const { status, plan, errorMessage, retry } = usePlanView(planId);
+  const edits = useDateEdits();
+  if (status !== 'ready' || !plan) return <PlanLoadState status={status === 'error' ? 'error' : 'loading'} errorMessage={errorMessage} onRetry={retry} />;
+  const event = applyDateEdits(plan, edits).events.find(item => item.event_id === eventId);
+  if (!event) return <Screen><Text>이 일정을 찾을 수 없어요.</Text><Button label="돌아가기" onPress={() => router.back()} /></Screen>;
+  return <EventForm key={`${planId}:${eventId}`} planId={plan.document_id} event={event} />;
+}
+
+function EventForm({ planId, event }: { planId: string; event: VisitEvent }) {
+  const [initial] = useState(event);
+  const [dateKey, setDateKey] = useState(initial.fields.date?.value ?? null);
+  const [location, setLocation] = useState(initial.fields.location?.value ?? '');
+  const [times, setTimes] = useState<TimeEdit[]>(() => initial.times.length
+    ? initial.times.map((time, index) => ({ index, start: time.start, end: time.end }))
+    : [{ index: 0, start: null, end: null }]);
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
+  useEffect(() => {
+    if (!saving) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [saving]);
+
+  const patch: EventEdit = {};
+  if (dateKey && dateKey !== initial.fields.date?.value) patch.dateKey = dateKey;
+  if ((location.trim() || null) !== (initial.fields.location?.value ?? null)) patch.location = location.trim() || null;
+  const changedTimes = times.filter(time => time.start !== (initial.times[time.index]?.start ?? null)
+    || time.end !== (initial.times[time.index]?.end ?? null));
+  if (changedTimes.length) patch.times = changedTimes;
+  const changed = Object.keys(patch).length > 0;
+
+  const save = async () => {
+    if (saveLock.current || !changed) return;
+    saveLock.current = true;
+    setSaving(true);
+    try {
+      validateEventEdit(patch, initial);
+      const result = await updateEvent(planId, initial.event_id, patch);
+      router.back();
+      showReminderResult(result);
+    } catch (error) {
+      saveLock.current = false;
+      setSaving(false);
+      Alert.alert('저장하지 못했어요', error instanceof Error ? error.message : '다시 시도해 주세요.');
+    }
+  };
+
+  return <Screen footer={<>
+    <Button label={saving ? '저장하고 있어요' : '수정한 일정 저장'} size="large"
+      disabled={saving || !changed} onPress={() => void save()} />
+    <Button label="취소" size="large" variant="outline" disabled={saving} onPress={() => router.back()} />
+  </>}>
+    <Stack.Screen options={{ title: '일정 수정', gestureEnabled: !saving, headerBackVisible: !saving }} />
+    <View collapsable={false} pointerEvents={saving ? 'none' : 'auto'} style={{ gap: spacing.md }}>
+      <Text style={{ ...typo.body, color: colors.text }}>직접 확인한 날짜·시간·장소를 입력해 주세요. 원문과 준비사항은 그대로 보관돼요.</Text>
+      <ScheduleDateField value={dateKey} onChange={setDateKey} />
+      {times.map(time => <View key={time.index} style={{ gap: spacing.sm }}>
+        <SectionTitle>{TIME_LABEL[initial.times[time.index]?.kind ?? 'appointment'] ?? '시간'}</SectionTitle>
+        <TimePicker value={time.start} onChange={start => setTimes(items => items.map(item => item.index === time.index ? { ...item, start } : item))} />
+        {initial.times[time.index]?.end !== null && initial.times[time.index]?.end !== undefined ? <>
+          <Text style={{ ...typo.body, color: colors.text }}>종료 시간</Text>
+          <TimePicker value={time.end} onChange={end => setTimes(items => items.map(item => item.index === time.index ? { ...item, end } : item))} />
+        </> : null}
+      </View>)}
+      <TextField label="장소" value={location} onChangeText={setLocation} placeholder="예: 본관 2층 검사실" />
+      <Text style={{ ...typo.small, color: colors.textSub }}>{CALENDAR_EDIT_NOTE}</Text>
+    </View>
+  </Screen>;
+}

@@ -63,6 +63,12 @@ export interface EventView {
   id: string;
   kindLabel: string;
   title: string;
+  /** 날짜 묶음의 기준 값 "YYYY-MM-DD". 값이 없거나 형식이 맞지 않으면 null */
+  dateKey: string | null;
+  /** 첫 번째 시각의 원래 값 "HH:MM" (정렬·달력 등록용). 없으면 null */
+  startTime: string | null;
+  /** 그 시각의 끝 "HH:MM". 없으면 null */
+  endTime: string | null;
   /** 예: "4월 17일 (월)". 값이 없으면 null */
   dateText: string | null;
   /** 예: "2023년" */
@@ -93,18 +99,30 @@ export interface PlanView {
   contacts: ContactView[];
   /** 문서 전체에서 확인이 필요한 항목 수 */
   reviewCount: number;
+  /** 병원 안내문이 아니라고 판단된 문서 (일정이 없을 수 있다) */
+  outOfScope: boolean;
+  /** 여러 종류의 안내문이 섞인 문서 */
+  mixed: boolean;
 }
 
 /* ───────── 라벨 ───────── */
 
 const EVENT_KIND_LABEL: Record<string, string> = {
+  clinic: '진료',
   exam: '검사',
   next_visit: '다음 진료',
+  other: '일정',
 };
 
 const TIME_KIND_LABEL: Record<string, string> = {
   appointment: '예약 시간',
+  check_in: '접수 시간',
+  arrive_by: '도착 시간',
+  unknown: '시간',
 };
+
+/** 일정 시작으로 삼을 시각의 우선순위. 도착·접수 시각은 병원에 가야 하는 시각이지 일정 시작이 아니다. */
+const START_PRIORITY = ['appointment', 'check_in', 'arrive_by'];
 
 const CATEGORY_LABEL: Record<string, string> = {
   arrival: '접수·도착',
@@ -128,11 +146,20 @@ const DETAIL_ORDER = ['department', 'location'] as const;
 const SOURCE_LABEL: Record<string, string> = {
   printed: '인쇄',
   handwritten: '손글씨',
+  checkbox: '체크 표시',
 };
 
 const REVIEW_MESSAGE: Record<string, string> = {
   insufficient_evidence: '원문에서 모두 확인되지 않았어요. 원문을 꼭 확인해 주세요.',
   unclear_event_link: '어느 일정의 안내인지 분명하지 않아요. 병원에 확인해 주세요.',
+  incomplete: '내용이 빠져 있어요. 원문을 확인해 주세요.',
+  ambiguous: '뜻이 분명하지 않아요. 원문을 확인해 주세요.',
+  illegible: '글씨를 읽기 어려워요. 원문을 확인해 주세요.',
+  masked: '가려진 부분이 있어요. 원문을 확인해 주세요.',
+  cropped: '사진에서 잘린 부분이 있어요. 원문을 확인해 주세요.',
+  conflict: '안내문끼리 내용이 달라요. 병원에 확인해 주세요.',
+  invalid_format: '날짜나 시간 형식이 올바르지 않아요. 원문을 확인해 주세요.',
+  low_confidence: '정확하지 않을 수 있어요. 원문을 확인해 주세요.',
 };
 const REVIEW_MESSAGE_DEFAULT = '정확하지 않을 수 있어요. 원문을 확인해 주세요.';
 
@@ -228,6 +255,16 @@ function eventTitle(e: VisitEvent, examName: FieldView | undefined): string {
   return EVENT_KIND_LABEL[e.kind] ?? '일정';
 }
 
+/** 일정 시작 시각: 예약 → 접수 → 도착 → 그 밖의 순으로, 값이 올바른 첫 시각 */
+function pickStartTime(times: VisitEvent['times']): VisitEvent['times'][number] | null {
+  const valid = times.filter((t) => formatTime(t.start));
+  for (const kind of START_PRIORITY) {
+    const found = valid.find((t) => t.kind === kind);
+    if (found) return found;
+  }
+  return valid[0] ?? null;
+}
+
 function toEventView(
   e: VisitEvent,
   instructions: Instruction[],
@@ -246,6 +283,7 @@ function toEventView(
   }
 
   const times = (e.times ?? []).map((t) => toTimeView(t, byId));
+  const start = pickStartTime(e.times ?? []);
   const linked = instructions
     .filter((i) => i.applies_to?.includes(e.event_id))
     .map((i) => toInstructionView(i, byId));
@@ -261,6 +299,9 @@ function toEventView(
     id: e.event_id,
     kindLabel: EVENT_KIND_LABEL[e.kind] ?? '일정',
     title: eventTitle(e, examName),
+    dateKey: formatted ? (dateField?.value ?? null) : null,
+    startTime: start?.start ?? null,
+    endTime: start && formatTime(start.end) ? start.end : null,
     dateText: formatted?.dateText ?? null,
     yearText: formatted?.yearText ?? null,
     dateReview: dateField ? toReview(dateField) : { needsReview: false, message: null },
@@ -279,7 +320,7 @@ function toContactView(c: Contact): ContactView {
 /** 날짜 → 시각 순. 날짜가 없는 일정은 뒤로 보낸다. */
 function sortKey(e: VisitEvent): string {
   const date = e.fields?.date?.value ?? '9999-99-99';
-  const time = e.times?.[0]?.start ?? '99:99';
+  const time = pickStartTime(e.times ?? [])?.start ?? '99:99';
   return `${date} ${time}`;
 }
 
@@ -290,8 +331,10 @@ export function toPlanView(plan: VisitPlan): PlanView {
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
     .map((e) => toEventView(e, plan.instructions, byId));
 
+  // 연결 정보가 없거나, 연결된 일정이 모두 문서에 없는 안내도 빠뜨리지 않고 보여 준다.
+  const eventIds = new Set(plan.events.map((e) => e.event_id));
   const unlinkedInstructions = plan.instructions
-    .filter((i) => !i.applies_to || i.applies_to.length === 0)
+    .filter((i) => !i.applies_to || !i.applies_to.some((id) => eventIds.has(id)))
     .map((i) => toInstructionView(i, byId));
 
   const contacts = plan.contacts.map(toContactView);
@@ -312,5 +355,47 @@ export function toPlanView(plan: VisitPlan): PlanView {
     unlinkedInstructions,
     contacts,
     reviewCount,
+    outOfScope: plan.document.doc_type === 'out_of_scope',
+    mixed: plan.document.doc_type === 'mixed',
   };
+}
+
+/* ───────── 홈·캘린더·읽어 주기에서 쓰는 도우미 ───────── */
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/** 기기의 오늘 날짜(시각 제외) 기준으로 몇 일 뒤인지 말로 바꾼다. 지난 날짜면 null. */
+export function distanceText(dateKey: string | null, today: Date): string | null {
+  if (!dateKey) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!m) return null;
+  const target = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const base = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const days = Math.round((target - base) / MS_PER_DAY);
+  if (days < 0) return null;
+  if (days === 0) return '오늘';
+  if (days === 1) return '내일';
+  if (days === 7) return '일주일 뒤';
+  return `${days}일 뒤`;
+}
+
+/** 모든 준비사항을 한 번씩만 (여러 일정에 연결된 항목 중복 제거) */
+export function allInstructions(view: PlanView): InstructionView[] {
+  const seen = new Set<string>();
+  const out: InstructionView[] = [];
+  for (const e of view.events) {
+    for (const i of e.instructions) {
+      if (!seen.has(i.id)) {
+        seen.add(i.id);
+        out.push(i);
+      }
+    }
+  }
+  for (const i of view.unlinkedInstructions) {
+    if (!seen.has(i.id)) {
+      seen.add(i.id);
+      out.push(i);
+    }
+  }
+  return out;
 }

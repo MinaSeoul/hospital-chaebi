@@ -15,7 +15,8 @@
   "include": [
     "src/features/documentCapture/__tests__/*.test.ts",
     "src/features/redaction/__tests__/*.test.ts",
-    "src/utils/__tests__/*.test.ts"
+    "src/utils/__tests__/*.test.ts",
+    "src/features/plan/__tests__/*.test.ts"
   ],
   "exclude": [
     "node_modules",

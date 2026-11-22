@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, } from 'react-native';
-import { colors, fontSize, minTouchSize, radius, spacing } from '../../theme';
+import { colors, contentMaxWidth, fontSize, minTouchSize, radius, spacing } from '../../theme';
 import type { BrushStroke, LocalImage, RedactionMask } from './types';
 import { MaskLayer } from './MaskLayer';
 type Props = {
@@ -36,7 +36,7 @@ export function RedactionCanvas({ image, masks, onChange, onDrawingChange }: Pro
     const drawingRef = useRef(false);
     const movedRef = useRef(false);
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const viewportWidth = Math.max(240, windowWidth - spacing.md * 2);
+    const viewportWidth = Math.max(240, Math.min(windowWidth, contentMaxWidth) - spacing.md * 2);
     const aspect = image.height / image.width;
     const baseWidth = Math.min(viewportWidth, (windowHeight * 0.6) / aspect);
     const baseHeight = baseWidth * aspect;

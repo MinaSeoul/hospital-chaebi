@@ -158,6 +158,9 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+.env.local
+.env.*
+!.env.example
 
 # Conda environments
 conda-meta/
@@ -235,6 +238,10 @@ web-build/
 *.p8
 *.p12
 *.key
+*.pem
+*.pfx
+*.publishsettings
+*.PublishSettings
 *.mobileprovision
 /app/ios/
 /app/android/
