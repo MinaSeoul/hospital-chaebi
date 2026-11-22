@@ -5,6 +5,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { AddToPhoneCalendar } from '../../features/calendar/AddToPhoneCalendar';
+import { draftFromManual } from '../../features/calendar/phoneEventDraft';
 import { Screen } from '../../components/Screen';
 import { formatDate, formatTime } from '../../features/plan/viewModel';
 import { removeManual, useScheduleStore } from '../../features/schedule/scheduleStore';
@@ -35,7 +37,7 @@ export default function ScheduleDetailScreen() {
   const time = formatTime(item.time);
 
   return (
-    <Screen>
+    <Screen footer={<AddToPhoneCalendar result={draftFromManual(item)} />}>
       <Card style={styles.card}>
         <Badge label="직접 입력" tone="success" />
         <Text accessibilityRole="header" style={styles.title}>
