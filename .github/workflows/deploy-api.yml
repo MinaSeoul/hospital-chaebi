@@ -64,7 +64,10 @@ jobs:
               'server/main.py',
               'server/routers/plans.py',
               'server/schemas/visit_plan.py',
+              'server/services/plan_builder.py',
+              'server/services/plan_inputs.py',
               'server/services/plan_repository.py',
+              'server/services/vision.py',
               'schema/examples/EX_NORMAL_001_v1_final_evidence_review.json',
           )
           package = Path(os.environ['RUNNER_TEMP']) / 'hospitalchaebi-api.zip'
@@ -101,7 +104,7 @@ jobs:
                   assert response.status_code == 200
                   assert response.json() == original
               os.chdir(root)
-          print('Validated deployment ZIP: 7 runtime files; health and example response passed.')
+          print(f'Validated deployment ZIP: {len(files)} runtime files; health and example response passed.')
           PY
 
       - name: Log in to Azure with OIDC

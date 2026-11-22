@@ -11,7 +11,10 @@ from .routers.plans import router as plans_router
 
 
 logger = logging.getLogger(__name__)
-ERROR_CODES = {401: 'unauthorized', 404: 'not_found', 500: 'internal_error'}
+ERROR_CODES = {
+    401: 'unauthorized', 404: 'not_found', 409: 'not_ready', 500: 'internal_error',
+    502: 'upstream_failed', 503: 'service_unavailable',
+}
 
 
 def create_app() -> FastAPI:
@@ -62,8 +65,8 @@ def create_app() -> FastAPI:
         application.add_middleware(
             CORSMiddleware,
             allow_origins=origins,
-            allow_methods=['GET'],
-            allow_headers=['X-API-Key'],
+            allow_methods=['GET', 'POST'],
+            allow_headers=['X-API-Key', 'Content-Type'],
         )
     return application
 
