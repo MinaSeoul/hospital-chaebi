@@ -34,14 +34,14 @@
 
 ## 1. 프로젝트 현황
 
-> ⚠️ 이 저장소는 **개발 초기 단계**입니다. 현재 구현된 것은 앱의 기본 틀과 안내·일정 화면(목 데이터 기반)뿐이며, 서버와 AI 기능은 아직 없습니다. 나머지 내용은 팀이 합의했거나 제안한 **설계와 계획**이고, 아직 확정되지 않은 항목은 "미확정"으로 표시했습니다.
+> ⚠️ 이 저장소는 **개발 초기 단계**입니다. 현재 구현된 것은 앱의 기본 틀, 촬영·가림·전송 화면, 안내·일정 화면(목 데이터 기반), 예시 1건을 조회하는 서버 API입니다. OCR·Vision 해석 등 AI 기능은 아직 반영되지 않았습니다. 나머지 내용은 팀이 합의했거나 제안한 **설계와 계획**이고, 아직 확정되지 않은 항목은 "미확정"으로 표시했습니다.
 
 | 영역 | 상태 |
 | --- | --- |
 | 저장소 | 폴더 구조 생성 완료 (`app/`, `server/`, `schema/`, `eval/`) |
 | 공통 JSON 스키마 | v1 최종 예시 파일 기준 (규격 상세 미확정). 예시는 `schema/examples/`, 앱 타입은 `app/src/types/`에 반영 |
-| 서버 (FastAPI) | 폴더만 생성, 코드 없음. 설계 단계 (서버 아키텍처 기본안 v0.1, 팀 검토 후 v1.0 확정 예정) |
-| 앱 (Expo) | Expo Router 기본 틀과 안내·일정 화면 구현 (목 데이터 기반). 촬영·가림·업로드 화면은 자리표시만 있음 |
+| 서버 (FastAPI) | 예시 1건을 조회하는 API(`GET /api/plans/{id}`)와 Azure 배포 설정 반영. 업로드·OCR·해석 API는 개발 예정 (서버 아키텍처 기본안 v0.1, 팀 검토 후 v1.0 확정 예정) |
+| 앱 (Expo) | Expo Router 기본 틀, 촬영·가림·보내기 화면, 안내·일정 화면 구현 (안내·일정은 목 데이터 기반) |
 | Azure 리소스 | 11/20~21 생성 계획 |
 | 커스텀 OCR 모델 | 학습 예정 (1차 모델 전달 목표 11/24) |
 
@@ -135,6 +135,36 @@ flowchart LR
 | DocumentEvidence · VisitPlan | Blob `results` | 7일 후 자동 삭제 (기본안) |
 | 체크리스트 완료 상태 · 확인한 일정 | 앱 SQLite | 사용자 기기 |
 | 원본(가림 전) 이미지 | 서버로 전송하지 않음 | 기기에만 존재 |
+| 가림 이미지 (개발용 수집본) | 노트북 `data/redacted/` (깃 제외) | 팀 구글 드라이브로 직접 공유 |
+
+앱의 '보내기 전에' 화면은 사용자에게 **"가린 사진만 보냅니다 / 날짜·장소·준비물을 찾는 데만 씁니다 / 7일 보관한 뒤 지웁니다"** 세 줄로 알립니다.
+
+### 가린 이미지 모으기 (개발용)
+
+Blob에 계속 쌓으면 과금되므로, 개발 중 모은 가린 이미지는 노트북 폴더에 저장하고 팀 구글 드라이브로 공유합니다. `data/`는 `.gitignore`에 있어 깃허브에 올라가지 않습니다.
+
+1. 노트북(저장소 루트)에서 수신기 실행: `python3 tools/redacted_receiver.py` (외부 라이브러리 불필요)
+2. 출력된 주소를 `app/.env.local`에 넣고 앱 재시작
+   ```
+   EXPO_PUBLIC_REDACTED_SAVE_URL=http://192.168.0.12:8787
+   EXPO_PUBLIC_REDACTED_UPLOADER=eunseo
+   ```
+3. 휴대폰과 노트북을 같은 와이파이에 두고, 앱의 '보내기 전에' 화면에서 '보내기'를 누르면 저장됩니다. (사용자가 보내기에 동의한 사진만 저장하고, 취소하면 저장하지 않습니다.)
+
+**폴더·이름 규칙** — 날짜 폴더 아래, 한 번에 보낸 장들은 같은 묶음 id로 묶입니다.
+
+```text
+data/redacted/
+└─ 2026-11-22/                                   # 찍은 날짜
+   ├─ 20261122-153012-k3f9_eunseo_p1of3.jpg      # {날짜}-{시각}-{임의4자}_{올린 사람}_p{장}of{전체}.jpg (JPEG 품질 0.9, EXIF 없음)
+   ├─ 20261122-153012-k3f9_eunseo_p2of3.jpg
+   ├─ 20261122-153012-k3f9_eunseo_p3of3.jpg
+   └─ 20261122-153012-k3f9_eunseo_masks.json     # 장마다 가린 위치·종류(자동/직접). OCR 글자는 넣지 않음
+```
+
+- 이름 순으로 정렬하면 시간순이 되고, 같은 묶음의 장이 붙어 있습니다.
+- `masks.json`은 자동 가림 평가(`eval/`)에 그대로 쓸 수 있습니다: `source`가 `automatic`이면 자동 탐지, `manual`이면 사용자가 직접 그은 곳입니다.
+- 수신기에 `RECEIVER_TOKEN`을 설정하면 앱의 `EXPO_PUBLIC_REDACTED_SAVE_TOKEN`이 같아야 저장됩니다.
 
 > **미확정:** 서버 DB 사용 여부는 아직 결정되지 않았습니다. "서버에 의료 문서를 장기 보관하지 않는다"는 원칙에 따라 서버 DB를 두지 않는 안이 제시되었으나 팀 확인 전입니다. Blob 보관 기간(7일)과 리전, `/api/ask`의 처리 방식(규칙 조회 우선 여부)도 기본안 단계의 확인 대기 항목입니다.
 
@@ -294,7 +324,7 @@ Azure에서 한 요청이 약 230초를 넘으면 연결이 끊기므로 **문�
 
 ## 11. 저장소 구조
 
-서버 아키텍처 기본안의 구조를 따릅니다. `server/`와 `eval/`은 폴더만 있고 구현은 아직 없습니다.
+서버 아키텍처 기본안의 구조를 따릅니다. `eval/`은 폴더만 있고 구현은 아직 없습니다.
 
 ```text
 hospital-chaebi/
@@ -302,22 +332,27 @@ hospital-chaebi/
 │  └─ src/
 │     ├─ app/                  # 화면 (Expo Router)
 │     │  ├─ index.tsx          # 시작 화면
-│     │  ├─ upload.tsx         # 촬영·가림·업로드 화면 자리 (다른 담당)
+│     │  ├─ upload.tsx         # 촬영 (다른 담당)
+│     │  ├─ review.tsx, redact*.tsx  # 사진 확인·이름 가리기·보내기 전 확인 (다른 담당)
 │     │  └─ result/[planId]/   # 안내·일정 화면, event/[eventId] 상세 안내
 │     ├─ components/           # 공통 UI (카드, 배지, 알림 등)
-│     ├─ features/             # plan(일정 화면용 데이터 변환·카드), checklist(완료 상태)
-│     ├─ api/                  # getPlan: 목 데이터 / 서버 조회 전환
+│     ├─ features/             # plan(일정 화면용 데이터 변환·카드), checklist(완료 상태), redaction(가림, 다른 담당)
+│     ├─ api/                  # getPlan·문서 전송: 목 데이터 / 서버 조회 전환
 │     ├─ mocks/                # 예시 JSON 기반 목 데이터
 │     ├─ theme/                # 색·글자·간격 디자인 토큰
 │     └─ types/                # 공통 JSON 타입
-├─ server/                     # (구현 예정)
-│  ├─ routers/                 # documents · speech · plans · ask
+├─ server/
+│  ├─ main.py                  # /health, 라우터 등록, API 키 검사, CORS
+│  ├─ routers/                 # plans (documents · speech · ask 는 구현 예정)
 │  ├─ schemas/                 # 공통 JSON 규격 Pydantic 모델
-│  └─ services/                # Azure 호출 공통 코드 (Blob, DI, OpenAI, Speech)
+│  ├─ services/                # 조회 저장소 (Blob, DI, OpenAI, Speech 호출 코드는 구현 예정)
+│  └─ requirements.txt
 ├─ schema/
 │  └─ examples/                # 공통 JSON 예시
 ├─ eval/                       # 평가 스크립트 (A/B/C 비교, 구현 예정)
-├─ .env.example                # 서버 환경 변수 키 이름만
+├─ tools/                      # 개발 도구 (redacted_receiver.py: 가린 이미지 수신기)
+├─ data/                       # 로컬 데이터 (깃 제외, 가린 이미지 수집본 data/redacted/)
+├─ .env.example                # 키 이름만
 └─ .gitignore
 ```
 

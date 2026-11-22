@@ -1,0 +1,172 @@
+name: Deploy FastAPI API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-api.yml'
+      - 'requirements.txt'
+      - 'server/**'
+      - 'schema/examples/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hospitalchaebi-api-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'MinaSeoul/hospital-chaebi' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install server and test dependencies
+        run: |
+          python -m pip install -r requirements.txt -r server/requirements-dev.txt
+          python -m pip check
+
+      - name: Test API
+        run: python -m unittest discover -s server/tests -v
+
+      - name: Package and validate runtime files
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import secrets
+          import tempfile
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          root = Path.cwd()
+          files = (
+              'requirements.txt',
+              'server/requirements.txt',
+              'server/main.py',
+              'server/routers/plans.py',
+              'server/schemas/visit_plan.py',
+              'server/services/plan_repository.py',
+              'schema/examples/EX_NORMAL_001_v1_final_evidence_review.json',
+          )
+          package = Path(os.environ['RUNNER_TEMP']) / 'hospitalchaebi-api.zip'
+          assert (root / 'requirements.txt').read_text().strip() == '-r server/requirements.txt'
+          original = json.loads((root / files[-1]).read_text(encoding='utf-8'))
+          with ZipFile(package, 'w', ZIP_DEFLATED) as archive:
+              for name in files:
+                  source = root / name
+                  assert source.is_file() and not source.is_symlink(), name
+                  archive.write(source, name)
+
+          with tempfile.TemporaryDirectory() as temporary:
+              destination = Path(temporary)
+              with ZipFile(package) as archive:
+                  assert set(archive.namelist()) == set(files)
+                  for name in files:
+                      assert archive.read(name) == (root / name).read_bytes(), name
+                  archive.extractall(destination)
+              os.chdir(destination)
+              os.environ['API_KEY'] = secrets.token_urlsafe(32)
+              os.environ.pop('PLAN_EXAMPLE_PATH', None)
+              from fastapi.testclient import TestClient
+              import server.main
+              from server.services.plan_repository import DEFAULT_EXAMPLE_PATH
+
+              assert Path(server.main.__file__).resolve().is_relative_to(destination)
+              assert DEFAULT_EXAMPLE_PATH.is_file()
+              with TestClient(server.main.app) as client:
+                  assert client.get('/health').status_code == 200
+                  response = client.get(
+                      '/api/plans/' + original['document_id'],
+                      headers={'X-API-Key': os.environ['API_KEY']},
+                  )
+                  assert response.status_code == 200
+                  assert response.json() == original
+              os.chdir(root)
+          print('Validated deployment ZIP: 7 runtime files; health and example response passed.')
+          PY
+
+      - name: Log in to Azure with OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy API package
+        id: deploy-api
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: hospitalchaebi-api
+          package: ${{ runner.temp }}/hospitalchaebi-api.zip
+          startup-command: python -m uvicorn server.main:app --host 0.0.0.0 --port 8000
+
+      - name: Verify deployed health endpoint
+        timeout-minutes: 3
+        env:
+          WEBAPP_URL: ${{ steps.deploy-api.outputs.webapp-url }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import time
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlsplit
+          from urllib.request import HTTPRedirectHandler, build_opener
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          def check_health(base_url):
+              parsed = urlsplit(base_url)
+              if (
+                  parsed.scheme != 'https'
+                  or not parsed.hostname
+                  or parsed.username is not None
+                  or parsed.password is not None
+                  or parsed.path not in ('', '/')
+                  or parsed.query
+                  or parsed.fragment
+              ):
+                  raise SystemExit('Deployment did not return a valid HTTPS web app URL.')
+              url = base_url.rstrip('/') + '/health'
+              opener = build_opener(NoRedirect())
+              for attempt in range(1, 13):
+                  try:
+                      with opener.open(url, timeout=5) as response:
+                          status = response.status
+                  except HTTPError as error:
+                      status = error.code
+                      error.close()
+                  except (URLError, TimeoutError, OSError):
+                      status = None
+                  if status == 200:
+                      print('Deployed /health returned HTTP 200.')
+                      return
+                  result = f'HTTP {status}' if status is not None else 'connection unavailable'
+                  print(f'Health check {attempt}/12: {result}.')
+                  if attempt < 12:
+                      time.sleep(5)
+              raise SystemExit('Deployed /health did not return HTTP 200 within the retry limit.')
+
+          check_health(os.environ.get('WEBAPP_URL', ''))
+          PY
