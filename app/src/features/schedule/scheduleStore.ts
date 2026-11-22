@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
+import { clearReminders, clearRemindersByPrefix } from '../reminders/reminderStore';
 import { readStored, writeStored } from './storage';
 
 /**
@@ -91,6 +92,7 @@ export function addPlan(planId: string) {
 }
 
 export function removePlan(planId: string) {
+  void clearRemindersByPrefix(`d:${planId}:`);
   change((cur) => ({ ...cur, planIds: cur.planIds.filter((id) => id !== planId) }));
 }
 
@@ -101,5 +103,6 @@ export function addManual(input: Omit<ManualSchedule, 'id'>): string {
 }
 
 export function removeManual(id: string) {
+  void clearReminders(`m:${id}`);
   change((cur) => ({ ...cur, manual: cur.manual.filter((m) => m.id !== id) }));
 }

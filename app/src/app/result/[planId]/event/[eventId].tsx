@@ -11,6 +11,7 @@ import { SectionTitle } from '../../../../components/SectionTitle';
 import { useChecklist } from '../../../../features/checklist/checklistStore';
 import { ContactsCard } from '../../../../features/plan/ContactsCard';
 import { EventHero } from '../../../../features/plan/EventHero';
+import { ReminderSettings } from '../../../../features/reminders/ReminderSettings';
 import { InstructionList } from '../../../../features/plan/InstructionList';
 import { PlanLoadState } from '../../../../features/plan/PlanLoadState';
 import { usePlanView } from '../../../../features/plan/usePlanView';
@@ -46,12 +47,13 @@ export default function EventDetailScreen() {
     );
   }
 
+  const phoneDraft = draftFromEvent(event, view.hospital, view.contacts);
   const important = event.instructions.filter((i) => i.important);
   const normal = event.instructions.filter((i) => !i.important);
   const doneCount = event.instructions.filter((i) => isDone(i.id)).length;
 
   return (
-    <Screen footer={<AddToPhoneCalendar result={draftFromEvent(event, view.hospital, view.contacts)} />}>
+    <Screen footer={<AddToPhoneCalendar result={phoneDraft} />}>
       <Stack.Screen
         options={{
           headerRight: () => (
@@ -60,6 +62,12 @@ export default function EventDetailScreen() {
         }}
       />
       <EventHero event={event} hospital={view.hospital} />
+
+      <ReminderSettings
+        storeKey={`d:${planId}:${event.id}`}
+        result={phoneDraft}
+        route={`/result/${planId}/event/${event.id}`}
+      />
 
       {event.reviewCount > 0 ? (
         <Notice

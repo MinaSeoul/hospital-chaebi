@@ -1,9 +1,11 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { NotificationRouter } from '../features/reminders/NotificationRouter';
 import { colors } from '../theme';
 export default function RootLayout() {
     return (<>
       <StatusBar style="dark"/>
+      <NotificationRouter />
       <Stack screenOptions={{
             headerStyle: { backgroundColor: colors.card },
             headerTintColor: colors.text,
