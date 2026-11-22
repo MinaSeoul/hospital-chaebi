@@ -9,7 +9,7 @@ import { Screen } from '../../components/Screen';
 import { SectionTitle } from '../../components/SectionTitle';
 import { distanceText } from '../../features/plan/viewModel';
 import { todayKey } from '../../features/schedule/dateUtils';
-import { DEFAULT_MOCK_ID } from '../../mocks';
+import { DEFAULT_MOCK_ID, DEMO_MOCK_ID } from '../../mocks';
 import { addPlan } from '../../features/schedule/scheduleStore';
 import { openSchedule } from '../../features/schedule/openSchedule';
 import { ScheduleRow } from '../../features/schedule/ScheduleRow';
@@ -86,7 +86,8 @@ export default function Home() {
       {showDev ? (
         <View style={styles.dev}>
           <Text style={styles.devTitle}>개발용 (목 데이터 모드에서만 보여요)</Text>
-          <Button label="예시 일정 불러오기" variant="secondary" onPress={() => addPlan(DEFAULT_MOCK_ID)} />
+          <Button label="11월 28일 시연 일정 불러오기" variant="secondary" onPress={() => addPlan(DEMO_MOCK_ID)} />
+          <Button label="예시 일정(2023년) 불러오기" variant="outline" onPress={() => addPlan(DEFAULT_MOCK_ID)} />
         </View>
       ) : null}
     </Screen>
@@ -139,20 +140,20 @@ function AddButton({ glyph, label, hint, onPress }: { glyph: string; label: stri
 
 const styles = StyleSheet.create({
   empty: { gap: 6, alignItems: 'center', paddingVertical: spacing.lg },
-  emptyTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '800', color: colors.text },
+  emptyTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
   emptyBody: { textAlign: 'center', fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
   next: { gap: 6, padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.primary },
   pressed: { opacity: 0.9 },
   nextTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   nextLabel: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.onPrimary },
   distance: { paddingHorizontal: 12, paddingVertical: 3, borderRadius: radius.chip, backgroundColor: colors.card },
-  distanceText: { fontSize: typo.small.fontSize, fontWeight: '800', color: colors.primary },
-  nextDate: { fontSize: 30, lineHeight: 40, fontWeight: '800', color: colors.onPrimary },
-  nextTime: { fontSize: typo.title.fontSize + 2, lineHeight: 32, fontWeight: '800', color: colors.onPrimary },
+  distanceText: { fontSize: typo.small.fontSize, fontWeight: '700', color: colors.primary },
+  nextDate: { fontSize: 30, lineHeight: 40, fontWeight: '700', color: colors.onPrimary },
+  nextTime: { fontSize: typo.title.fontSize + 2, lineHeight: 32, fontWeight: '700', color: colors.onPrimary },
   nextPlace: { gap: 2, marginTop: 6, padding: 14, borderRadius: radius.button, backgroundColor: 'rgba(255,255,255,0.16)' },
-  nextTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '800', color: colors.onPrimary },
+  nextTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.onPrimary },
   nextSub: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.onPrimary },
-  nextMore: { marginTop: 4, textAlign: 'right', fontSize: typo.small.fontSize, fontWeight: '800', color: colors.onPrimary },
+  nextMore: { marginTop: 4, textAlign: 'right', fontSize: typo.small.fontSize, fontWeight: '700', color: colors.onPrimary },
   addRow: { flexDirection: 'row', gap: spacing.sm },
   add: {
     flex: 1,
@@ -166,7 +167,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   addGlyph: { fontSize: 32 },
-  addLabel: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '800', color: colors.primary },
+  addLabel: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.primary },
   dev: { gap: spacing.sm, marginTop: spacing.md },
   devTitle: { paddingHorizontal: 4, fontSize: typo.small.fontSize, fontWeight: '700', color: colors.textSub },
 });

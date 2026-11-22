@@ -6,6 +6,7 @@ import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { MonthCalendar } from '../../components/MonthCalendar';
 import { Screen } from '../../components/Screen';
+import { AddChoiceSheet } from '../../features/schedule/AddChoiceSheet';
 import { dateLabel, parseDateKey, todayKey } from '../../features/schedule/dateUtils';
 import { openSchedule } from '../../features/schedule/openSchedule';
 import { ScheduleRow } from '../../features/schedule/ScheduleRow';
@@ -43,6 +44,7 @@ export default function CalendarTab() {
     return out;
   }, [items]);
 
+  const [choosing, setChoosing] = useState(false);
   const dayItems = items.filter((i) => i.dateKey === selected);
   const todayParts = parseDateKey(today)!;
   const away = ym.year !== todayParts.year || ym.month !== todayParts.month || selected !== today;
@@ -91,7 +93,22 @@ export default function CalendarTab() {
         label="＋  이 날 일정 추가"
         variant="outline"
         size="large"
-        onPress={() => router.push({ pathname: '/add', params: { date: selected } })}
+        onPress={() => setChoosing(true)}
+        hint="안내문 찍기와 직접 입력 중에서 고를 수 있어요"
+      />
+
+      <AddChoiceSheet
+        visible={choosing}
+        dateText={dateLabel(selected)}
+        onClose={() => setChoosing(false)}
+        onCamera={() => {
+          setChoosing(false);
+          router.push('/upload');
+        }}
+        onManual={() => {
+          setChoosing(false);
+          router.push({ pathname: '/add', params: { date: selected } });
+        }}
       />
     </Screen>
   );
@@ -99,7 +116,7 @@ export default function CalendarTab() {
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingHorizontal: 4 },
-  headTitle: { flexShrink: 1, fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '800', color: colors.text },
+  headTitle: { flexShrink: 1, fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
   todayButton: { minWidth: 96 },
   empty: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
 });

@@ -1,4 +1,5 @@
 import type { VisitPlan } from '../types/visitPlan';
+import { DEMO_MOCK_ID, demoPlan } from './demo';
 import exNormal001 from './EX_NORMAL_001.json';
 
 /**
@@ -7,6 +8,9 @@ import exNormal001 from './EX_NORMAL_001.json';
  */
 export const mockPlans: Record<string, VisitPlan> = {
   [exNormal001.document_id]: exNormal001 as VisitPlan,
+  [DEMO_MOCK_ID]: demoPlan,
 };
 
 export const DEFAULT_MOCK_ID = exNormal001.document_id;
+/** 시연용 일정(2026년 11월 28일) */
+export { DEMO_MOCK_ID };
