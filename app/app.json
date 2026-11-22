@@ -44,6 +44,14 @@
         }
       ],
       [
+        "expo-notifications",
+        {
+          "color": "#1B64DA",
+          "defaultChannel": "reminders",
+          "enableRemoteNotifications": false
+        }
+      ],
+      [
         "react-native-nitro-ocr",
         {
           "androidScriptModels": [
