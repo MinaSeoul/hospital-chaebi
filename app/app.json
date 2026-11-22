@@ -36,6 +36,14 @@
         }
       ],
       [
+        "expo-calendar",
+        {
+          "calendarPermission": "병원 일정을 휴대폰 달력에 넣으려면 달력 접근 권한이 필요합니다.",
+          "writeOnlyCalendarPermission": "병원 일정을 휴대폰 달력에 추가하려면 권한이 필요합니다.",
+          "remindersPermission": false
+        }
+      ],
+      [
         "react-native-nitro-ocr",
         {
           "androidScriptModels": [
