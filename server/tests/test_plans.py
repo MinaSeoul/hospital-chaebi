@@ -415,7 +415,8 @@ class CreatePlanApiTests(unittest.TestCase):
     def test_document_store_unavailable_is_service_unavailable(self) -> None:
         # 패치 없이 실제 경로: main에는 services/blob.py가 아직 없고,
         # OCR 브랜치가 합쳐진 뒤에도 BLOB_CONNECTION_STRING이 비어 있으면 503이다.
-        response = self.post({'document_ids': ['doc_a']})
+        # blob.py는 문서 ID가 UUID인지 먼저 확인하므로 실제 형식의 ID를 쓴다.
+        response = self.post({'document_ids': ['3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b']})
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()['error_code'], 'service_unavailable')
 
