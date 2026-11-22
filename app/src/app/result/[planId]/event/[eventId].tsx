@@ -9,6 +9,7 @@ import { Notice } from '../../../../components/Notice';
 import { Screen } from '../../../../components/Screen';
 import { SectionTitle } from '../../../../components/SectionTitle';
 import { useChecklist } from '../../../../features/checklist/checklistStore';
+import { DateConfirm } from '../../../../features/plan/DateConfirm';
 import { ContactsCard } from '../../../../features/plan/ContactsCard';
 import { EventHero } from '../../../../features/plan/EventHero';
 import { ReminderSettings } from '../../../../features/reminders/ReminderSettings';
@@ -62,6 +63,16 @@ export default function EventDetailScreen() {
         }}
       />
       <EventHero event={event} hospital={view.hospital} />
+
+      {!event.dateKey || event.dateReview.needsReview ? (
+        <DateConfirm
+          planId={view.planId}
+          eventId={event.id}
+          currentKey={event.dateKey}
+          evidenceText={event.dateEvidence.map((d) => d.text).join(' ')}
+          needsDate={!event.dateKey}
+        />
+      ) : null}
 
       <ReminderSettings
         storeKey={`d:${planId}:${event.id}`}
