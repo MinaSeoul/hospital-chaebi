@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { getPlan, PlanApiError } from '../../api/plans';
+import { PlanApiError } from '../../api/plans';
 import type { VisitPlan } from '../../types/visitPlan';
+import { applyDateEdits } from './planEdits';
+import { loadPlan, useDateEdits } from './planStore';
 import { toPlanView, type PlanView } from './viewModel';
 
 type State =
@@ -9,10 +11,14 @@ type State =
   | { status: 'error'; message: string }
   | { status: 'ready'; plan: VisitPlan };
 
-/** 분석 결과를 불러와 화면용 모델로 돌려준다. 오류 문구는 쉬운 한국어로 바꾼다. */
+/**
+ * 분석 결과를 불러와 화면용 모델로 돌려준다. 오류 문구는 쉬운 한국어로 바꾼다.
+ * 기기에 보관된 결과가 있으면 그것을 쓰고, 사용자가 직접 확인한 날짜가 있으면 반영한다.
+ */
 export function usePlanView(planId: string | undefined) {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const edits = useDateEdits();
 
   useEffect(() => {
     if (!planId) {
@@ -21,7 +27,7 @@ export function usePlanView(planId: string | undefined) {
     }
     let cancelled = false;
     setState({ status: 'loading' });
-    getPlan(planId)
+    loadPlan(planId)
       .then((plan) => !cancelled && setState({ status: 'ready', plan }))
       .catch((e: unknown) => {
         if (cancelled) return;
@@ -37,8 +43,8 @@ export function usePlanView(planId: string | undefined) {
   }, [planId, attempt]);
 
   const view: PlanView | null = useMemo(
-    () => (state.status === 'ready' ? toPlanView(state.plan) : null),
-    [state],
+    () => (state.status === 'ready' ? toPlanView(applyDateEdits(state.plan, edits)) : null),
+    [state, edits],
   );
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
