@@ -18,14 +18,15 @@ def _text(item: Any) -> str:
 def prepare_layout_input(
     layout: dict[str, Any], *, document_id: str, image_ref: str,
     file_id: str | None = None, raw_result_ref: str | None = None,
-    custom_result: dict | None = None, review_threshold: float = 0.8,
+    custom_result: dict | None = None, review_threshold: float = 0.8, page_number: int = 1,
 ) -> dict[str, Any]:
     """단일 이미지의 Layout 응답에서 원문 근거와 검토 항목을 추출한다.
 
     custom_result: 동일 이미지의 {file_id, result, raw_result_ref?}.
     review_threshold: 인식 점수의 검토 기준(0~1).
     """
-    file_id = file_id if file_id is not None else f"{document_id}_p01"
+    page_number = integer(page_number, "page_number", 1)
+    file_id = file_id if file_id is not None else f"{document_id}_p{page_number:02d}"
     for name, value in (("document_id", document_id), ("file_id", file_id), ("image_ref", image_ref)):
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{name}: 비어 있지 않은 문자열이 필요합니다.")
@@ -39,7 +40,7 @@ def prepare_layout_input(
     content = _text(result)
     page, width, height = image_page(result)
     analysis_id = fingerprint(result)
-    prefix = f"{document_id}:{analysis_id}"
+    prefix = f"{document_id}:{file_id}:{analysis_id}"
     evidence: list[dict[str, Any]] = []
     warnings: list[dict[str, str]] = []
     partial = False
@@ -97,7 +98,7 @@ def prepare_layout_input(
 
     def add(item_id: str, kind: str, text: str, bbox: list | None, text_spans: Any = None) -> None:
         item_ranges = item_spans(text_spans, item_id)
-        evidence.append({"id": item_id, "kind": kind, "page": 1,
+        evidence.append({"id": item_id, "kind": kind, "page": page_number,
                          "text": text, "bbox": bbox, "source": "unknown",
                          "spans": item_ranges,
                          "style_hints": [s for s in styles if overlaps(item_ranges, s["spans"])]})
@@ -215,12 +216,14 @@ def prepare_layout_input(
         custom_result, document_id=document_id, file_id=file_id,
         width=width, height=height, review_threshold=review_threshold,
     )
+    for item in custom_evidence:
+        item["page"] = page_number
     evidence.extend(custom_evidence)
     warnings.extend(custom_warnings)
     partial = partial or extraction["status"] in ("partial", "failed")
     return {
         "document_id": document_id, "analysis_id": analysis_id,
-        "image": {"file_id": file_id, "ref": image_ref, "page": 1, "width_px": width, "height_px": height},
+        "image": {"file_id": file_id, "ref": image_ref, "page": page_number, "width_px": width, "height_px": height},
         "ocr": {"model_id": result["modelId"], "api_version": result.get("apiVersion"),
                 "text": content, "raw_result_ref": raw_result_ref,
                 "string_index_type": result.get("stringIndexType")},

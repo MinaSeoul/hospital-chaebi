@@ -63,7 +63,7 @@ def attach_custom_fields(
         return failed("custom_result_invalid")
 
     output["status"] = "succeeded"
-    prefix = f"{document_id}:custom:{output['analysis_id']}"
+    prefix = f"{document_id}:{file_id}:custom:{output['analysis_id']}"
     for document_index, document in enumerate(documents):
         fields = document.get("fields")
         if not isinstance(fields, dict):

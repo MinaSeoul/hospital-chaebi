@@ -1,4 +1,4 @@
-# OCR
+# OCR·STT
 
 Azure Document Intelligence Layout 분석 및 결과 변환 도구.
 
@@ -56,6 +56,9 @@ ocr_input = prepare_layout_input(
 
 이미지 식별값·페이지·크기 오류 시 `ValueError` 예외가 발생한다.
 
+여러 이미지로 구성된 문서는 `file_id`와 `page_number`(1부터 시작)를 지정한다. 근거 ID는 파일별로 구분되며, 내부 형식을 파싱하지 않고 참조값으로 사용한다.
+업로드 API 연결: [server/README.md](../server/README.md).
+
 ## 검증
 
 ```powershell
@@ -65,3 +68,22 @@ ocr_input = prepare_layout_input(
 예시: [기본 OCR](fixtures/appointment_sample.ocr-input.json) · [커스텀 추출](fixtures/appointment_sample.custom.synthetic.ocr-input.json) · [부분 실패](fixtures/appointment_sample.review.synthetic.ocr-input.json).
 
 기본 샘플: 가상 안내문의 Layout 응답. `.synthetic.*`: 변환·예외 처리 테스트용 합성 데이터.
+
+## STT
+
+입력: 한국어 PCM WAV(16kHz·16비트·모노), 최대 30초·2MB.
+설정: 루트 `.env`. [서버 설정](../server/README.md#음성-인식).
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r server/requirements-whisper.txt
+.\.venv\Scripts\python.exe eval/run_stt.py --prepare-whisper
+.\.venv\Scripts\python.exe eval/run_stt.py data/stt-samples/question.wav --provider faster-whisper
+.\.venv\Scripts\python.exe eval/run_stt.py data/stt-samples/question.wav --provider azure
+.\.venv\Scripts\python.exe eval/run_stt.py data/stt-samples/question.wav --compare
+```
+
+`--compare`는 같은 WAV를 두 엔진으로 순서대로 실행한다. Azure는 `SPEECH_KEY`, `SPEECH_REGION`이 필요하다.
+한 엔진이 실패해도 다른 엔진은 실행하며, 실패가 있으면 종료 코드는 1이다.
+출력: `data/stt-results/<파일명>.<엔진>.json`. 동일 경로는 덮어쓴다.
+`processing_ms`는 최초 모델 로딩을 포함한 서버 함수 실행 시간이며 HTTP 업로드 시간은 제외한다.
+모델명·장비·초기 로딩 여부를 기록하고, 합성 음성과 실제 사용자 녹음의 평가 결과를 구분한다.

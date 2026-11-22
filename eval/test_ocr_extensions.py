@@ -12,6 +12,25 @@ FIXTURES = ROOT / "eval" / "fixtures"
 
 
 class OcrExtensionTests(unittest.TestCase):
+    def test_custom_evidence_is_scoped_to_file_and_document_page(self):
+        fixture = Path(__file__).resolve().parent / 'fixtures'
+        raw = json.loads((fixture / 'appointment_sample.layout.json').read_text(encoding='utf-8'))
+        custom = json.loads((fixture / 'appointment_sample.custom.synthetic.json').read_text(encoding='utf-8'))
+        outputs = []
+        for number in (1, 2):
+            file_id = f'appointment_sample_p{number:02d}'
+            bundle = dict(custom, file_id=file_id)
+            outputs.append(prepare_layout_input(
+                raw, document_id='appointment_sample', file_id=file_id,
+                image_ref=f'uploads/sample/p{number:02d}.jpg', page_number=number, custom_result=bundle,
+            ))
+        first, second = outputs
+        self.assertTrue({item['id'] for item in first['evidence']}.isdisjoint(item['id'] for item in second['evidence']))
+        self.assertTrue(all(item['page'] == 2 for item in second['evidence']))
+        ids = {item['id'] for item in second['evidence']}
+        for field in second['field_extraction']['fields']:
+            self.assertTrue(set(field['evidence_ids']) <= ids)
+
     def setUp(self):
         self.raw = json.loads((FIXTURES / "appointment_sample.layout.json").read_text(encoding="utf-8"))
         self.custom = json.loads((FIXTURES / "appointment_sample.custom.synthetic.json").read_text(encoding="utf-8"))
