@@ -8,16 +8,19 @@ import { Platform } from 'react-native';
  *
  * 앱 SQLite 저장이 구현되면 이 파일의 두 함수만 교체한다.
  */
-const KEY = 'hospital-chaebi/schedules.v1';
-
-function filePath(): string | null {
-  return FileSystem.documentDirectory ? `${FileSystem.documentDirectory}schedules.json` : null;
+/** name: 저장 항목 이름. 기본값 'schedules'는 기존 일정 목록과 같은 위치다. */
+function keyOf(name: string) {
+  return `hospital-chaebi/${name}.v1`;
 }
 
-export async function readStored(): Promise<string | null> {
+function filePath(name: string): string | null {
+  return FileSystem.documentDirectory ? `${FileSystem.documentDirectory}${name}.json` : null;
+}
+
+export async function readStored(name = 'schedules'): Promise<string | null> {
   try {
-    if (Platform.OS === 'web') return globalThis.localStorage?.getItem(KEY) ?? null;
-    const path = filePath();
+    if (Platform.OS === 'web') return globalThis.localStorage?.getItem(keyOf(name)) ?? null;
+    const path = filePath(name);
     if (!path) return null;
     const info = await FileSystem.getInfoAsync(path);
     return info.exists ? await FileSystem.readAsStringAsync(path) : null;
@@ -26,13 +29,13 @@ export async function readStored(): Promise<string | null> {
   }
 }
 
-export async function writeStored(text: string): Promise<void> {
+export async function writeStored(text: string, name = 'schedules'): Promise<void> {
   try {
     if (Platform.OS === 'web') {
-      globalThis.localStorage?.setItem(KEY, text);
+      globalThis.localStorage?.setItem(keyOf(name), text);
       return;
     }
-    const path = filePath();
+    const path = filePath(name);
     if (path) await FileSystem.writeAsStringAsync(path, text);
   } catch {
     // 저장하지 못해도 앱은 계속 쓸 수 있다.

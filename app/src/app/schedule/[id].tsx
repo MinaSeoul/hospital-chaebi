@@ -7,6 +7,7 @@ import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { AddToPhoneCalendar } from '../../features/calendar/AddToPhoneCalendar';
 import { draftFromManual } from '../../features/calendar/phoneEventDraft';
+import { ReminderSettings } from '../../features/reminders/ReminderSettings';
 import { Screen } from '../../components/Screen';
 import { formatDate, formatTime } from '../../features/plan/viewModel';
 import { removeManual, useScheduleStore } from '../../features/schedule/scheduleStore';
@@ -48,6 +49,8 @@ export default function ScheduleDetailScreen() {
         {item.place ? <Row label="장소" value={item.place} /> : null}
         {item.memo ? <Row label="메모" value={item.memo} /> : null}
       </Card>
+
+      <ReminderSettings storeKey={`m:${item.id}`} result={draftFromManual(item)} route={`/schedule/${item.id}`} />
 
       {confirming ? (
         <View style={styles.confirm} accessibilityLiveRegion="polite">
