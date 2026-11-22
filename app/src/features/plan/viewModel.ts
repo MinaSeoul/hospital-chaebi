@@ -290,8 +290,10 @@ export function toPlanView(plan: VisitPlan): PlanView {
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
     .map((e) => toEventView(e, plan.instructions, byId));
 
+  // 연결 정보가 없거나, 연결된 일정이 모두 문서에 없는 안내도 빠뜨리지 않고 보여 준다.
+  const eventIds = new Set(plan.events.map((e) => e.event_id));
   const unlinkedInstructions = plan.instructions
-    .filter((i) => !i.applies_to || i.applies_to.length === 0)
+    .filter((i) => !i.applies_to || !i.applies_to.some((id) => eventIds.has(id)))
     .map((i) => toInstructionView(i, byId));
 
   const contacts = plan.contacts.map(toContactView);
