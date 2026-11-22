@@ -37,6 +37,7 @@ DOC_TYPES = ['clinic_appointment', 'exam_appointment', 'out_of_scope', 'unknown'
 EVENT_KINDS = ['clinic', 'exam', 'next_visit', 'other']
 TIME_KINDS = ['appointment', 'check_in', 'arrive_by', 'unknown']
 INSTRUCTION_CATEGORIES = ['arrival', 'fasting', 'medication', 'bring', 'caution', 'other']
+CANDIDATE_MARKS = ['printed', 'handwritten', 'checkbox', 'crossed_out', 'unknown']
 
 
 class VisionNotConfigured(RuntimeError):
@@ -105,12 +106,20 @@ _IDS = {'type': 'array', 'items': {'type': 'string'}}
 _STATUS = {'type': 'string', 'enum': STATUSES}
 _REASON = {'type': ['string', 'null'], 'enum': [*MODEL_REVIEW_REASONS, None]}
 
+_CANDIDATES = {'type': 'array', 'items': _obj({
+    'value': _nullable('string'),
+    'raw_text': _nullable('string'),
+    'mark': {'type': 'string', 'enum': CANDIDATE_MARKS},
+    'evidence_ids': _IDS,
+})}
+
 _FIELD = _obj({
     'value': _nullable('string'),
     'raw_text': _nullable('string'),
     'evidence_ids': _IDS,
     'status': _STATUS,
     'review_reason': _REASON,
+    'candidates': _CANDIDATES,
 })
 
 OUTPUT_SCHEMA = _obj({
@@ -133,6 +142,7 @@ OUTPUT_SCHEMA = _obj({
             'evidence_ids': _IDS,
             'status': _STATUS,
             'review_reason': _REASON,
+            'candidates': _CANDIDATES,
         })},
     })},
     'instructions': {'type': 'array', 'items': _obj({
@@ -173,7 +183,14 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
 10. 일정 필드가 문서에 없으면 status="absent", value=null, raw_text=null, evidence_ids=[]. 칸은 있는데 가려져 있으면 masked, 잘려 있으면 cropped, 읽을 수 없으면 illegible.
 11. 준비사항 text는 요약하지 않고 원문 그대로 쓴다. 조건·예외·시점("오전 검사인 경우", "단, 소량의 물은 가능")을 빠뜨리지 않는다. 조건이 있으면 condition에도 조건 원문을 쓴다.
 12. 준비사항 applies_to에는 해당 일정의 event_id를 넣는다. 어느 일정에 해당하는지 불명확하면 applies_to=null, status="needs_review", review_reason="unclear_event_link". 대상이 불명확한 메모를 모든 일정에 적용하지 않는다.
-13. 손글씨·체크 표시·형광펜이 이미지에는 보이는데 OCR 줄에 없으면, 그 내용을 쓰되 status="needs_review", review_reason="insufficient_evidence"로 둔다.
+13. 체크·손글씨·수정 표시 (일정 필드와 시각의 candidates)
+  a. 특별한 표시 없이 인쇄된 값 하나만 있으면 candidates는 빈 목록 []으로 둔다.
+  b. 체크박스·동그라미·✓로 여러 선택지 중 하나를 고른 경우: 고른 선택지만 value로 쓰고, candidates에 mark="checkbox"로 넣는다. 체크박스 근거(OCR '체크박스: selected')와 선택지 글자 줄의 ID를 함께 인용한다. 체크가 둘 이상이거나 어느 것을 골랐는지 불확실하면 고른 것으로 보이는 선택지를 모두 candidates에 넣고 status="needs_review", review_reason="ambiguous".
+  c. 인쇄 양식의 빈칸에 손으로 쓴 값: value로 쓰고 candidates에 mark="handwritten"으로 넣는다. OCR 줄에 '손글씨'로 표시돼 있으면 그 ID를 인용한다.
+  d. 인쇄된 값에 줄을 긋거나 X를 치고 다른 값을 써 넣은 경우: 지운 값은 mark="crossed_out", 새로 쓴 값은 mark="handwritten"(또는 printed)으로 candidates에 모두 넣는다. value에는 새로 쓴 값을 넣고 status="needs_review", review_reason="conflict".
+  e. 같은 항목에 서로 다른 값이 두 개 이상 보이면(예: 위아래에 서로 다른 시각) 모두 candidates에 넣고 status="needs_review", review_reason="conflict".
+  f. 손글씨·체크·형광펜이 이미지에는 보이는데 OCR 줄에 없으면, 그 내용을 쓰되 해당 근거 ID는 비우고 status="needs_review", review_reason="insufficient_evidence".
+  g. 후보의 value도 날짜는 YYYY-MM-DD, 시각은 HH:MM으로 쓴다. 후보마다 근거 ID를 붙인다.
 14. 문의처는 병원·부서 대표 번호만 넣는다. 환자 개인 연락처는 넣지 않는다.
 15. 예약 안내문이 아니면(진단서, 결과지, 영수증만 있는 문서 등) doc_type="out_of_scope"로 두고 events·instructions·contacts는 빈 목록으로 둔다.
 16. OCR 필드 후보(커스텀 모델 결과)가 있으면 참고하되, 이미지·OCR 줄과 다르면 이미지·OCR 줄을 따른다."""

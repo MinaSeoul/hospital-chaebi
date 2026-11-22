@@ -66,8 +66,13 @@ def document(document_id: str = 'doc_a', lines: list[str] = LINES, **kwargs) -> 
     ])
 
 
-def field(value, raw_text, ids, status='extracted', reason=None) -> dict:
-    return {'value': value, 'raw_text': raw_text, 'evidence_ids': ids, 'status': status, 'review_reason': reason}
+def field(value, raw_text, ids, status='extracted', reason=None, candidates=None) -> dict:
+    return {'value': value, 'raw_text': raw_text, 'evidence_ids': ids, 'status': status, 'review_reason': reason,
+            'candidates': candidates or []}
+
+
+def candidate(value, raw_text, mark, ids) -> dict:
+    return {'value': value, 'raw_text': raw_text, 'mark': mark, 'evidence_ids': ids}
 
 
 ABSENT = field(None, None, [], 'absent')
@@ -267,6 +272,60 @@ class BuildPlanTests(unittest.TestCase):
         self.assertEqual(fasting['applies_to'], [exam['event_id']])
         exam_evidence = {e['id']: e for e in plan['evidence']}[exam['fields']['date']['evidence_ids'][0]]
         self.assertEqual(exam_evidence['page'], 2)
+
+    def test_printed_only_candidates_are_not_returned(self) -> None:
+        output = model_output()
+        output['events'][0]['fields']['department']['candidates'] = [candidate('내과', '내과', 'printed', ['E3'])]
+        self.assertNotIn('candidates', plan_from((document(), output))['events'][0]['fields']['department'])
+
+    def test_checkbox_choice_keeps_value_and_candidate(self) -> None:
+        doc = document(lines=[*LINES[:6], '검사 장소: 본관 □ 별관'], marks=['selected'])
+        output = model_output()
+        output['events'][0]['fields']['location'] = field(
+            '별관', '별관', ['E7', 'E8'], candidates=[candidate('별관', '별관', 'checkbox', ['E7', 'E8'])])
+        location = plan_from((doc, output))['events'][0]['fields']['location']
+        self.assertEqual(location['value'], '별관')
+        self.assertFalse(location['needs_review'])
+        self.assertEqual(location['candidates'][0]['mark'], 'checkbox')
+        self.assertEqual(len(location['candidates'][0]['evidence_ids']), 2)
+
+    def test_corrected_time_is_not_confirmed_and_keeps_both_candidates(self) -> None:
+        doc = document(lines=[*LINES[:6], '진료 시각: 오전 9시 30분 → 10:30'])
+        output = model_output()
+        output['events'][0]['times'][0] = {
+            'kind': 'appointment', 'start': '10:30', 'end': None, 'raw_text': '10:30', 'evidence_ids': ['E7'],
+            'status': 'needs_review', 'review_reason': 'conflict',
+            'candidates': [candidate('09:30', '오전 9시 30분', 'crossed_out', ['E7']),
+                           candidate('10:30', '10:30', 'handwritten', ['E7'])],
+        }
+        plan = plan_from((doc, output))
+        time = plan['events'][0]['times'][0]
+        self.assertIsNone(time['start'])
+        self.assertTrue(time['needs_review'])
+        self.assertEqual(time['review_reason'], 'conflict')
+        self.assertEqual([c['mark'] for c in time['candidates']], ['crossed_out', 'handwritten'])
+        evidence_ids = {e['id'] for e in plan['evidence']}
+        self.assertTrue(set(time['candidates'][1]['evidence_ids']) <= evidence_ids)
+
+    def test_conflicting_dates_are_not_confirmed_even_if_model_marked_extracted(self) -> None:
+        output = model_output()
+        output['events'][0]['fields']['date'] = field('2026-11-25', '2026년 11월 25일', ['E1'], candidates=[
+            candidate('2026-11-25', '2026년 11월 25일', 'printed', ['E1']),
+            candidate('2026-11-26', '26일', 'handwritten', ['E1']),
+        ])
+        date = plan_from((document(), output))['events'][0]['fields']['date']
+        self.assertIsNone(date['value'])
+        self.assertEqual(date['review_reason'], 'conflict')
+        self.assertEqual(len(date['candidates']), 2)
+
+    def test_invalid_candidate_values_are_cleared(self) -> None:
+        output = model_output()
+        output['events'][0]['fields']['date']['candidates'] = [
+            candidate('2026-13-01', '13월 1일', 'handwritten', ['E1', 'E99'])]
+        date = plan_from((document(), output))['events'][0]['fields']['date']
+        self.assertIsNone(date['candidates'][0]['value'])
+        self.assertEqual(date['candidates'][0]['evidence_ids'], ['e1'])
+        self.assertEqual(date['value'], '2026-11-25')
 
     def test_out_of_scope_document(self) -> None:
         plan = plan_from((document(), model_output(doc_type='out_of_scope', events=[], instructions=[], contacts=[])))

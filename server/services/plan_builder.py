@@ -15,7 +15,7 @@ import re
 from datetime import date
 
 from ..schemas.visit_plan import VisitPlan
-from .vision import REVIEW_REASONS, EvidenceItem, VisionResult
+from .vision import CANDIDATE_MARKS, REVIEW_REASONS, EvidenceItem, VisionResult
 
 
 SCHEMA_VERSION = '1.0'
@@ -126,6 +126,40 @@ def _score_check(checker: _Checker, ids: list[str], target: str, value: str | No
     return status, reason, confidence
 
 
+def _candidates(checker: _Checker, raw: list, target: str) -> list[dict]:
+    """모델이 준 후보를 검증한다. 형식이 틀린 후보 값은 null, 없는 근거 ID는 지운다."""
+    checked = []
+    for item in raw or []:
+        if not isinstance(item, dict):
+            continue
+        value, raw_text = item.get('value'), item.get('raw_text') or None
+        if target == 'date' and value is not None and not _valid_date(value):
+            value = None
+        elif target == 'time':
+            value = _hhmm(value)
+            value = None if value == '__invalid__' else value
+        if value is None and not raw_text:
+            continue
+        mark = item.get('mark') if item.get('mark') in CANDIDATE_MARKS else 'unknown'
+        checked.append({'value': value, 'raw_text': raw_text, 'mark': mark,
+                        'evidence_ids': checker.ids(item.get('evidence_ids'))})
+    return checked
+
+
+def _resolve_candidates(value: str | None, status: str, reason: str | None,
+                        candidates: list[dict]) -> tuple[str | None, str, str | None, bool]:
+    """후보가 서로 다른 값으로 갈리면 확정하지 않는다 (노션 규칙: 확인 필요 값은 null, 후보는 보존).
+
+    반환: (값, 상태, 사유, 후보를 응답에 남길지)
+    """
+    distinct = {_norm(c['value']) for c in candidates if c['value'] is not None}
+    if len(distinct) >= 2:
+        keep_reason = reason if status == 'needs_review' and reason in {'ambiguous', 'conflict'} else 'conflict'
+        return None, 'needs_review', keep_reason, True
+    # 손글씨·체크·지운 값처럼 인쇄 값이 아닌 표시가 있으면 앱이 알 수 있게 남긴다.
+    return value, status, reason, any(c['mark'] != 'printed' for c in candidates)
+
+
 def _meta(status: str, ids: list[str], reason: str | None, confidence: float | None = None) -> dict:
     needs_review = status != 'extracted'
     if needs_review and reason not in REVIEW_REASONS:
@@ -161,8 +195,13 @@ def _check_field(checker: _Checker, item: dict, target: str) -> tuple[str | None
 
     if value is None and status == 'extracted':
         status, reason = 'needs_review', 'incomplete'
+    candidates = _candidates(checker, item.get('candidates'), 'date' if target == 'date' else 'text')
+    value, status, reason, keep = _resolve_candidates(value, status, reason, candidates)
     status, reason, confidence = _score_check(checker, ids, target, value, raw_text, status, reason)
-    return value, _meta(status, ids, reason, confidence)
+    meta = _meta(status, ids, reason, confidence)
+    if keep:
+        meta['candidates'] = candidates
+    return value, meta
 
 
 def _check_time(checker: _Checker, item: dict) -> dict | None:
@@ -189,8 +228,15 @@ def _check_time(checker: _Checker, item: dict) -> dict | None:
     if start is None and status == 'extracted':
         status, reason = 'needs_review', 'incomplete'
     kind = item.get('kind') if item.get('kind') in {'appointment', 'check_in', 'arrive_by', 'unknown'} else 'unknown'
+    candidates = _candidates(checker, item.get('candidates'), 'time')
+    start, status, reason, keep = _resolve_candidates(start, status, reason, candidates)
+    if start is None:
+        end = None  # 시작 시각을 확정하지 못하면 끝 시각도 확정하지 않는다.
     status, reason, confidence = _score_check(checker, ids, kind, start, raw_text, status, reason)
-    return {'kind': kind, 'start': start, 'end': end, **_meta(status, ids, reason, confidence)}
+    checked = {'kind': kind, 'start': start, 'end': end, **_meta(status, ids, reason, confidence)}
+    if keep:
+        checked['candidates'] = candidates
+    return checked
 
 
 class _EvidenceRegistry:
@@ -262,12 +308,16 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
                 if checked is not None:
                     value, meta = checked
                     meta['evidence_ids'] = remap(meta['evidence_ids'])
+                    for candidate in meta.get('candidates') or []:
+                        candidate['evidence_ids'] = remap(candidate['evidence_ids'])
                     fields[name] = {'value': value, **meta}
             times = []
             for raw_time in raw_event.get('times') or []:
                 checked_time = _check_time(checker, raw_time)
                 if checked_time is not None:
                     checked_time['evidence_ids'] = remap(checked_time['evidence_ids'])
+                    for candidate in checked_time.get('candidates') or []:
+                        candidate['evidence_ids'] = remap(candidate['evidence_ids'])
                     times.append(checked_time)
             if not fields and not times:
                 continue
