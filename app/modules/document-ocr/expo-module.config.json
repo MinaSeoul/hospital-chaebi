@@ -1,9 +1,0 @@
-{
-  "platforms": ["ios", "android"],
-  "apple": {
-    "modules": ["DocumentOcrModule"]
-  },
-  "android": {
-    "modules": ["kr.ac.smu.team4.documentocr.DocumentOcrModule"]
-  }
-}

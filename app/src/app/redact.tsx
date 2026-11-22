@@ -1,0 +1,183 @@
+import { router, Stack, useFocusEffect } from 'expo-router';
+import { type ComponentRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, BackHandler, Image, PixelRatio, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { captureRef, releaseCapture } from 'react-native-view-shot';
+import { Button } from '../components/Button';
+import { Screen } from '../components/Screen';
+import { MaskLayer } from '../features/redaction/MaskLayer';
+import { canFinalizePages, getImageSession, retryPageOcr, setPagePreview, useImageSession, type CapturedPage } from '../features/redaction/imageSession';
+import { deleteWorkingCopy, saveRedactedPreview } from '../features/redaction/fileCleanup';
+import { processPendingPages } from '../features/redaction/processOcr';
+import { outputSize } from '../features/redaction/redactImage';
+import { discardPreviews } from '../features/redaction/sessionFiles';
+import { colors, fontSize, minTouchSize, radius, spacing } from '../theme';
+
+function foundKinds(pages: CapturedPage[]) {
+  return [...new Set(pages.flatMap(page => page.masks.flatMap(mask =>
+    mask.kind !== 'stroke' && mask.source === 'automatic' && mask.reason ? [mask.reason.split(':')[0]] : [])))];
+}
+function ocrMessage(page: CapturedPage) {
+  if (page.manualReviewConfirmed) return '직접 확인한 사진이에요.';
+  if (page.ocrStatus === 'empty') return '글씨를 찾지 못했어요. 가릴 곳이 없는지 직접 확인해 주세요.';
+  if (page.ocrStatus !== 'failed') return null;
+  if (page.ocrError === 'language') return '한국어 인식을 사용할 수 없어요. 가릴 곳을 직접 확인해 주세요.';
+  if (page.ocrError === 'module') return '이 실행 환경에서는 자동 인식을 사용할 수 없어요. 가릴 곳을 직접 확인해 주세요.';
+  return '글씨를 읽지 못했어요. 다시 읽거나 가릴 곳을 직접 확인해 주세요.';
+}
+
+export default function Redact() {
+  const { pages, notice } = useImageSession();
+  const { width: windowWidth } = useWindowDimensions();
+  const pageRefs = useRef(new Map<string, ComponentRef<typeof View>>());
+  const loaded = useRef(new Set<string>());
+  const [, setImageVersion] = useState(0);
+  const [blacking, setBlacking] = useState(false);
+  const busy = useRef(false);
+  const renderedBlackMasks = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (blacking) renderedBlackMasks.current?.();
+  }, [blacking]);
+  const mounted = useRef(true);
+  const reading = pages.some(page => page.ocrStatus === 'pending' || page.ocrStatus === 'processing');
+  useEffect(() => {
+    mounted.current = true;
+    if (!getImageSession().pages.length) router.back();
+    return () => { mounted.current = false; renderedBlackMasks.current?.(); };
+  }, []);
+  useEffect(() => {
+    if (pages.some(page => page.ocrStatus === 'pending')) void processPendingPages();
+  }, [pages]);
+  useEffect(() => {
+    if (!blacking) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [blacking]);
+  useFocusEffect(useCallback(() => {
+    void discardPreviews().then(count => {
+      if (count) Alert.alert('사진 정리 확인', '이전 가림 사진 일부를 삭제하지 못했어요.');
+    });
+  }, []));
+
+  const blackOut = async () => {
+    const snapshot = getImageSession().pages;
+    if (busy.current || !canFinalizePages(snapshot) || !snapshot.every(page => loaded.current.has(page.id))) return;
+    busy.current = true;
+    const masksCommitted = new Promise<void>(resolve => { renderedBlackMasks.current = resolve; });
+    setBlacking(true);
+    try {
+      await masksCommitted;
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      for (const page of snapshot) {
+        if (!mounted.current) throw new Error('화면이 닫혔어요.');
+        const target = pageRefs.current.get(page.id);
+        if (!target) throw new Error('사진을 표시하지 못했어요.');
+        const size = outputSize(page.source);
+        const scale = Platform.OS === 'ios' ? PixelRatio.get() : 1;
+        let capture: string | null = null;
+        let preview: string | null = null;
+        try {
+          capture = await captureRef(target, { format: 'jpg', result: 'tmpfile', quality: 0.9,
+            width: size.width / scale, height: size.height / scale });
+          preview = await saveRedactedPreview(capture);
+          if (!mounted.current || !setPagePreview(page.id, preview, page.maskRevision)) {
+            throw new Error('사진이 변경됐어요. 다시 확인해 주세요.');
+          }
+          preview = null;
+        } finally {
+          if (capture) releaseCapture(capture);
+          if (preview) await deleteWorkingCopy(preview);
+        }
+      }
+      if (mounted.current) router.push('/redact-complete');
+    } catch {
+      const remaining = await discardPreviews();
+      if (mounted.current) Alert.alert('가리지 못했어요', remaining
+        ? '임시 사진 일부도 정리하지 못했어요. 앱을 다시 열어 확인해 주세요.' : '사진을 다시 확인한 뒤 눌러 주세요.');
+    } finally {
+      renderedBlackMasks.current = null;
+      busy.current = false;
+      if (mounted.current) setBlacking(false);
+    }
+  };
+  if (reading) return <View style={styles.fill}><View style={styles.overlay}>
+    <ActivityIndicator size="large" color={colors.primary}/>
+    <Text style={styles.loadingTitle}>이름과 번호를 찾고 있어요</Text>
+    <Text style={styles.description}>{pages.filter(page => !['pending', 'processing'].includes(page.ocrStatus)).length}/{pages.length}장 읽음 · 휴대폰 안에서 처리해요</Text>
+  </View></View>;
+  const kinds = foundKinds(pages);
+  const autoCount = pages.reduce((sum, page) => sum + page.masks.filter(mask => mask.kind !== 'stroke' && mask.source === 'automatic').length, 0);
+  const cardWidth = windowWidth - spacing.md * 2 - spacing.sm * 2;
+  const imagesReady = pages.every(page => loaded.current.has(page.id));
+  return <View style={styles.fill}>
+    <Stack.Screen options={{ gestureEnabled: !blacking, headerBackVisible: !blacking }}/>
+    <Screen scrollEnabled={!blacking}>
+      <Text style={styles.title}>이름과 번호를{'\n'}가릴게요</Text>
+      <Text style={styles.description}>노란 칸을 확인해 주세요.{'\n'}빠진 곳은 직접 가릴 수 있어요.</Text>
+      <View style={styles.summary}><Text style={styles.summaryText}>
+        {autoCount ? `${pages.length}장에서 ${autoCount}곳을 찾았어요\n(${kinds.slice(0, 4).join(', ')})` : '자동으로 찾은 곳이 없어요.\n사진을 직접 확인해 주세요.'}
+      </Text></View>
+      {notice ? <View style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
+      {pages.map((page, index) => {
+        const height = cardWidth * page.source.height / page.source.width;
+        const message = ocrMessage(page);
+        return <View key={page.id} style={styles.pageCard}>
+          <Text style={styles.pageLabel}>{index + 1}장 / {pages.length}장</Text>
+          <View ref={node => { if (node) pageRefs.current.set(page.id, node); else pageRefs.current.delete(page.id); }}
+            collapsable={false} style={{ width: cardWidth, height }}>
+            <Image source={{ uri: page.source.uri }} style={StyleSheet.absoluteFill} resizeMode="stretch"
+              onLoadStart={() => { loaded.current.delete(page.id); setImageVersion(value => value + 1); }}
+              onLoad={() => { loaded.current.add(page.id); setImageVersion(value => value + 1); }}
+              onError={() => { loaded.current.delete(page.id); setImageVersion(value => value + 1); Alert.alert('사진을 열지 못했어요', '이전 화면에서 사진을 다시 추가해 주세요.'); }}/>
+            <MaskLayer masks={page.masks} width={cardWidth} height={height} variant={blacking ? 'black' : 'highlight'}/>
+          </View>
+          {message ? <Text style={styles.noticeText}>{message}</Text> : null}
+          {['failed', 'empty'].includes(page.ocrStatus) ? <Button label="글씨 다시 읽기" variant="secondary" disabled={blacking} onPress={() => retryPageOcr(page.id)}/> : null}
+          <Pressable accessibilityRole="button" disabled={blacking} onPress={() => router.push({ pathname: '/redact-edit', params: { pageId: page.id } })} style={styles.moreButton}>
+            <Text style={styles.moreText}>{['failed', 'empty'].includes(page.ocrStatus) ? '직접 확인하고 가리기' : '＋ 이 장에서 가릴 곳 더 고르기'}</Text>
+          </Pressable>
+        </View>;
+      })}
+      <Text style={styles.hint}>손글씨, 바코드·QR은 자동으로 못 찾을 수 있어요.</Text>
+      <Button label="검게 가리기" disabled={blacking || !imagesReady || !canFinalizePages(pages)} onPress={() => void blackOut()}/>
+    </Screen>
+    {blacking ? <View style={styles.overlay}>
+      <ActivityIndicator size="large" color={colors.primary}/>
+      <Text style={styles.loadingTitle}>검게 가리고 있어요</Text>
+      <Text style={styles.description}>가린 사진을 만들고 있어요</Text>
+    </View> : null}
+  </View>;
+}
+const styles = StyleSheet.create({
+    fill: { flex: 1, backgroundColor: colors.background },
+    overlay: {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        backgroundColor: colors.background,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: spacing.md,
+        padding: spacing.lg,
+    },
+    loadingTitle: { color: colors.text, fontSize: fontSize.title, fontWeight: '800', textAlign: 'center' },
+    title: { color: colors.text, fontSize: 28, lineHeight: 38, fontWeight: '800' },
+    description: { color: colors.textSub, fontSize: fontSize.body, lineHeight: 24, textAlign: 'left' },
+    summary: { backgroundColor: '#FFF8D6', borderRadius: radius.card, padding: spacing.md, borderWidth: 1, borderColor: '#F2D46B' },
+    summaryText: { color: colors.text, fontSize: fontSize.body, lineHeight: 24, fontWeight: '700' },
+    notice: { backgroundColor: colors.cautionBg, borderRadius: radius.card, padding: spacing.md },
+    noticeText: { color: colors.caution, fontSize: fontSize.caption, lineHeight: 20 },
+    pageCard: { backgroundColor: colors.card, borderRadius: radius.card, padding: spacing.sm, gap: spacing.sm },
+    pageLabel: { color: colors.text, fontSize: fontSize.body, fontWeight: '800' },
+    moreButton: {
+        minHeight: minTouchSize,
+        borderRadius: radius.button,
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    moreText: { color: colors.primary, fontSize: fontSize.body, fontWeight: '700' },
+    hint: { color: colors.textSub, fontSize: fontSize.caption, textAlign: 'center' },
+});

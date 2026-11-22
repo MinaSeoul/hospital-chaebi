@@ -6,15 +6,19 @@
     "customConditions": [],
     "noEmit": false,
     "allowJs": false,
-    "types": ["node"],
-    "rootDir": "src/features/documentCapture",
+    "types": [
+      "node"
+    ],
+    "rootDir": "src",
     "outDir": "build/tests"
   },
   "include": [
-    "src/features/documentCapture/types.ts",
-    "src/features/documentCapture/captureWorkflow.ts",
-    "src/features/documentCapture/captureAvailability.ts",
-    "src/features/documentCapture/__tests__/*.test.ts"
+    "src/features/documentCapture/__tests__/*.test.ts",
+    "src/features/redaction/__tests__/*.test.ts",
+    "src/utils/__tests__/*.test.ts"
   ],
-  "exclude": ["node_modules", "build"]
+  "exclude": [
+    "node_modules",
+    "build"
+  ]
 }

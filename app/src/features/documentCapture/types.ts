@@ -1,28 +1,4 @@
-export interface NormalizedRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface LocalOcrLine {
-  id: string;
-  text: string;
-  confidence: number;
-  box: NormalizedRect;
-}
-
-export interface LocalOcrPage {
-  schemaVersion: '1.0';
-  pageId: string;
-  sourcePageNumber?: number;
-  origin: 'device' | 'synthetic';
-  privacyStatus: 'unredacted';
-  coordinateSpace: 'normalized-top-left';
-  image: { uri: string; width: number; height: number; mimeType: 'image/png' };
-  languages: string[];
-  lines: LocalOcrLine[];
-}
+import type { LocalImage } from '../redaction/types';
 
 export interface CaptureAvailability {
   available: boolean;
@@ -31,15 +7,14 @@ export interface CaptureAvailability {
 
 export interface CaptureResult {
   status: 'completed' | 'partial' | 'failed' | 'cancelled';
-  pages: LocalOcrPage[];
+  pages: LocalImage[];
   failedPages: number[];
   cleanupFailures: number;
 }
 
 export interface CaptureDependencies {
   checkAvailability(): Promise<CaptureAvailability>;
-  scan(): Promise<{ status: 'success' | 'cancel'; images: string[] }>;
-  recognize(uri: string): Promise<LocalOcrPage>;
+  scan(maxPages: number): Promise<{ status: 'success' | 'cancel'; images: string[] }>;
+  prepareImage(uri: string): Promise<LocalImage>;
   removeScanFile(uri: string): Promise<void>;
-  releasePage(pageId: string): Promise<void>;
 }

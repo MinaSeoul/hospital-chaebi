@@ -2,6 +2,7 @@
   "expo": {
     "name": "병원채비",
     "slug": "hospital-chaebi",
+    "scheme": "hospital-chaebi",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,30 +11,50 @@
       "supportsTablet": true,
       "bundleIdentifier": "kr.ac.smu.team4.hospitalchaebi"
     },
-    "plugins": [
-      [
-        "react-native-document-scanner-plugin",
-        {
-          "cameraPermission": "병원 안내문을 스캔하려면 카메라 접근이 필요합니다."
-        }
-      ]
-    ],
     "android": {
-      "package": "kr.ac.smu.team4.hospitalchaebi",
-      "blockedPermissions": [
-        "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
-      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "kr.ac.smu.team4.hospitalchaebi",
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "병원 안내문 사진을 선택하려면 사진 접근 권한이 필요합니다.",
+          "cameraPermission": "병원 안내문을 촬영하려면 카메라 접근 권한이 필요합니다.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "react-native-nitro-ocr",
+        {
+          "androidScriptModels": [
+            "korean"
+          ],
+          "cameraPermission": false
+        }
+      ],
+      [
+        "react-native-document-scanner-plugin",
+        {
+          "cameraPermission": "병원 안내문을 스캔하려면 카메라 접근이 필요합니다."
+        }
+      ],
+      "./plugins/withAndroidBuildPaths"
+    ]
   }
 }
