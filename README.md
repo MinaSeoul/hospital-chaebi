@@ -331,12 +331,14 @@ hospital-chaebi/
 ├─ app/                        # Expo 앱
 │  └─ src/
 │     ├─ app/                  # 화면 (Expo Router)
-│     │  ├─ index.tsx          # 시작 화면
+│     │  ├─ (tabs)/            # 아래 탭: index(홈: 다음 일정·새 일정 추가), calendar(전체 일정 캘린더)
+│     │  ├─ add.tsx            # 일정 직접 입력
+│     │  ├─ schedule/[id].tsx  # 직접 입력한 일정 보기·지우기
 │     │  ├─ upload.tsx         # 촬영 (다른 담당)
 │     │  ├─ review.tsx, redact*.tsx  # 사진 확인·이름 가리기·보내기 전 확인 (다른 담당)
-│     │  └─ result/[planId]/   # 안내·일정 화면, event/[eventId] 상세 안내
+│     │  └─ result/[planId]/   # 안내·일정(일정표), event/[eventId] 상세 안내, read(듣기)
 │     ├─ components/           # 공통 UI (카드, 배지, 알림 등)
-│     ├─ features/             # plan(일정 화면용 데이터 변환·카드), checklist(완료 상태), redaction(가림, 다른 담당)
+│     ├─ features/             # plan(데이터 변환·일정표 구성 요소), schedule(내 일정 저장·캘린더 데이터), checklist(완료 상태), redaction(가림, 다른 담당)
 │     ├─ api/                  # getPlan·문서 전송: 목 데이터 / 서버 조회 전환
 │     ├─ mocks/                # 예시 JSON 기반 목 데이터
 │     ├─ theme/                # 색·글자·간격 디자인 토큰

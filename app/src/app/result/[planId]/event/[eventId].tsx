@@ -1,7 +1,8 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Card } from '../../../../components/Card';
+import { ListenButton } from '../../../../components/ListenButton';
 import { Notice } from '../../../../components/Notice';
 import { Screen } from '../../../../components/Screen';
 import { SectionTitle } from '../../../../components/SectionTitle';
@@ -49,6 +50,13 @@ export default function EventDetailScreen() {
 
   return (
     <Screen>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <ListenButton onPress={() => router.push(`/result/${planId}/read?scope=event:${event.id}`)} />
+          ),
+        }}
+      />
       <EventHero event={event} hospital={view.hospital} />
 
       {event.reviewCount > 0 ? (
