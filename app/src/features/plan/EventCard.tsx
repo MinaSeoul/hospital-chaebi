@@ -68,16 +68,16 @@ export function EventCard({
         {showTitle ? <Text style={styles.title}>{event.title}</Text> : null}
         {place ? <Text style={styles.place}>{place}</Text> : null}
 
-        <View style={styles.footer}>
-          <Text style={styles.progress}>
-            {total > 0
-              ? done === total
-                ? '준비사항을 모두 확인했어요'
-                : `준비사항 ${total}개 중 ${done}개 확인`
-              : ' '}
-          </Text>
-          <Text style={styles.chevron}>›</Text>
-        </View>
+        {total > 0 ? (
+          <View style={styles.footer}>
+            <Text style={styles.progress}>
+              {done === total ? '준비사항을 모두 확인했어요' : `준비사항 ${total}개 중 ${done}개 확인`}
+            </Text>
+            <Text style={styles.chevron}>›</Text>
+          </View>
+        ) : (
+          <Text style={styles.chevronAlone}>자세히 보기 ›</Text>
+        )}
       </Card>
     </Pressable>
   );
@@ -124,5 +124,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   progress: { flex: 1, fontSize: fontSize.caption, lineHeight: lineHeight.caption, color: colors.textSub },
+  chevronAlone: { marginTop: spacing.sm, alignSelf: 'flex-end', fontSize: fontSize.body, fontWeight: '700', color: colors.primary },
   chevron: { fontSize: fontSize.title, lineHeight: lineHeight.title, color: colors.textSub },
 });

@@ -20,9 +20,9 @@ export function EvidenceToggle({ evidence }: { evidence: EvidenceView[] }) {
         accessibilityLabel={open ? '원문 접기' : '원문 보기'}
         onPress={() => setOpen((v) => !v)}
         hitSlop={8}
-        style={styles.link}
+        style={({ pressed }) => [styles.link, pressed && styles.pressed]}
       >
-        <Text style={styles.linkText}>{open ? '원문 접기' : '원문 보기'}</Text>
+        <Text style={styles.linkText}>{open ? '📄  원문 접기' : '📄  원문 보기'}</Text>
       </Pressable>
       {open ? (
         <View style={styles.quotes}>
@@ -39,9 +39,11 @@ export function EvidenceToggle({ evidence }: { evidence: EvidenceView[] }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: spacing.xs },
-  link: { alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center' },
-  linkText: { fontSize: fontSize.caption, fontWeight: '700', color: colors.primary },
+  wrap: { gap: spacing.xs, marginTop: spacing.xs },
+  // 글자 링크는 눌러야 한다는 것이 잘 보이지 않아, 테두리가 있는 작은 버튼으로 보여 준다.
+  link: { alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 14, borderRadius: radius.button, borderWidth: 1.5, borderColor: colors.primary, justifyContent: 'center' },
+  pressed: { opacity: 0.8 },
+  linkText: { fontSize: fontSize.body, fontWeight: '700', color: colors.primary },
   quotes: { gap: spacing.xs },
   quote: {
     padding: spacing.sm,
@@ -49,6 +51,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     gap: 2,
   },
-  quoteText: { fontSize: fontSize.caption, lineHeight: lineHeight.caption, color: colors.text },
+  quoteText: { fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.text },
   quoteSource: { fontSize: fontSize.caption, lineHeight: lineHeight.caption, color: colors.textSub },
 });

@@ -35,14 +35,15 @@ const styles = StyleSheet.create({
   label: {
     width: 76,
     fontSize: fontSize.body,
-    lineHeight: lineHeight.bodyLarge,
+    lineHeight: lineHeight.heading,
     color: colors.textSub,
   },
+  // 날짜·시간·장소처럼 꼭 봐야 하는 값이라 18px로 보여 준다.
   value: {
     flex: 1,
     minWidth: 140,
-    fontSize: fontSize.bodyLarge,
-    lineHeight: lineHeight.bodyLarge,
+    fontSize: fontSize.heading,
+    lineHeight: lineHeight.heading,
     fontWeight: '600',
     color: colors.text,
   },

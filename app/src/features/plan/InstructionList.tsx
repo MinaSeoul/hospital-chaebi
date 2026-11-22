@@ -40,7 +40,15 @@ export function InstructionList({
               <Text style={[styles.category, item.important && styles.categoryImportant]}>
                 {item.categoryLabel}
               </Text>
-              <Text style={[styles.text, checked && styles.textDone]}>{item.text}</Text>
+              <Text
+                style={[
+                  styles.text,
+                  item.important && styles.textImportant,
+                  checked && styles.textDone,
+                ]}
+              >
+                {item.text}
+              </Text>
               {item.condition ? (
                 <Text style={styles.condition}>해당하는 경우 · {item.condition}</Text>
               ) : null}
@@ -92,6 +100,8 @@ const styles = StyleSheet.create({
   },
   categoryImportant: { color: colors.danger },
   text: { fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.text },
+  // 금식·복약·주의사항은 18px로 키운다. 나머지 안내는 기본 크기.
+  textImportant: { fontSize: fontSize.heading, lineHeight: lineHeight.heading, fontWeight: '600' },
   textDone: { color: colors.textSub },
   condition: {
     fontSize: fontSize.caption,

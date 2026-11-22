@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fontSize, lineHeight, radius } from '../theme';
+import { colors, radius, typo } from '../theme';
 
 export type BadgeTone = 'primary' | 'caution' | 'success';
 
@@ -27,5 +27,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 2,
   },
-  text: { fontSize: fontSize.caption, lineHeight: lineHeight.caption, fontWeight: '700' },
+  text: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700' },
 });
