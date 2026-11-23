@@ -9,6 +9,7 @@
  * - 금식·접수 시각 같은 상대 시점을 시계 시각으로 계산하지 않는다. 원문 문장을 그대로 보여 준다.
  */
 import type {
+  Candidate,
   Contact,
   Evidence,
   Field,
@@ -59,6 +60,31 @@ export interface InstructionView {
   evidence: EvidenceView[];
 }
 
+/** 값이 두 가지 이상으로 읽힐 때의 후보 하나 */
+export interface CandidateView {
+  /** 일정에 넣을 수 있는 값. 형식이 올바르지 않으면 null */
+  value: string | null;
+  /** 화면에 보여 줄 값 (날짜·시간은 읽기 쉽게 바꾼 것) */
+  text: string;
+  /** 원문 표기. 위 값과 같으면 null */
+  rawText: string | null;
+  /** 손글씨 / 체크 표시 / 지운 글씨 */
+  markLabel: string;
+  /** 사용자가 골라서 일정에 넣을 수 있는지 */
+  selectable: boolean;
+  evidence: EvidenceView[];
+}
+
+/** 골랐을 때 일정의 어느 값에 넣을지. null이면 보여 주기만 한다. */
+export type CandidatePick = { kind: 'date' } | { kind: 'time'; index: number } | { kind: 'location' } | null;
+
+export interface CandidateGroup {
+  id: string;
+  label: string;
+  pick: CandidatePick;
+  candidates: CandidateView[];
+}
+
 export interface EventView {
   id: string;
   kindLabel: string;
@@ -82,6 +108,8 @@ export interface EventView {
   instructions: InstructionView[];
   /** 이 일정에서 확인이 필요한 항목 수 */
   reviewCount: number;
+  /** 값이 갈려 정하지 못한 항목의 후보. 후보가 없으면 빈 목록 */
+  candidateGroups: CandidateGroup[];
 }
 
 export interface ContactView {
@@ -147,6 +175,14 @@ const SOURCE_LABEL: Record<string, string> = {
   printed: '인쇄',
   handwritten: '손글씨',
   checkbox: '체크 표시',
+};
+
+const MARK_LABEL: Record<string, string> = {
+  printed: '인쇄',
+  handwritten: '손글씨',
+  checkbox: '체크 표시',
+  crossed_out: '지운 글씨',
+  unknown: '종류를 알 수 없음',
 };
 
 const REVIEW_MESSAGE: Record<string, string> = {
@@ -250,6 +286,56 @@ function toInstructionView(i: Instruction, byId: Map<string, Evidence>): Instruc
   };
 }
 
+function toCandidateViews(
+  candidates: Candidate[] | undefined,
+  pick: CandidatePick,
+  byId: Map<string, Evidence>,
+): CandidateView[] {
+  const out: CandidateView[] = [];
+  for (const c of candidates ?? []) {
+    const value = c.value && c.value.trim() !== '' ? c.value : null;
+    let shown: string | null = null;
+    if (value && pick?.kind === 'date') {
+      const d = formatDate(value);
+      shown = d ? `${d.yearText} ${d.dateText}` : null;
+    } else if (value && pick?.kind === 'time') {
+      shown = formatTime(value);
+    } else if (value && pick?.kind === 'location') {
+      shown = value;
+    }
+    // 고를 수 있는 값은 형식이 올바른 것만. 그 밖은 원문만 보여 준다.
+    const selectable = pick !== null && shown !== null;
+    const raw = c.raw_text && c.raw_text.trim() !== '' ? c.raw_text : null;
+    const text = shown ?? value ?? raw ?? '읽을 수 없어요';
+    out.push({
+      value: selectable ? value : null,
+      text,
+      rawText: raw && raw !== text ? raw : null,
+      markLabel: MARK_LABEL[c.mark] ?? MARK_LABEL.unknown,
+      selectable,
+      evidence: toEvidence(c.evidence_ids ?? [], byId),
+    });
+  }
+  return out;
+}
+
+function buildCandidateGroups(e: VisitEvent, byId: Map<string, Evidence>): CandidateGroup[] {
+  const groups: CandidateGroup[] = [];
+  const add = (id: string, label: string, pick: CandidatePick, list: Candidate[] | undefined) => {
+    const candidates = toCandidateViews(list, pick, byId);
+    if (candidates.length > 0) groups.push({ id, label, pick, candidates });
+  };
+  const fields = e.fields ?? {};
+  add('date', '날짜', { kind: 'date' }, fields.date?.candidates);
+  (e.times ?? []).forEach((t, index) => {
+    add(`time:${index}`, TIME_KIND_LABEL[t.kind] ?? '시간', { kind: 'time', index }, t.candidates);
+  });
+  add('location', FIELD_LABEL.location, { kind: 'location' }, fields.location?.candidates);
+  add('department', FIELD_LABEL.department, null, fields.department?.candidates);
+  add('exam_name', FIELD_LABEL.exam_name, null, fields.exam_name?.candidates);
+  return groups;
+}
+
 function eventTitle(e: VisitEvent, examName: FieldView | undefined): string {
   if (examName?.text) return examName.text;
   return EVENT_KIND_LABEL[e.kind] ?? '일정';
@@ -310,6 +396,7 @@ function toEventView(
     details,
     instructions: linked,
     reviewCount,
+    candidateGroups: buildCandidateGroups(e, byId),
   };
 }
 
