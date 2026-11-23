@@ -4,11 +4,18 @@ import { Platform } from 'react-native';
 import { RequestTimeoutError, withTimeout } from '../utils/withTimeout';
 import { DEFAULT_MOCK_ID, mockPlans } from '../mocks';
 import type { ApiError, VisitPlan } from '../types/visitPlan';
+import { isOperationErrorDetail, recoveryMessage, type OperationStatus } from './requestRecovery';
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? '';
 const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
 const USE_MOCK = process.env.EXPO_PUBLIC_USE_MOCK === 'true' || API_BASE_URL === '';
 export class PlanApiError extends Error {
-    constructor(public readonly code: string, message: string, public readonly detail?: unknown) {
+    constructor(
+        public readonly code: string,
+        message: string,
+        public readonly detail?: unknown,
+        public readonly status?: number,
+        public readonly path?: string,
+    ) {
         super(message);
         this.name = 'PlanApiError';
     }
@@ -31,7 +38,7 @@ export async function getPlan(planId: string): Promise<VisitPlan> {
         }
         catch {
         }
-        throw new PlanApiError(err.error_code ?? `http_${res.status}`, err.message ?? '서버에서 결과를 가져오지 못했습니다.', err.detail);
+        throw new PlanApiError(err.error_code ?? `http_${res.status}`, err.message ?? '서버에서 결과를 가져오지 못했습니다.', err.detail, res.status, `/api/plans/${planId}`);
     }
     return (await res.json()) as VisitPlan;
 }
@@ -48,7 +55,11 @@ function friendlyMessage(status: number): string {
     if (status === 401 || status === 403)
         return '앱 인증에 문제가 있어요. 관리자에게 알려 주세요.';
     if (status === 404)
-        return '서버가 아직 준비 중이에요.';
+        return '처리 정보를 찾을 수 없어요. 다시 시도하거나 담당자에게 문의해 주세요.';
+    if (status === 409)
+        return '처리 상태를 확인해 주세요.';
+    if (status === 410)
+        return '보관 기간이 지나 결과를 볼 수 없어요. 다시 촬영해 주세요.';
     if (status === 413)
         return '사진 파일이 너무 커요. 사진을 다시 찍어 주세요.';
     if (status === 415)
@@ -72,8 +83,14 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
             if (!res.ok) {
                 let err: Partial<ApiError> = {};
                 try { err = (await res.json()) as Partial<ApiError>; } catch {}
-                const code = res.status === 404 ? 'server_not_ready' : (err.error_code ?? `http_${res.status}`);
-                throw new PlanApiError(code, friendlyMessage(res.status), { status: res.status, path, ...err });
+                const code = res.status === 404 && init.method === 'POST' && !err.error_code
+                    ? 'server_not_ready'
+                    : (err.error_code ?? `http_${res.status}`);
+                const state = isOperationErrorDetail(err.detail) ? err.detail.state : null;
+                const message = Array.isArray(err.detail)
+                    ? '보낸 내용이 올바르지 않아요. 사진과 입력 내용을 확인해 주세요.'
+                    : recoveryMessage(code, state) ?? err.message ?? friendlyMessage(res.status);
+                throw new PlanApiError(code, message, err.detail, res.status, path);
             }
             return (await res.json()) as T;
         }, REQUEST_TIMEOUT_MS);
@@ -101,6 +118,9 @@ export type DocumentOcrResult = {
 };
 export function getDocumentOcr(documentId: string): Promise<DocumentOcrResult> {
     return request(`/api/documents/${encodeURIComponent(documentId)}`, { method: 'GET' });
+}
+export function getOperation(operationId: string): Promise<OperationStatus> {
+    return request(`/api/operations/${encodeURIComponent(operationId)}`, { method: 'GET' });
 }
 export async function sendDocument(files: RedactedPageFile[], documentType?: DocumentType): Promise<string> {
     const form = new FormData();
