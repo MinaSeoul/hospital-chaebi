@@ -52,6 +52,24 @@ public class DocumentBarcodesModule: Module {
       }
       boxes.append(contentsOf: found)
     }
+    for tile in qrTiles(width: width, height: height) {
+      guard ProcessInfo.processInfo.systemUptime < deadline else { throw failure("ERR_BARCODE_DETECTION") }
+      let found = try autoreleasepool { () throws -> [[String: Any]] in
+        let scale = min(2.0, 2048.0 / max(tile.width, tile.height))
+        let tileWidth = Int(tile.width * scale)
+        let tileHeight = Int(tile.height * scale)
+        guard let cropped = image.cropping(to: tile),
+              let context = CGContext(data: nil, width: tileWidth, height: tileHeight, bitsPerComponent: 8,
+                bytesPerRow: tileWidth * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw failure("ERR_BARCODE_DETECTION") }
+        context.interpolationQuality = .high
+        context.draw(cropped, in: CGRect(x: 0, y: 0, width: CGFloat(tileWidth), height: CGFloat(tileHeight)))
+        guard let enlarged = context.makeImage() else { throw failure("ERR_BARCODE_DETECTION") }
+        return try scan(enlarged, top: Int(tile.minY), sourceHeight: Int(tile.height), pageHeight: height,
+          left: Int(tile.minX), sourceWidth: Int(tile.width), pageWidth: width, qrOnly: true)
+      }
+      boxes.append(contentsOf: found)
+    }
     boxes.append(contentsOf: BarcodeStripes.detect(in: image).map { rect in
       ["x": Double(rect.minX), "y": Double(rect.minY), "width": Double(rect.width),
        "height": Double(rect.height), "format": "barcode"]
@@ -59,15 +77,36 @@ public class DocumentBarcodesModule: Module {
     return ["width": width, "height": height, "boxes": boxes]
   }
 
-  private func scan(_ image: CGImage, top: Int, sourceHeight: Int, pageHeight: Int) throws -> [[String: Any]] {
+  private func qrTiles(width: Int, height: Int) -> [CGRect] {
+    let side = max(512, Int(ceil(Double(max(width, height)) / 4)))
+    let tileWidth = min(width, side)
+    let tileHeight = min(height, side)
+    func starts(_ length: Int, _ size: Int) -> [Int] {
+      let last = length - size
+      var values = Array(stride(from: 0, through: last, by: max(1, size * 3 / 4)))
+      if values.last != last { values.append(last) }
+      return values
+    }
+    return starts(height, tileHeight).flatMap { top in
+      starts(width, tileWidth).map { left in
+        CGRect(x: CGFloat(left), y: CGFloat(top), width: CGFloat(tileWidth), height: CGFloat(tileHeight))
+      }
+    }
+  }
+
+  private func scan(_ image: CGImage, top: Int, sourceHeight: Int, pageHeight: Int,
+    left: Int = 0, sourceWidth: Int? = nil, pageWidth: Int? = nil, qrOnly: Bool = false) throws -> [[String: Any]] {
     let request = VNDetectBarcodesRequest()
+    if qrOnly { request.symbologies = [.qr] }
     do { try VNImageRequestHandler(cgImage: image, orientation: .up, options: [:]).perform([request]) }
     catch { throw failure("ERR_BARCODE_DETECTION") }
     return (request.results ?? []).map { observation in
       let rect = observation.boundingBox
       return [
-        "x": Double(rect.minX), "y": (Double(top) + Double(1 - rect.maxY) * Double(sourceHeight)) / Double(pageHeight),
-        "width": Double(rect.width), "height": Double(rect.height) * Double(sourceHeight) / Double(pageHeight),
+        "x": (Double(left) + Double(rect.minX) * Double(sourceWidth ?? image.width)) / Double(pageWidth ?? image.width),
+        "y": (Double(top) + Double(1 - rect.maxY) * Double(sourceHeight)) / Double(pageHeight),
+        "width": Double(rect.width) * Double(sourceWidth ?? image.width) / Double(pageWidth ?? image.width),
+        "height": Double(rect.height) * Double(sourceHeight) / Double(pageHeight),
         "format": observation.symbology == .qr ? "qr" : "barcode"
       ]
     }

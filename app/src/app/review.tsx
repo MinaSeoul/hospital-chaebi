@@ -44,7 +44,7 @@ function AlbumReview({ image, pageNumber }: { image: LocalImage; pageNumber: num
         return;
       }
       output.current = result.image.uri !== image.uri ? result.image : null;
-      setQuad(result.corners ?? fullImageQuad());
+      setQuad(result.status === 'corrected' && result.corners ? result.corners : fullImageQuad());
       setPreview(result);
     }).catch(reportCleanup).finally(() => {
       if (active && isCurrent()) { working.current = false; setBusy(false); }
@@ -118,11 +118,13 @@ function AlbumReview({ image, pageNumber }: { image: LocalImage; pageNumber: num
   const isOriginal = display.uri === image.uri;
   const message = editing ? '번호가 있는 점을 종이 모서리로 옮겨 주세요. 메모도 모두 들어가야 해요.'
     : !preview ? '문서 테두리·밝기·글자 방향을 확인하고 있어요.'
+    : preview.status === 'no_boundary' || preview.status === 'uncertain_boundary'
+      ? '문서 가장자리를 모두 확인하지 못해 사진 전체를 사용했어요. 날짜와 준비사항이 끝까지 보이는지 확인해 주세요.'
     : preview.image.orientation?.status === 'uncertain' ? '글자가 읽히는 방향인지 확인해 주세요. 옆으로 누워 있다면 사진을 돌릴 수 있어요.'
     : preview.image.orientation?.status === 'manual' ? '글자가 읽히는 방향인지 확인해 주세요. 한 번 누를 때마다 오른쪽으로 돌려요.'
     : preview.status === 'corrected' ? '손글씨·형광펜·체크표시가 남아 있는지 확인해 주세요.'
     : preview.status === 'failed' ? '자동 보정을 완료하지 못해 원본을 보여드려요. 필요한 경우 범위를 수정해 주세요.'
-    : '테두리가 확실하지 않아 밝기만 보정했어요. 필요한 경우 범위를 수정해 주세요.';
+    : '사진 내용을 확인해 주세요.';
   const width = Math.min(Math.min(windowWidth, contentMaxWidth) - spacing.md * 2 - 48,
     windowHeight * 0.46 * display.width / display.height);
   const height = width * display.height / display.width;
@@ -146,7 +148,7 @@ function AlbumReview({ image, pageNumber }: { image: LocalImage; pageNumber: num
       <Button label="사진 전체로 맞추기" variant="secondary" disabled={busy || dragging}
         onPress={() => setQuad(fullImageQuad())}/>
       <Button label="수정 취소" variant="outline" disabled={busy || dragging} onPress={() => {
-        setQuad(preview?.corners ?? fullImageQuad()); setLoadedUri(null); setEditing(false);
+        setQuad(preview?.status === 'corrected' && preview.corners ? preview.corners : fullImageQuad()); setLoadedUri(null); setEditing(false);
       }}/>
     </> : <>
       <Button label={isOriginal ? '원본으로 계속' : '이 사진 사용'} disabled={busy || !preview || loadedUri !== display.uri}

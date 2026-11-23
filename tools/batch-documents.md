@@ -19,7 +19,7 @@ python tools/batch_documents.py --input data/device-batch/sources --limit 3
 python tools/batch_documents.py --input data/device-batch/sources --all
 ```
 
-`--limit` 기본값은 3이다. 여러 폴더에서 번갈아 표본을 선택한다. `--adb`, `--serial`, `--output`으로 ADB 위치, 기기, 결과 경로를 지정할 수 있다.
+`--limit` 기본값은 3이다. 여러 폴더에서 번갈아 표본을 선택한다. `--adb`, `--serial`, `--output`으로 ADB 위치, 기기, 결과 경로를 지정할 수 있다. Metro가 다른 포트를 사용하면 `--metro-port 8082`처럼 지정한다.
 
 ## 결과
 

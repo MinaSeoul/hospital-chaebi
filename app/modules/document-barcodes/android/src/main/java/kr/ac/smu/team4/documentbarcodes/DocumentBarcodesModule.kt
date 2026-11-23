@@ -2,6 +2,7 @@ package kr.ac.smu.team4.documentbarcodes
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Rect
 import android.media.ExifInterface
 import android.net.Uri
 import com.google.android.gms.tasks.Tasks
@@ -18,6 +19,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
+import kotlin.math.floor
+import kotlin.math.ceil
 
 class DocumentBarcodesModule : Module() {
   private val workQueue = Executors.newSingleThreadExecutor()
@@ -80,31 +83,39 @@ class DocumentBarcodesModule : Module() {
     try {
       val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
       val boxes = mutableListOf<Map<String, Any>>()
-      fun scan(input: Bitmap, top: Int, sourceHeight: Int, includePotential: Boolean = false) {
+      fun scan(input: Bitmap, top: Int, sourceHeight: Int, left: Int = 0, sourceWidth: Int = bitmap.width, qrOnly: Boolean = false) {
         val task = scanner.process(InputImage.fromBitmap(input, 0))
         runningTask = task
         val remaining = max(1, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()))
         val barcodes = Tasks.await(task, remaining, TimeUnit.MILLISECONDS)
         runningTask = null
-        boxes.addAll(barcodes.filter { barcode ->
-          if (includePotential || barcode.format != Barcode.FORMAT_UNKNOWN) true
-          else {
-            val rect = barcode.boundingBox
-            rect != null && rect.intersect(0, 0, input.width, input.height) &&
-              BarcodeStripes.matches(rect.width(), rect.height()) { x, y -> input.getPixel(rect.left + x, rect.top + y) }
-          }
-        }.map { barcode ->
-          val rect = requireNotNull(barcode.boundingBox)
+        boxes.addAll(barcodes.mapNotNull { barcode ->
+          val rect = barcode.boundingBox?.let { Rect(it) } ?: return@mapNotNull null
+          if (!rect.intersect(0, 0, input.width, input.height)) return@mapNotNull null
+          val original = Rect(
+            left + floor(rect.left.toDouble() * sourceWidth / input.width).toInt(),
+            top + floor(rect.top.toDouble() * sourceHeight / input.height).toInt(),
+            left + ceil(rect.right.toDouble() * sourceWidth / input.width).toInt(),
+            top + ceil(rect.bottom.toDouble() * sourceHeight / input.height).toInt())
+          if (!original.intersect(0, 0, bitmap.width, bitmap.height)) return@mapNotNull null
+          val decoded = barcode.format != Barcode.FORMAT_UNKNOWN &&
+            (!barcode.rawValue.isNullOrEmpty() || barcode.rawBytes?.isNotEmpty() == true)
+          if (qrOnly && decoded && barcode.format != Barcode.FORMAT_QR_CODE) return@mapNotNull null
+          val qr = if (decoded) null else QrLocator.detect(bitmap, original)
+          if (qrOnly && !decoded && qr == null) return@mapNotNull null
+          if (!decoded && qr == null && !BarcodeStripes.matches(original.width(), original.height()) { x, y ->
+              bitmap.getPixel(original.left + x, original.top + y)
+            }) return@mapNotNull null
           mapOf(
-            "x" to rect.left.toDouble() / input.width,
-            "y" to (top + rect.top.toDouble() * sourceHeight / input.height) / bitmap.height,
-            "width" to rect.width().toDouble() / input.width,
-            "height" to rect.height().toDouble() * sourceHeight / input.height / bitmap.height,
-            "format" to if (barcode.format == Barcode.FORMAT_QR_CODE) "qr" else "barcode"
+            "x" to (qr?.x ?: (original.left.toDouble() / bitmap.width)),
+            "y" to (qr?.y ?: (original.top.toDouble() / bitmap.height)),
+            "width" to (qr?.width ?: (original.width().toDouble() / bitmap.width)),
+            "height" to (qr?.height ?: (original.height().toDouble() / bitmap.height)),
+            "format" to if (qr != null || barcode.format == Barcode.FORMAT_QR_CODE) "qr" else "barcode"
           )
         })
       }
-      scan(bitmap, 0, bitmap.height, includePotential = true)
+      scan(bitmap, 0, bitmap.height)
       for (band in BarcodeBands.create(bitmap.width, bitmap.height)) {
         if (System.nanoTime() >= deadline) throw java.util.concurrent.TimeoutException()
         val cropped = Bitmap.createBitmap(bitmap, 0, band.top, bitmap.width, band.height)
@@ -115,6 +126,24 @@ class DocumentBarcodesModule : Module() {
         if (stretched !== bitmap) { owned.remove(stretched); stretched.recycle() }
         if (cropped !== stretched && cropped !== bitmap) { owned.remove(cropped); cropped.recycle() }
       }
+      // QR tiles preserve the aspect ratio and keep small codes large enough for detection.
+      for (tile in QrTiles.create(bitmap.width, bitmap.height)) {
+        if (System.nanoTime() >= deadline) throw java.util.concurrent.TimeoutException()
+        val cropped = Bitmap.createBitmap(bitmap, tile.left, tile.top, tile.width, tile.height)
+        if (cropped !== bitmap) owned.add(cropped)
+        val scale = kotlin.math.min(2.0, 2048.0 / max(tile.width, tile.height))
+        val enlarged = Bitmap.createScaledBitmap(cropped, (tile.width * scale).toInt(), (tile.height * scale).toInt(), true)
+        if (enlarged !== cropped && enlarged !== bitmap) owned.add(enlarged)
+        scan(enlarged, tile.top, tile.height, tile.left, tile.width, qrOnly = true)
+        if (enlarged !== bitmap) { owned.remove(enlarged); enlarged.recycle() }
+        if (cropped !== enlarged && cropped !== bitmap) { owned.remove(cropped); cropped.recycle() }
+      }
+      val pixels = IntArray(bitmap.width * bitmap.height)
+      bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+      boxes.addAll(BarcodeLocator.detect(bitmap.width, bitmap.height, pixels).map { region ->
+        mapOf("x" to region.x, "y" to region.y, "width" to region.width,
+          "height" to region.height, "format" to "barcode")
+      })
       promise.resolve(mapOf("width" to bitmap.width, "height" to bitmap.height, "boxes" to boxes))
     } catch (_: Exception) {
       promise.reject("ERR_BARCODE_DETECTION", "코드를 확인하지 못했습니다.", null)

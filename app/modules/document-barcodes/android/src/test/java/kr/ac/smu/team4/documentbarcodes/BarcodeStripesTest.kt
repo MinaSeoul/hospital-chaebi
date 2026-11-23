@@ -23,4 +23,10 @@ class BarcodeStripesTest {
     assertFalse(BarcodeStripes.matches(360, 32) { x, _ -> if (x % 7 < 3) 0xffcccccc.toInt() else paper })
     assertFalse(BarcodeStripes.matches(20, 6) { x, _ -> if (x % 4 < 2) dark else paper })
   }
+
+  @Test fun acceptsFaintBarsOnlyWhenRowsAgree() {
+    val ink = 0xffbdbdbd.toInt()
+    assertTrue(BarcodeStripes.matches(360, 48) { x, _ -> if (x % 7 < 3) ink else paper })
+    assertFalse(BarcodeStripes.matches(360, 48) { x, y -> if ((x / 3 + y / 3) % 2 == 0) ink else paper })
+  }
 }

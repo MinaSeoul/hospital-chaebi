@@ -77,6 +77,10 @@ function BatchRunner({ run }: { run: string }) {
     });
     void (async () => {
       try {
+        if (!(await FileSystem.getInfoAsync(root + 'manifest.json')).exists) {
+          setStatus('종료된 일괄 처리입니다. PC에서 새 작업을 실행해 주세요.');
+          return;
+        }
         const manifest = parseBatchManifest(JSON.parse(await FileSystem.readAsStringAsync(root + 'manifest.json')));
         await FileSystem.makeDirectoryAsync(root + 'out/', { intermediates: true });
         const results: unknown[] = [];

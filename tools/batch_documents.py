@@ -101,6 +101,7 @@ def main() -> int:
     selection.add_argument("--all", action="store_true", help="Process all images instead of the default three")
     parser.add_argument("--adb", default=str(ROOT / "app/build/android-sdk/platform-tools/adb.exe"))
     parser.add_argument("--serial")
+    parser.add_argument("--metro-port", type=int, default=8081)
     parser.add_argument("--timeout", type=int, default=300, help="Maximum seconds without a completed image")
     args = parser.parse_args()
     source = args.input.resolve(strict=True)
@@ -109,6 +110,8 @@ def main() -> int:
         parser.error("Input and output directories must be separate, non-overlapping trees.")
     if args.limit <= 0 or args.timeout < 30:
         parser.error("--limit must be positive and --timeout must be at least 30.")
+    if not 1024 <= args.metro_port <= 65535:
+        parser.error("--metro-port must be between 1024 and 65535.")
     all_files = collect_images(source)
     files = all_files if args.all else sample_images(all_files, source, args.limit)
     if not files or len(files) > 2000:
@@ -119,11 +122,11 @@ def main() -> int:
     if not adb:
         parser.error("adb was not found. Pass --adb.")
     try:
-        with urllib.request.urlopen("http://127.0.0.1:8081/status", timeout=5) as response:
+        with urllib.request.urlopen(f"http://127.0.0.1:{args.metro_port}/status", timeout=15) as response:
             if response.read() != b"packager-status:running":
                 raise ValueError("Unexpected Metro response")
     except Exception:
-        parser.error("Start Metro on port 8081 before running the batch.")
+        parser.error(f"Start Metro on port {args.metro_port} before running the batch.")
     device = Device(adb, args.serial)
     device.run("shell", "run-as", PACKAGE, "pwd")
     run = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8]
@@ -160,7 +163,7 @@ def main() -> int:
     (local / "sources.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Selected {len(files)} of {len(all_files)} images. Results: {local}", flush=True)
     with keep_awake(device):
-        device.run("reverse", "tcp:8081", "tcp:8081")
+        device.run("reverse", f"tcp:{args.metro_port}", f"tcp:{args.metro_port}")
         device.run("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d",
                    f"hospital-chaebi://dev-document-batch?run={run}", "-p", PACKAGE)
         received: set[str] = set()
