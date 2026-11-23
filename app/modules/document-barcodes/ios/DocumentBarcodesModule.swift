@@ -52,6 +52,10 @@ public class DocumentBarcodesModule: Module {
       }
       boxes.append(contentsOf: found)
     }
+    boxes.append(contentsOf: BarcodeStripes.detect(in: image).map { rect in
+      ["x": Double(rect.minX), "y": Double(rect.minY), "width": Double(rect.width),
+       "height": Double(rect.height), "format": "barcode"]
+    })
     return ["width": width, "height": height, "boxes": boxes]
   }
 
