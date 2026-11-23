@@ -1,3 +1,5 @@
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import type { File } from 'expo-file-system';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -6,6 +8,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { Notice } from '../../../components/Notice';
+import { fetchSpeechFile, SERVER_TTS_ENABLED, TtsUnavailableError, type TtsVoice } from '../../../api/speech';
 import { PageTitle } from '../../../components/PageTitle';
 import { Screen } from '../../../components/Screen';
 import { PlanLoadState } from '../../../features/plan/PlanLoadState';
@@ -23,6 +26,12 @@ const SPEEDS: { value: Speed; label: string }[] = [
   { value: 'normal', label: '보통' },
 ];
 
+const VOICES: { value: TtsVoice; label: string }[] = [
+  { value: 'female', label: '여성' },
+  { value: 'male', label: '남성' },
+];
+const PLAY_START_TIMEOUT_MS = 3000;
+
 const HIGHLIGHT = '#FFF1A6';
 
 /**
@@ -39,12 +48,31 @@ export default function ReadScreen() {
   const [active, setActive] = useState(-1);
   const [speed, setSpeed] = useState<Speed>('slow');
   const [failed, setFailed] = useState(false);
+  const [voice, setVoice] = useState<TtsVoice>('female');
+  const [engine, setEngine] = useState<'server' | 'device' | null>(null);
+  const [restart, setRestart] = useState(0);
 
   // 오래된 읽기(멈춘 뒤 늦게 도착한 콜백)가 화면을 바꾸지 않도록 읽기마다 번호를 붙인다.
   const session = useRef(0);
   const spoken = useRef('');
   const speedRef = useRef(speed);
   speedRef.current = speed;
+  const voiceRef = useRef(voice);
+  voiceRef.current = voice;
+  const serverOff = useRef(!SERVER_TTS_ENABLED);
+  const [deviceOnly, setDeviceOnly] = useState(!SERVER_TTS_ENABLED);
+  const deviceVoiceId = useRef<string | undefined>(undefined);
+  const audio = useRef<{ player: AudioPlayer; file: File; timer: ReturnType<typeof setTimeout> } | null>(null);
+
+  const releasePlayer = () => {
+    const p = audio.current;
+    if (!p) return;
+    audio.current = null;
+    clearTimeout(p.timer);
+    try { p.player.pause(); } catch {}
+    try { p.player.remove(); } catch {}
+    try { p.file.delete(); } catch {}
+  };
 
   const content = useMemo(
     () => (view ? buildReadContent(view, scope ?? 'all') : { title: '듣기', lines: [] }),
@@ -52,9 +80,47 @@ export default function ReadScreen() {
   );
 
   /** 한 문장을 소리 내어 읽고, 다 읽으면 다음 문장으로 넘어간다. */
-  const speakLine = (text: string, current: number) => {
+  const speakLine = async (text: string, current: number) => {
+    if (!serverOff.current) {
+      try {
+        const file = await fetchSpeechFile(text, speedRef.current, voiceRef.current);
+        if (session.current !== current) {
+          try { file.delete(); } catch {}
+          return;
+        }
+        const player = createAudioPlayer({ uri: file.uri });
+        let started = false;
+        const timer = setTimeout(() => {
+          if (started || session.current !== current) return;
+          releasePlayer();
+          speakOnDevice(text, current);
+        }, PLAY_START_TIMEOUT_MS);
+        audio.current = { player, file, timer };
+        player.addListener('playbackStatusUpdate', (status) => {
+          if (status.playing) started = true;
+          if (!status.didJustFinish) return;
+          releasePlayer();
+          if (session.current === current) setActive((i) => i + 1);
+        });
+        setEngine('server');
+        player.play();
+        return;
+      } catch (error) {
+        if (error instanceof TtsUnavailableError && error.sticky) {
+          serverOff.current = true;
+          setDeviceOnly(true);
+        }
+        if (session.current !== current) return;
+      }
+    }
+    speakOnDevice(text, current);
+  };
+
+  const speakOnDevice = (text: string, current: number) => {
+    setEngine('device');
     Speech.speak(text, {
       language: 'ko-KR',
+      voice: deviceVoiceId.current,
       rate: RATE[speedRef.current],
       onDone: () => {
         if (session.current === current) setActive((i) => i + 1);
@@ -78,18 +144,39 @@ export default function ReadScreen() {
     const mark = `${session.current}:${active}`;
     if (spoken.current === mark) return;
     spoken.current = mark;
-    speakLine(content.lines[active], session.current);
+    void speakLine(content.lines[active], session.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, active, content.lines]);
+  }, [playing, active, content.lines, restart]);
+
+  const cutSound = () => {
+    session.current += 1;
+    releasePlayer();
+    void Speech.stop();
+  };
+
+  const changeSetting = (apply: () => void) => {
+    apply();
+    if (!playing || active < 0) return;
+    cutSound();
+    setRestart((n) => n + 1);
+  };
 
   // 화면을 떠나면 읽기를 멈춘다.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    void setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    Speech.getAvailableVoicesAsync()
+      .then((voices) => {
+        deviceVoiceId.current = voices.find(
+          (v) => v.language.toLowerCase().startsWith('ko') && v.quality === Speech.VoiceQuality.Enhanced,
+        )?.identifier;
+      })
+      .catch(() => {});
+    return () => {
       session.current += 1;
+      releasePlayer();
       void Speech.stop();
-    },
-    [],
-  );
+    };
+  }, []);
 
   if (status !== 'ready' || !view) {
     return (
@@ -109,8 +196,7 @@ export default function ReadScreen() {
     setPlaying(true);
   };
   const stop = () => {
-    session.current += 1;
-    void Speech.stop();
+    cutSound();
     setPlaying(false);
     setActive(-1);
   };
@@ -134,7 +220,7 @@ export default function ReadScreen() {
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
                   accessibilityLabel={`읽는 속도 ${s.label}`}
-                  onPress={() => setSpeed(s.value)}
+                  onPress={() => s.value !== speed && changeSetting(() => setSpeed(s.value))}
                   style={({ pressed }) => [styles.speed, selected && styles.speedOn, pressed && styles.pressed]}
                 >
                   <Text style={[styles.speedText, selected && styles.speedTextOn]}>{s.label}</Text>
@@ -142,6 +228,29 @@ export default function ReadScreen() {
               );
             })}
           </View>
+          {deviceOnly ? (
+            <View style={styles.deviceVoice}>
+              <Text style={styles.deviceVoiceText}>휴대폰 기본 음성으로 읽어요</Text>
+            </View>
+          ) : (
+            <View style={styles.speedRow} accessibilityRole="radiogroup">
+              {VOICES.map((v) => {
+                const selected = v.value === voice;
+                return (
+                  <Pressable
+                    key={v.value}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`목소리 ${v.label}`}
+                    onPress={() => v.value !== voice && changeSetting(() => setVoice(v.value))}
+                    style={({ pressed }) => [styles.speed, selected && styles.speedOn, pressed && styles.pressed]}
+                  >
+                    <Text style={[styles.speedText, selected && styles.speedTextOn]}>{v.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
         </>
       }
     >
@@ -171,7 +280,13 @@ export default function ReadScreen() {
         )}
       </Card>
 
-      <Text style={styles.note}>휴대폰에 들어 있는 음성으로 읽어요. 읽는 속도는 아래에서 바꿀 수 있어요.</Text>
+      <Text style={styles.note}>
+        {deviceOnly
+          ? '읽는 속도는 아래에서 바꿀 수 있어요.'
+          : engine === 'device'
+            ? '연결이 잠시 느려서 휴대폰 기본 음성으로 읽고 있어요.'
+            : '읽는 속도와 목소리는 아래에서 바꿀 수 있어요.'}
+      </Text>
     </Screen>
   );
 }
@@ -188,6 +303,14 @@ const styles = StyleSheet.create({
   lineActive: { backgroundColor: HIGHLIGHT, fontWeight: '700' },
   note: { paddingHorizontal: 4, fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.textSub },
   speedRow: { flexDirection: 'row', gap: 8 },
+  deviceVoice: {
+    minHeight: 48,
+    borderRadius: radius.button,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deviceVoiceText: { fontSize: typo.small.fontSize, fontWeight: '700', color: colors.textSub },
   speed: {
     flex: 1,
     minHeight: 48,
