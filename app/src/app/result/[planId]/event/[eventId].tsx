@@ -12,6 +12,7 @@ import { SectionTitle } from '../../../../components/SectionTitle';
 import { useChecklist } from '../../../../features/checklist/checklistStore';
 import { useDateEdits } from '../../../../features/plan/planStore';
 import { editKey } from '../../../../features/plan/planEdits';
+import { CandidatePicker } from '../../../../features/plan/CandidatePicker';
 import { DateConfirm } from '../../../../features/plan/DateConfirm';
 import { ContactsCard } from '../../../../features/plan/ContactsCard';
 import { EventHero } from '../../../../features/plan/EventHero';
@@ -67,6 +68,10 @@ export default function EventDetailScreen() {
         }}
       />
       <EventHero event={event} hospital={view.hospital} />
+
+      {event.candidateGroups.length > 0 ? (
+        <CandidatePicker planId={view.planId} eventId={event.id} groups={event.candidateGroups} />
+      ) : null}
 
       {!event.dateKey || event.dateReview.needsReview || edits[editKey(view.planId, event.id)]?.dateKey !== undefined ? (
         <DateConfirm
