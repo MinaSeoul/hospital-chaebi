@@ -9,6 +9,18 @@ public class DocumentScannerModule: Module {
   public func definition() -> ModuleDefinition {
     Name("LocalDocumentScanner")
 
+    AsyncFunction("detectDocument") { (uri: String) throws -> [[Double]]? in
+      try autoreleasepool { try AlbumDocumentImage().detect(uri) }
+    }.runOnQueue(workQueue)
+
+    AsyncFunction("rectifyDocument") { (uri: String, corners: [[Double]]) throws -> [String: Any] in
+      try autoreleasepool { try AlbumDocumentImage().rectify(uri, corners: corners) }
+    }.runOnQueue(workQueue)
+
+    AsyncFunction("rotateDocument") { (uri: String) throws -> [String: Any] in
+      try autoreleasepool { try AlbumDocumentImage().rotate(uri) }
+    }.runOnQueue(workQueue)
+
     AsyncFunction("getCapabilities") { () throws -> [String: Any] in
       return [
         "canScan": VNDocumentCameraViewController.isSupported,

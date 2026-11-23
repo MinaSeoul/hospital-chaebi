@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'kr.ac.smu.team4.documentbarcodes'
+version = '0.1.0'
+
+android {
+  namespace 'kr.ac.smu.team4.documentbarcodes'
+}
+
+dependencies {
+  implementation 'com.google.mlkit:barcode-scanning:17.3.0'
+  testImplementation 'junit:junit:4.13.2'
+}

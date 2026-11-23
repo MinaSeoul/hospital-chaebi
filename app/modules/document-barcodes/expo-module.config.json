@@ -1,0 +1,5 @@
+{
+  "platforms": ["ios", "android"],
+  "apple": { "modules": ["DocumentBarcodesModule"] },
+  "android": { "modules": ["kr.ac.smu.team4.documentbarcodes.DocumentBarcodesModule"] }
+}
