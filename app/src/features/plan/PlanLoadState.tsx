@@ -1,11 +1,16 @@
+import { useRouter } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Screen } from '../../components/Screen';
 import { colors, fontSize, lineHeight, spacing } from '../../theme';
+import { planErrorKindOf } from './planErrors';
 
-/** 결과를 불러오는 중이거나 불러오지 못했을 때 보여 주는 화면 */
+/**
+ * 결과를 불러오는 중이거나 불러오지 못했을 때 보여 주는 화면.
+ * 다시 불러도 소용없는 오류(만료·없음)에서는 "다시 시도" 대신 갈 곳을 안내한다.
+ */
 export function PlanLoadState({
   status,
   errorMessage,
@@ -15,6 +20,7 @@ export function PlanLoadState({
   errorMessage: string | null;
   onRetry: () => void;
 }) {
+  const router = useRouter();
   if (status === 'loading') {
     return (
       <View style={styles.center} accessibilityLiveRegion="polite">
@@ -23,11 +29,18 @@ export function PlanLoadState({
       </View>
     );
   }
+  const kind = planErrorKindOf(errorMessage);
   return (
     <Screen>
       <Card>
         <Text style={styles.title}>{errorMessage ?? '결과를 불러오지 못했어요.'}</Text>
-        <Button label="다시 시도" onPress={onRetry} />
+        {kind === 'expired' ? (
+          <Button label="안내문 찍기" onPress={() => router.navigate('/upload')} />
+        ) : kind === 'missing' ? (
+          <Button label="홈으로" onPress={() => router.navigate('/')} />
+        ) : (
+          <Button label={kind === 'saving' ? '다시 확인' : '다시 시도'} onPress={onRetry} />
+        )}
       </Card>
     </Screen>
   );
