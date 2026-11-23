@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
-import { getPlan } from '../../api/plans';
-import { formatDate, formatTime, toPlanView, type PlanView } from '../plan/viewModel';
+import type { VisitPlan } from '../../types/visitPlan';
+import { applyDateEdits } from '../plan/planEdits';
+import { loadPlan, useDateEdits } from '../plan/planStore';
+import { formatDate, formatTime, toPlanView } from '../plan/viewModel';
 import { dateLabel } from './dateUtils';
 import { useScheduleStore } from './scheduleStore';
 
@@ -25,8 +27,9 @@ export interface ScheduleItem {
   sortKey: string;
 }
 
-/* 안내문 결과는 한 번만 불러와 두고 재사용한다. 불러오지 못한 결과는 'error'로 표시해 목록에서 뺀다. */
-const planCache = new Map<string, PlanView | 'error'>();
+/* 안내문 결과는 한 번만 불러와 두고 재사용한다. 불러오지 못한 결과는 'error'로 표시해 목록에서 뺀다.
+   (기기에 보관된 결과는 서버 없이 바로 읽는다. 날짜 확인은 화면을 만들 때 덧씌운다.) */
+const planCache = new Map<string, VisitPlan | 'error'>();
 const inflight = new Set<string>();
 let version = 0;
 const listeners = new Set<() => void>();
@@ -36,11 +39,11 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-function loadPlan(planId: string) {
+function ensurePlan(planId: string) {
   if (planCache.has(planId) || inflight.has(planId)) return;
   inflight.add(planId);
-  getPlan(planId)
-    .then((plan) => planCache.set(planId, toPlanView(plan)))
+  loadPlan(planId)
+    .then((plan) => planCache.set(planId, plan))
     .catch(() => planCache.set(planId, 'error'))
     .finally(() => {
       inflight.delete(planId);
@@ -52,17 +55,19 @@ function loadPlan(planId: string) {
 export function useSchedules() {
   const store = useScheduleStore();
   const cacheVersion = useSyncExternalStore(subscribe, () => version, () => version);
+  const edits = useDateEdits();
 
   useEffect(() => {
-    store.planIds.forEach(loadPlan);
+    store.planIds.forEach(ensurePlan);
   }, [store.planIds]);
 
   const items = useMemo<ScheduleItem[]>(() => {
     const out: ScheduleItem[] = [];
 
     for (const planId of store.planIds) {
-      const view = planCache.get(planId);
-      if (!view || view === 'error') continue;
+      const raw = planCache.get(planId);
+      if (!raw || raw === 'error') continue;
+      const view = toPlanView(applyDateEdits(raw, edits));
       for (const e of view.events) {
         out.push({
           key: `d:${planId}:${e.id}`,
@@ -72,7 +77,7 @@ export function useSchedules() {
           manualId: null,
           dateKey: e.dateKey,
           dateText: e.dateText,
-          timeText: e.times.find((t) => t.text)?.text ?? null,
+          timeText: formatTime(e.startTime) ?? e.times.find((t) => t.text)?.text ?? null,
           title: e.title,
           place: e.details.find((d) => d.label === '장소')?.text ?? null,
           hospital: view.hospital,
@@ -105,7 +110,7 @@ export function useSchedules() {
     return out.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
     // cacheVersion: 안내문 결과를 새로 불러오면 목록을 다시 만든다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.planIds, store.manual, cacheVersion]);
+  }, [store.planIds, store.manual, cacheVersion, edits]);
 
   return { items, hydrated: store.hydrated, loading: inflight.size > 0 };
 }

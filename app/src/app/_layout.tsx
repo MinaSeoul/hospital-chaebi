@@ -1,8 +1,22 @@
-import { Stack } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { Alert } from 'react-native';
+import { discardImageSession } from '../features/redaction/sessionFiles';
+import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { NotificationRouter } from '../features/reminders/NotificationRouter';
 import { colors } from '../theme';
 export default function RootLayout() {
+    const path = usePathname();
+    const previous = useRef(path);
+    useEffect(() => {
+        const captureRoutes = ['/upload', '/review', '/redact', '/redact-edit', '/redact-complete'];
+        if (captureRoutes.includes(previous.current) && !captureRoutes.includes(path)) {
+            void discardImageSession().then(count => {
+                if (count) Alert.alert('사진 정리 확인', '일부 임시 사진을 삭제하지 못했어요. 앱을 다시 열어 확인해 주세요.');
+            });
+        }
+        previous.current = path;
+    }, [path]);
     return (<>
       <StatusBar style="dark"/>
       <NotificationRouter />
@@ -24,6 +38,7 @@ export default function RootLayout() {
         <Stack.Screen name="redact-complete" options={{ title: '보내기 전에' }}/>
         <Stack.Screen name="result/[planId]/index" options={{ title: '안내·일정' }}/>
         <Stack.Screen name="result/[planId]/event/[eventId]" options={{ title: '상세 안내' }}/>
+        <Stack.Screen name="result/[planId]/event/[eventId]/edit" options={{ title: '일정 수정' }}/>
         <Stack.Screen name="result/[planId]/read" options={{ title: '듣기' }}/>
       </Stack>
     </>);

@@ -1,0 +1,25 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "customConditions": [],
+    "noEmit": false,
+    "allowJs": false,
+    "types": [
+      "node"
+    ],
+    "rootDir": "src",
+    "outDir": "build/tests"
+  },
+  "include": [
+    "src/features/documentCapture/__tests__/*.test.ts",
+    "src/features/redaction/__tests__/*.test.ts",
+    "src/utils/__tests__/*.test.ts",
+    "src/features/plan/__tests__/*.test.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "build"
+  ]
+}

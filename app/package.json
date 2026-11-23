@@ -4,38 +4,52 @@
   "main": "expo-router/entry",
   "dependencies": {
     "expo": "~58.0.26",
-    "expo-calendar": "~58.0.8",
     "expo-constants": "~58.0.16",
     "expo-dev-client": "~58.0.21",
     "expo-file-system": "~58.0.14",
     "expo-image-manipulator": "~58.0.16",
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
-    "expo-notifications": "~58.1.9",
     "expo-router": "~58.0.32",
-    "expo-speech": "~58.0.4",
     "expo-status-bar": "~58.0.5",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
-    "react-native-nitro-modules": "0.36.5",
+    "react-native-nitro-modules": "0.35.10",
     "react-native-nitro-ocr": "0.1.0-beta.0",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
     "react-native-view-shot": "6.1.1",
-    "react-native-web": "^0.21.4"
+    "react-native-web": "^0.21.4",
+    "expo-modules-core": "~58.1.0",
+    "react-native-document-scanner-plugin": "2.0.4",
+    "expo-calendar": "~58.0.8",
+    "expo-notifications": "~58.1.9",
+    "expo-speech": "~58.0.4"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
     "patch-package": "^8.0.1",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "@types/node": "^24.19.2"
   },
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "postinstall": "patch-package",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "start:go": "expo start --go",
+    "start:dev": "expo start --dev-client",
+    "ios:device": "expo run:ios --device",
+    "android:device": "expo run:android --device",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.tests.json && node --test build/tests/features/documentCapture/__tests__/*.test.js build/tests/features/redaction/__tests__/*.test.js build/tests/utils/__tests__/*.test.js build/tests/features/plan/__tests__/*.test.js"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "11.0.1"
+    }
+  }
 }

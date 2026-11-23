@@ -1,0 +1,2 @@
+-r ../server/requirements-ocr.txt
+python-dotenv>=1.0,<2.0

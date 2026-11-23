@@ -1,5 +1,5 @@
 import { formatTime, type ContactView, type EventView } from '../plan/viewModel';
-import type { ManualSchedule } from '../schedule/scheduleStore';
+import type { ManualSchedule } from '../schedule/manualSchedule';
 
 /**
  * 휴대폰 달력에 넣을 일정 초안. 화면 값에서 만들고, 달력 앱(기기)이 열리면 사용자가 마지막으로 확인·수정한다.

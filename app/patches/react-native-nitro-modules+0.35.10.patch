@@ -1,0 +1,19 @@
+diff --git a/node_modules/react-native-nitro-modules/ios/turbomodule/NativeNitroModules+NewArch.mm b/node_modules/react-native-nitro-modules/ios/turbomodule/NativeNitroModules+NewArch.mm
+index 2086ac3..eba6896 100644
+--- a/node_modules/react-native-nitro-modules/ios/turbomodule/NativeNitroModules+NewArch.mm
++++ b/node_modules/react-native-nitro-modules/ios/turbomodule/NativeNitroModules+NewArch.mm
+@@ -55,6 +55,14 @@ - (void)installJSIBindingsWithRuntime:(jsi::Runtime&)runtime {
+   }
+ }
+ 
++// React Native 0.88 passes the CallInvoker directly to this two-argument hook.
++// Keep the original hook for older React Native versions and share installation.
++- (void)installJSIBindingsWithRuntime:(jsi::Runtime&)runtime
++                        callInvoker:(const std::shared_ptr<react::CallInvoker>&)callInvoker {
++  _callInvoker = callInvoker;
++  [self installJSIBindingsWithRuntime:runtime];
++}
++
+ - (NSString*)install {
+   if (_didInstall) {
+     // installJSIBindingsWithRuntime ran successfully.

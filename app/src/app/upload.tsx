@@ -1,48 +1,66 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
-import { deleteWorkingCopy, sweepWorkDirectory } from '../features/redaction/fileCleanup';
-import { getImageSession, MAX_PAGES, removePage, setPendingImage, useImageSession } from '../features/redaction/imageSession';
+import { deleteWorkingCopy } from '../features/redaction/fileCleanup';
+import { cleanupFiles } from '../features/redaction/workFiles';
+import { documentCapture, CaptureError } from '../features/documentCapture';
+import { getImageSession, getSessionGeneration, MAX_PAGES, addImages, setPendingImage, useImageSession } from '../features/redaction/imageSession';
 import { pickDocumentImage } from '../features/redaction/pickImage';
-import { discardPendingImage } from '../features/redaction/sessionFiles';
+import { discardPendingImage, discardPage, sweepInactiveFiles } from '../features/redaction/sessionFiles';
 import { colors, fontSize, lineHeight, radius, spacing } from '../theme';
 export default function Upload() {
     const { pages } = useImageSession();
     const [preparing, setPreparing] = useState(false);
+    const busy = useRef(false);
+    const mounted = useRef(true);
     const canAddMore = pages.length < MAX_PAGES;
+    const reportCleanup = (count: number) => {
+        if (count) Alert.alert('사진 정리 확인', '일부 임시 사진을 삭제하지 못했어요. 앱을 다시 열어 확인해 주세요.');
+    };
     useEffect(() => {
-        const current = getImageSession();
-        if (!current.pending && !current.pages.length)
-            void sweepWorkDirectory();
+        mounted.current = true;
+        void Promise.all([sweepInactiveFiles(), documentCapture.checkAvailability()]).catch(() => reportCleanup(1));
+        return () => { mounted.current = false; };
     }, []);
-    useFocusEffect(useCallback(() => { void discardPendingImage(); }, []));
+    useFocusEffect(useCallback(() => { void discardPendingImage().then(reportCleanup); }, []));
     const take = async (from: 'camera' | 'library') => {
+        if (busy.current || getImageSession().pages.length >= MAX_PAGES) return;
+        busy.current = true;
+        const generation = getSessionGeneration();
         setPreparing(true);
         try {
-            const image = await pickDocumentImage(from);
-            if (!image)
-                return;
-            setPendingImage({ image, from });
-            router.push('/review');
-        }
-        finally {
-            setPreparing(false);
+            if (from === 'camera') {
+                const result = await documentCapture.capture(MAX_PAGES - getImageSession().pages.length);
+                reportCleanup(result.cleanupFailures);
+                if (!mounted.current || generation !== getSessionGeneration() || !addImages(result.pages)) {
+                    reportCleanup(await cleanupFiles(result.pages.map(page => page.uri), deleteWorkingCopy));
+                    return;
+                }
+                if (result.failedPages.length) {
+                    Alert.alert('다시 촬영해 주세요', `${result.failedPages.join(', ')}번째 사진을 준비하지 못했어요. 나머지 사진은 보관했어요.`);
+                }
+            } else {
+                const image = await pickDocumentImage();
+                if (!image) return;
+                if (!mounted.current || generation !== getSessionGeneration()) { await deleteWorkingCopy(image.uri); return; }
+                setPendingImage({ image });
+                router.push('/review');
+            }
+        } catch (error) {
+            if (mounted.current) Alert.alert('사진을 준비하지 못했어요', error instanceof Error ? error.message : '다시 시도해 주세요.');
+            if (error instanceof CaptureError) reportCleanup(error.cleanupFailures);
+        } finally {
+            busy.current = false;
+            if (mounted.current) setPreparing(false);
         }
     };
     const confirmRemove = (index: number) => {
         const page = pages[index];
         Alert.alert(`${index + 1}장째 사진을 뺄까요?`, undefined, [
             { text: '그대로 두기', style: 'cancel' },
-            {
-                text: '빼기',
-                style: 'destructive',
-                onPress: () => {
-                    removePage(page.id);
-                    void deleteWorkingCopy(page.source.uri);
-                },
-            },
+            { text: '빼기', style: 'destructive', onPress: () => { void discardPage(page.id).then(reportCleanup); } },
         ]);
     };
     if (preparing)
@@ -57,7 +75,7 @@ export default function Upload() {
         return (<Screen>
       <View style={styles.hero}>
         <Text style={styles.title}>병원에서 받은{'\n'}안내문을 찍어 주세요</Text>
-        <Text style={styles.description}>종이 한 장씩 찍어요.{'\n'}여러 장이면 하나씩 더 찍을 수 있어요.</Text>
+        <Text style={styles.description}>종이 테두리를 맞춰 찍어요.{'\n'}여러 장을 이어서 찍을 수 있어요.</Text>
       </View>
       <View style={styles.buttonGroup}>
         <Button label="📷  안내문 찍기" onPress={() => void take('camera')}/>

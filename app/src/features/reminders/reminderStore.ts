@@ -10,6 +10,7 @@ import {
   scheduleReminder,
 } from './notifications';
 import { planReminders, type OffsetId } from './reminderPlan';
+import { replaceNotificationIds } from './reminderReplacement';
 
 /**
  * 일정별 알림 설정.
@@ -27,11 +28,22 @@ interface State {
 const FILE = 'reminders';
 let state: State = { entries: {} };
 const listeners = new Set<() => void>();
+let persistence = Promise.resolve();
+const pending = new Map<string, Promise<unknown>>();
+
+function enqueue<T>(key: string, action: () => Promise<T>): Promise<T> {
+  const previous = pending.get(key) ?? Promise.resolve();
+  const task = previous.catch(() => undefined).then(action);
+  pending.set(key, task);
+  void task.finally(() => { if (pending.get(key) === task) pending.delete(key); }).catch(() => undefined);
+  return task;
+}
 
 function set(next: State) {
   state = next;
   listeners.forEach((l) => l());
-  void writeStored(JSON.stringify(next), FILE);
+  const saved = JSON.stringify(next);
+  persistence = persistence.then(() => writeStored(saved, FILE));
 }
 
 function subscribe(listener: () => void) {
@@ -80,55 +92,70 @@ export type ApplyResult =
  * 이 일정의 알림을 offsets대로 다시 예약한다. (이전에 예약한 알림은 모두 취소)
  * 이미 지난 시각의 알림은 만들지 않고 skipped로 센다. offsets가 비어 있으면 알림을 모두 끈다.
  */
-export async function applyReminders(
-  key: string,
-  draft: PhoneEventDraft,
-  needsReview: boolean,
-  offsets: OffsetId[],
-  route: string,
+export function applyReminders(
+  key: string, draft: PhoneEventDraft, needsReview: boolean, offsets: OffsetId[], route: string,
+): Promise<ApplyResult> {
+  return enqueue(key, () => replaceReminders(key, draft, needsReview, offsets, route));
+}
+
+async function replaceReminders(
+  key: string, draft: PhoneEventDraft, needsReview: boolean, offsets: OffsetId[], route: string,
 ): Promise<ApplyResult> {
   if (!notificationsSupported) return { status: 'unsupported' };
   await ready;
-
   try {
     if (offsets.length > 0) {
       if (!(await ensurePermission())) return { status: 'denied' };
       await ensureChannel();
     }
-
-    // 먼저 예약한 알림을 지운다.
-    for (const id of (state.entries[key] ?? EMPTY).ids) await cancelReminder(id);
-
     const { planned, skipped } = planReminders(draft, offsets, new Date(), needsReview);
-    const ids: string[] = [];
-    const done: OffsetId[] = [];
-    for (const p of planned) {
-      ids.push(await scheduleReminder(p, route));
-      done.push(p.offsetId);
-    }
-
-    const entries = { ...state.entries };
-    if (done.length > 0) entries[key] = { offsets: done, ids };
-    else delete entries[key];
-    set({ entries });
-    return { status: 'ok', scheduled: done.length, skipped: skipped.length };
+    const ids = await replaceNotificationIds(
+      (state.entries[key] ?? EMPTY).ids, planned,
+      id => cancelReminder(id, true), reminder => scheduleReminder(reminder, route),
+      () => {
+        const entries = { ...state.entries };
+        delete entries[key];
+        set({ entries });
+      },
+    );
+    if (ids.length) set({ entries: { ...state.entries, [key]: { ids, offsets: planned.map(p => p.offsetId) } } });
+    return { status: 'ok', scheduled: ids.length, skipped: skipped.length };
   } catch {
     return { status: 'error' };
   }
 }
 
-/** 일정을 지울 때 그 일정의 알림도 함께 지운다. */
-export async function clearReminders(key: string): Promise<void> {
+async function clearEntry(key: string): Promise<boolean> {
   await ready;
   const entry = state.entries[key];
-  if (!entry) return;
-  for (const id of entry.ids) await cancelReminder(id);
-  const entries = { ...state.entries };
-  delete entries[key];
-  set({ entries });
+  if (!entry) return true;
+  try {
+    for (const id of entry.ids) await cancelReminder(id, true);
+    const entries = { ...state.entries };
+    delete entries[key];
+    set({ entries });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-/** 안내문 결과를 내 일정에서 뺄 때 그 결과의 모든 일정 알림을 지운다. */
+export function clearReminders(key: string): Promise<boolean> {
+  return enqueue(key, () => clearEntry(key));
+}
+
+export function rescheduleReminders(
+  key: string, draft: PhoneEventDraft | null, needsReview: boolean, route: string,
+): Promise<ApplyResult> {
+  return enqueue(key, async () => {
+    await ready;
+    const offsets = [...(state.entries[key] ?? EMPTY).offsets];
+    if (!(await clearEntry(key))) return { status: 'error' };
+    if (!draft || offsets.length === 0) return { status: 'ok', scheduled: 0, skipped: offsets.length };
+    return replaceReminders(key, draft, needsReview, offsets, route);
+  });
+}
+
 export async function clearRemindersByPrefix(prefix: string): Promise<void> {
   await ready;
   for (const key of Object.keys(state.entries)) {

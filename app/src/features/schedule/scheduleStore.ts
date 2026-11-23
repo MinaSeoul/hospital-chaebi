@@ -1,24 +1,18 @@
 import { useSyncExternalStore } from 'react';
 
-import { clearReminders, clearRemindersByPrefix } from '../reminders/reminderStore';
+import { clearChecklist } from '../checklist/checklistStore';
+import { forgetPlan } from '../plan/planStore';
+import { clearReminders, clearRemindersByPrefix, rescheduleReminders, type ApplyResult } from '../reminders/reminderStore';
 import { readStored, writeStored } from './storage';
+import { draftFromManual } from '../calendar/phoneEventDraft';
+import { replaceManual, type ManualSchedule, type ManualScheduleInput } from './manualSchedule';
+export type { ManualSchedule } from './manualSchedule';
 
 /**
  * 내 일정 목록.
  * - planIds: 안내문으로 만든 결과(plan)의 ID. 일정 내용은 각 결과에서 읽어 온다.
  * - manual: 직접 입력한 일정. 이 앱에만 저장된다.
  */
-export interface ManualSchedule {
-  id: string;
-  /** "YYYY-MM-DD" */
-  dateKey: string;
-  /** "HH:MM". 시간을 모르면 null */
-  time: string | null;
-  title: string;
-  place: string | null;
-  memo: string | null;
-}
-
 export interface ScheduleState {
   /** 저장된 일정을 모두 불러왔는지 */
   hydrated: boolean;
@@ -28,12 +22,14 @@ export interface ScheduleState {
 
 let state: ScheduleState = { hydrated: false, planIds: [], manual: [] };
 const listeners = new Set<() => void>();
+let persistence = Promise.resolve();
 
 function set(next: ScheduleState) {
   state = next;
   listeners.forEach((l) => l());
   if (next.hydrated) {
-    void writeStored(JSON.stringify({ planIds: next.planIds, manual: next.manual }));
+    const saved = JSON.stringify({ planIds: next.planIds, manual: next.manual });
+    persistence = persistence.then(() => writeStored(saved));
   }
 }
 
@@ -93,6 +89,8 @@ export function addPlan(planId: string) {
 
 export function removePlan(planId: string) {
   void clearRemindersByPrefix(`d:${planId}:`);
+  void forgetPlan(planId);
+  clearChecklist(planId);
   change((cur) => ({ ...cur, planIds: cur.planIds.filter((id) => id !== planId) }));
 }
 
@@ -105,4 +103,14 @@ export function addManual(input: Omit<ManualSchedule, 'id'>): string {
 export function removeManual(id: string) {
   void clearReminders(`m:${id}`);
   change((cur) => ({ ...cur, manual: cur.manual.filter((m) => m.id !== id) }));
+}
+
+export async function updateManual(id: string, input: ManualScheduleInput): Promise<ApplyResult> {
+  await ready;
+  const manual = replaceManual(state.manual, id, input);
+  const updated = manual.find(item => item.id === id)!;
+  set({ ...state, manual });
+  await persistence;
+  const result = draftFromManual(updated);
+  return rescheduleReminders(`m:${id}`, result.ok ? result.draft : null, false, `/schedule/${id}`);
 }

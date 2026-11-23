@@ -1,175 +1,179 @@
-import { router, useFocusEffect } from 'expo-router';
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, PixelRatio, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { captureRef } from 'react-native-view-shot';
+import { router, Stack, useFocusEffect } from 'expo-router';
+import { type ComponentRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, BackHandler, Image, PixelRatio, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { captureRef, releaseCapture } from 'react-native-view-shot';
 import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
 import { MaskLayer } from '../features/redaction/MaskLayer';
-import { getImageSession, setPageOcr, setPagePreview, setSessionNotice, useImageSession, type CapturedPage, } from '../features/redaction/imageSession';
-import { getNativeOcrAvailability, recognizeKoreanText } from '../features/redaction/localOcr';
-import { detectPrivacyMasksBatch } from '../features/redaction/piiDetector';
+import { canFinalizePages, getImageSession, retryPageOcr, setPagePreview, useImageSession, type CapturedPage } from '../features/redaction/imageSession';
+import { deleteWorkingCopy, saveRedactedPreview } from '../features/redaction/fileCleanup';
+import { processPendingPages } from '../features/redaction/processOcr';
 import { outputSize } from '../features/redaction/redactImage';
 import { discardPreviews } from '../features/redaction/sessionFiles';
-import { colors, fontSize, minTouchSize, radius, spacing } from '../theme';
+import { colors, contentMaxWidth, fontSize, minTouchSize, radius, spacing } from '../theme';
+
 function foundKinds(pages: CapturedPage[]) {
-    const kinds = pages.flatMap((page) => page.masks.flatMap((mask) => (mask.kind !== 'stroke' && mask.source === 'automatic' && mask.reason ? [mask.reason.split(':')[0]] : [])));
-    return [...new Set(kinds)];
+  return [...new Set(pages.flatMap(page => page.masks.flatMap(mask =>
+    mask.kind !== 'stroke' && mask.source === 'automatic' && mask.reason ? [mask.reason.split(':')[0]] : [])))];
 }
+function ocrMessage(page: CapturedPage) {
+  if (page.manualReviewConfirmed) return '직접 확인한 사진이에요.';
+  if (page.ocrStatus === 'empty') return '글씨를 찾지 못했어요. 가릴 곳이 없는지 직접 확인해 주세요.';
+  if (page.ocrStatus !== 'failed') return null;
+  if (page.ocrError === 'language') return '한국어 인식을 사용할 수 없어요. 가릴 곳을 직접 확인해 주세요.';
+  if (page.ocrError === 'module') return '이 실행 환경에서는 자동 인식을 사용할 수 없어요. 가릴 곳을 직접 확인해 주세요.';
+  return '글씨를 읽지 못했어요. 다시 읽거나 가릴 곳을 직접 확인해 주세요.';
+}
+
+// Cached iOS images can emit onLoadStart after onLoad.
+function CaptureSourceImage({ pageId, uri, onReadyChange }: {
+  pageId: string;
+  uri: string;
+  onReadyChange: (pageId: string, uri: string, ready: boolean) => void;
+}) {
+  const ready = useRef(false);
+  useLayoutEffect(() => {
+    onReadyChange(pageId, uri, ready.current);
+    return () => onReadyChange(pageId, uri, false);
+  }, [pageId, uri, onReadyChange]);
+  return <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="stretch"
+    onLoad={() => {
+      ready.current = true;
+      onReadyChange(pageId, uri, true);
+    }}
+    onError={() => {
+      ready.current = false;
+      onReadyChange(pageId, uri, false);
+      Alert.alert('사진을 열지 못했어요', '이전 화면에서 사진을 다시 추가해 주세요.');
+    }}/>;
+}
+
 export default function Redact() {
-    const session = useImageSession();
-    const { pages } = session;
-    const { width: windowWidth } = useWindowDimensions();
-    const pageRefs = useRef(new Map<string, ComponentRef<typeof View>>());
-    const [reading, setReading] = useState<{
-        done: number;
-        total: number;
-    } | null>(() => {
-        const unread = pages.filter((page) => page.ocrLines === null).length;
-        return unread ? { done: 0, total: unread } : null;
+  const { pages, notice } = useImageSession();
+  const { width: windowWidth } = useWindowDimensions();
+  const pageRefs = useRef(new Map<string, ComponentRef<typeof View>>());
+  const loaded = useRef(new Map<string, string>());
+  const [, setImageVersion] = useState(0);
+  const setImageReady = useCallback((pageId: string, uri: string, ready: boolean) => {
+    const wasReady = loaded.current.get(pageId) === uri;
+    if (ready === wasReady) return;
+    if (ready) loaded.current.set(pageId, uri);
+    else loaded.current.delete(pageId);
+    setImageVersion(value => value + 1);
+  }, []);
+  const [blacking, setBlacking] = useState(false);
+  const busy = useRef(false);
+  const renderedBlackMasks = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (blacking) renderedBlackMasks.current?.();
+  }, [blacking]);
+  const mounted = useRef(true);
+  const reading = pages.some(page => page.ocrStatus === 'pending' || page.ocrStatus === 'processing');
+  useEffect(() => {
+    mounted.current = true;
+    if (!getImageSession().pages.length) router.back();
+    return () => { mounted.current = false; renderedBlackMasks.current?.(); };
+  }, []);
+  useEffect(() => {
+    if (pages.some(page => page.ocrStatus === 'pending')) void processPendingPages();
+  }, [pages]);
+  useEffect(() => {
+    if (!blacking) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [blacking]);
+  useFocusEffect(useCallback(() => {
+    void discardPreviews().then(count => {
+      if (count) Alert.alert('사진 정리 확인', '이전 가림 사진 일부를 삭제하지 못했어요.');
     });
-    const [blacking, setBlacking] = useState(false);
-    const readingRef = useRef(false);
-    useEffect(() => {
-        if (!getImageSession().pages.length)
-            router.back();
-    }, []);
-    useEffect(() => {
-        const unread = pages.filter((page) => page.ocrLines === null);
-        if (!unread.length || readingRef.current)
-            return;
-        readingRef.current = true;
-        void (async () => {
-            const availability = getNativeOcrAvailability();
-            const linesById = new Map<string, NonNullable<CapturedPage['ocrLines']>>();
-            let failed = 0;
-            setReading({ done: 0, total: unread.length });
-            for (const [index, page] of unread.entries()) {
-                if (availability.available) {
-                    try {
-                        linesById.set(page.id, await recognizeKoreanText(page.source.uri, page.source.width, page.source.height));
-                    }
-                    catch {
-                        failed += 1;
-                        linesById.set(page.id, []);
-                    }
-                }
-                else {
-                    linesById.set(page.id, []);
-                }
-                setReading({ done: index + 1, total: unread.length });
-            }
-            const latest = getImageSession().pages;
-            const batch = latest.map((page) => ({
-                lines: linesById.get(page.id) ?? page.ocrLines ?? [],
-                width: page.source.width,
-                height: page.source.height,
-            }));
-            const detected = detectPrivacyMasksBatch(batch);
-            latest.forEach((page, index) => {
-                if (linesById.has(page.id))
-                    setPageOcr(page.id, linesById.get(page.id)!, detected[index]);
-            });
-            if (!availability.available) {
-                setSessionNotice(availability.reason === 'expo-go'
-                    ? 'Expo Go에서는 자동으로 찾지 못해요. 가릴 곳을 직접 골라 주세요. (개발 빌드에서는 자동으로 찾아요)'
-                    : '웹에서는 자동으로 찾지 못해요. 가릴 곳을 직접 골라 주세요.');
-            }
-            else if (failed) {
-                setSessionNotice(`${failed}장은 글씨를 읽지 못했어요. 그 장은 가릴 곳을 직접 골라 주세요.`);
-            }
-            else {
-                setSessionNotice(null);
-            }
-            readingRef.current = false;
-            setReading(null);
-        })();
-    }, [pages]);
-    useFocusEffect(useCallback(() => { void discardPreviews(); }, []));
-    const blackOut = async () => {
-        setBlacking(true);
+  }, []));
+
+  const blackOut = async () => {
+    const snapshot = getImageSession().pages;
+    if (busy.current || !canFinalizePages(snapshot) || !snapshot.every(page => loaded.current.get(page.id) === page.source.uri)) return;
+    busy.current = true;
+    const masksCommitted = new Promise<void>(resolve => { renderedBlackMasks.current = resolve; });
+    setBlacking(true);
+    try {
+      await masksCommitted;
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      for (const page of snapshot) {
+        if (!mounted.current) throw new Error('화면이 닫혔어요.');
+        const target = pageRefs.current.get(page.id);
+        if (!target) throw new Error('사진을 표시하지 못했어요.');
+        const size = outputSize(page.source);
+        const scale = Platform.OS === 'ios' ? PixelRatio.get() : 1;
+        let capture: string | null = null;
+        let preview: string | null = null;
         try {
-            await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-            for (const page of getImageSession().pages) {
-                const target = pageRefs.current.get(page.id);
-                if (!target)
-                    throw new Error('가림 이미지를 캡처할 화면을 찾지 못했어요.');
-                const size = outputSize(page.source);
-                const scale = Platform.OS === 'ios' ? PixelRatio.get() : 1;
-                const uri = await captureRef(target, {
-                    format: 'jpg',
-                    result: 'tmpfile',
-                    quality: 0.9,
-                    width: size.width / scale,
-                    height: size.height / scale,
-                });
-                setPagePreview(page.id, uri);
-            }
+          capture = await captureRef(target, { format: 'jpg', result: 'tmpfile', quality: 0.9,
+            width: size.width / scale, height: size.height / scale });
+          preview = await saveRedactedPreview(capture);
+          if (!mounted.current || !setPagePreview(page.id, preview, page.maskRevision)) {
+            throw new Error('사진이 변경됐어요. 다시 확인해 주세요.');
+          }
+          preview = null;
+        } finally {
+          if (capture) releaseCapture(capture);
+          if (preview) await deleteWorkingCopy(preview);
         }
-        catch (error) {
-            console.warn('[검게 가리기] 이미지 만들기 실패', error);
-            await discardPreviews();
-            setBlacking(false);
-            Alert.alert('가리지 못했어요', __DEV__ ? String(error) : '잠시 후 다시 눌러 주세요.');
-            return;
-        }
-        setBlacking(false);
-        router.push('/redact-complete');
-    };
-    if (reading)
-        return (<View style={styles.fill}>
-      <View style={styles.overlay}>
-        <ActivityIndicator size="large" color={colors.primary}/>
-        <Text style={styles.loadingTitle}>이름과 번호를 찾고 있어요</Text>
-        <Text style={styles.description}>
-          {reading ? `${reading.total}장 중 ${reading.done}장 읽음 · ` : ''}휴대폰 안에서만 처리해요
-        </Text>
-      </View>
-    </View>);
-    const kinds = foundKinds(pages);
-    const autoCount = pages.reduce((sum, page) => sum + page.masks.filter((mask) => mask.kind !== 'stroke' && mask.source === 'automatic').length, 0);
-    const cardWidth = windowWidth - spacing.md * 2 - spacing.sm * 2;
-    return (<View style={styles.fill}>
+      }
+      if (mounted.current) router.push('/redact-complete');
+    } catch {
+      const remaining = await discardPreviews();
+      if (mounted.current) Alert.alert('가리지 못했어요', remaining
+        ? '임시 사진 일부도 정리하지 못했어요. 앱을 다시 열어 확인해 주세요.' : '사진을 다시 확인한 뒤 눌러 주세요.');
+    } finally {
+      renderedBlackMasks.current = null;
+      busy.current = false;
+      if (mounted.current) setBlacking(false);
+    }
+  };
+  if (reading) return <View style={styles.fill}><View style={styles.overlay}>
+    <ActivityIndicator size="large" color={colors.primary}/>
+    <Text style={styles.loadingTitle}>이름과 번호를 찾고 있어요</Text>
+    <Text style={styles.description}>{pages.filter(page => !['pending', 'processing'].includes(page.ocrStatus)).length}/{pages.length}장 읽음 · 휴대폰 안에서 처리해요</Text>
+  </View></View>;
+  const kinds = foundKinds(pages);
+  const autoCount = pages.reduce((sum, page) => sum + page.masks.filter(mask => mask.kind !== 'stroke' && mask.source === 'automatic').length, 0);
+  const cardWidth = Math.min(windowWidth, contentMaxWidth) - spacing.md * 2 - spacing.sm * 2;
+  const imagesReady = pages.every(page => loaded.current.get(page.id) === page.source.uri);
+  return <View style={styles.fill}>
+    <Stack.Screen options={{ gestureEnabled: !blacking, headerBackVisible: !blacking }}/>
     <Screen scrollEnabled={!blacking}>
       <Text style={styles.title}>이름과 번호를{'\n'}가릴게요</Text>
-      <Text style={styles.description}>병원 밖으로 이름이 나가지 않게{'\n'}노란 칸을 검게 가려서 보내요.</Text>
-
-      <View style={styles.summary}>
-        <Text style={styles.summaryText}>
-          {autoCount
-            ? `${pages.length}장에서 ${autoCount}곳을 찾았어요\n(${kinds.slice(0, 4).join(', ')})`
-            : '자동으로 찾은 곳이 없어요.\n가릴 곳이 있으면 직접 골라 주세요.'}
-        </Text>
-      </View>
-      {session.notice ? <View style={styles.notice}><Text style={styles.noticeText}>{session.notice}</Text></View> : null}
-
+      <Text style={styles.description}>노란 칸을 확인해 주세요.{'\n'}빠진 곳은 직접 가릴 수 있어요.</Text>
+      <View style={styles.summary}><Text style={styles.summaryText}>
+        {autoCount ? `${pages.length}장에서 ${autoCount}곳을 찾았어요\n(${kinds.slice(0, 4).join(', ')})` : '자동으로 찾은 곳이 없어요.\n사진을 직접 확인해 주세요.'}
+      </Text></View>
+      {notice ? <View style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
       {pages.map((page, index) => {
-            const height = cardWidth * (page.source.height / page.source.width);
-            return (<View key={page.id} style={styles.pageCard}>
-            <Text style={styles.pageLabel}>{index + 1}장 / {pages.length}장</Text>
-            <View ref={(node) => {
-                    if (node)
-                        pageRefs.current.set(page.id, node);
-                    else
-                        pageRefs.current.delete(page.id);
-                }} collapsable={false} style={{ width: cardWidth, height }}>
-              <Image source={{ uri: page.source.uri }} style={StyleSheet.absoluteFill} resizeMode="stretch"/>
-              <MaskLayer masks={page.masks} width={cardWidth} height={height} variant={blacking ? 'black' : 'highlight'}/>
-            </View>
-            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/redact-edit', params: { pageId: page.id } })} style={styles.moreButton}>
-              <Text style={styles.moreText}>＋ 이 장에서 가릴 곳 더 고르기</Text>
-            </Pressable>
-          </View>);
-        })}
-
+        const height = cardWidth * page.source.height / page.source.width;
+        const message = ocrMessage(page);
+        return <View key={page.id} style={styles.pageCard}>
+          <Text style={styles.pageLabel}>{index + 1}장 / {pages.length}장</Text>
+          <View ref={node => { if (node) pageRefs.current.set(page.id, node); else pageRefs.current.delete(page.id); }}
+            collapsable={false} style={{ width: cardWidth, height }}>
+            <CaptureSourceImage key={`${page.id}:${page.source.uri}`} pageId={page.id}
+              uri={page.source.uri} onReadyChange={setImageReady}/>
+            <MaskLayer masks={page.masks} width={cardWidth} height={height} variant={blacking ? 'black' : 'highlight'}/>
+          </View>
+          {message ? <Text style={styles.noticeText}>{message}</Text> : null}
+          {['failed', 'empty'].includes(page.ocrStatus) ? <Button label="글씨 다시 읽기" variant="secondary" disabled={blacking} onPress={() => retryPageOcr(page.id)}/> : null}
+          <Pressable accessibilityRole="button" disabled={blacking} onPress={() => router.push({ pathname: '/redact-edit', params: { pageId: page.id } })} style={styles.moreButton}>
+            <Text style={styles.moreText}>{['failed', 'empty'].includes(page.ocrStatus) ? '직접 확인하고 가리기' : '＋ 이 장에서 가릴 곳 더 고르기'}</Text>
+          </Pressable>
+        </View>;
+      })}
       <Text style={styles.hint}>손글씨, 바코드·QR은 자동으로 못 찾을 수 있어요.</Text>
-      <Button label="검게 가리기" onPress={() => void blackOut()}/>
+      <Button label="검게 가리기" disabled={blacking || !imagesReady || !canFinalizePages(pages)} onPress={() => void blackOut()}/>
     </Screen>
-    {blacking ? (<View style={styles.overlay}>
-        <ActivityIndicator size="large" color={colors.primary}/>
-        <Text style={styles.loadingTitle}>검게 가리고 있어요</Text>
-        <Text style={styles.description}>수정한 가림을 이미지에 합치고 있어요</Text>
-      </View>) : null}
-    </View>);
+    {blacking ? <View style={styles.overlay}>
+      <ActivityIndicator size="large" color={colors.primary}/>
+      <Text style={styles.loadingTitle}>검게 가리고 있어요</Text>
+      <Text style={styles.description}>가린 사진을 만들고 있어요</Text>
+    </View> : null}
+  </View>;
 }
 const styles = StyleSheet.create({
     fill: { flex: 1, backgroundColor: colors.background },

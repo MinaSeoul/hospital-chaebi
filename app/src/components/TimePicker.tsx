@@ -17,7 +17,7 @@ function join(pm: boolean, hour12: number, minute: number): string {
 
 /**
  * 시간 고르기. 키보드 없이 큰 버튼만 눌러 고른다.
- * 오전/오후 → 시(1~12) → 분(5분 단위). "시간을 몰라요"를 켜면 시간 없이 저장한다.
+ * 오전/오후 → 시(1~12) → 분(1분 단위). "시간을 몰라요"를 켜면 시간 없이 저장한다.
  */
 export function TimePicker({ value, onChange }: { value: TimeValue; onChange: (v: TimeValue) => void }) {
   if (value === null) {
@@ -48,8 +48,8 @@ export function TimePicker({ value, onChange }: { value: TimeValue; onChange: (v
           unit="분"
           value={minute}
           pad
-          onMinus={() => onChange(join(pm, hour12, minute === 0 ? 55 : minute - 5))}
-          onPlus={() => onChange(join(pm, hour12, minute === 55 ? 0 : minute + 5))}
+          onMinus={() => onChange(join(pm, hour12, (minute + 59) % 60))}
+          onPlus={() => onChange(join(pm, hour12, (minute + 1) % 60))}
         />
       </View>
 

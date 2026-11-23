@@ -1,6 +1,6 @@
-# 병원채비 조회 API
+# 병원채비 서버 API — OCR·Vision 통합 작업 브랜치
 
-저장소 루트에서 실행합니다. Azure 대상 환경은 Linux / Python 3.11이며, 로컬 검증 환경은 Python 3.12입니다.
+저장소 루트에서 실행합니다. Azure 대상 환경은 Linux / Python 3.11이며, 이 통합 작업의 로컬 검증 환경은 Python 3.11.9입니다.
 
 ```powershell
 python -m venv .venv
@@ -66,17 +66,17 @@ App Service 환경변수:
 예시 JSON은 기존 `schema/examples/` 파일을 그대로 포함합니다. 실행 경로를 `/home/site/wwwroot`로 고정하지 않습니다.
 `server/`만 단독 배포하면 예시 JSON이 누락되므로 위 구조를 유지해야 합니다.
 배포 패키지에 `.venv/`, `.git/`, 실제 키를 담은 `.env` 파일은 포함하지 않습니다.
-현재 구현에서는 Azure OpenAI, Document Intelligence, Blob, Speech 환경변수가 필요하지 않습니다.
+`/health`와 기존 예시 GET은 Azure 서비스 설정 없이 동작합니다. 실제 문서·계획 API는 아래 환경변수가 필요합니다. Speech는 이번 서버 통합 범위에 포함하지 않았습니다.
 
 ## GitHub Actions 배포
 
 `.github/workflows/deploy-api.yml`은 `main`에 서버·예시 JSON·의존성·워크플로 변경이 push되거나 `main`에서 수동 실행되면 기존 웹앱에 배포합니다.
 워크플로를 반영한 push부터 자동 실행될 수 있으므로 반영 전에 검토합니다.
 
-Ubuntu / Python 3.11에서 의존성을 설치하고 API 테스트를 실행한 후, 실행에 필요한 파일 7개만 ZIP으로 만듭니다.
-ZIP을 별도 폴더에 풀어 모듈 import와 예시 조회를 검증하며, 실패하면 Azure 로그인·배포로 진행하지 않습니다.
+Ubuntu / Python 3.11에서 의존성을 설치하고 API 테스트를 실행한 후, `tools/package_api.py`의 명시적 목록에 있는 런타임 파일 23개만 ZIP으로 만듭니다.
+ZIP을 별도 폴더에 풀어 원본 바이트 일치, requirements 상대 참조, 모듈 import, 예시 조회와 전체 오프라인 파이프라인을 검증하며, 실패하면 Azure 로그인·배포로 진행하지 않습니다.
 모바일 `app/`, 환경변수 파일, 가상환경, 캐시, 테스트, 문서는 ZIP에 포함하지 않습니다.
-새 런타임 모듈이 생기면 워크플로의 파일 목록도 갱신해야 합니다.
+새 런타임 모듈이 생기면 `tools/package_api.py`의 `RUNTIME_FILES`도 갱신해야 합니다.
 
 인증은 `azure/login`의 OIDC를 사용하며 Repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`를 참조합니다.
 사용자 할당 관리 ID에 `main` 브랜치용 페더레이션 자격 증명과 웹앱 권한이 필요합니다.
@@ -87,4 +87,167 @@ GitHub Environment는 지정하지 않으므로 OIDC subject가 Environment 기�
 기존 `SCM_DO_BUILD_DURING_DEPLOYMENT=true`, `API_KEY`, Linux / Python 3.11 설정을 유지해야 합니다.
 `API_KEY`는 Azure에만 보관하고 워크플로에 전달하지 않습니다. 패키지 검증에는 실행 중 생성한 임시 키를 사용합니다.
 
-현재 저장소는 기존 예시 1건만 조회합니다. OCR·계획 생성·Azure 서비스 호출·영구 저장은 포함하지 않습니다.
+통합 브랜치에는 업로드·OCR·Vision·결과 저장·조회가 포함되어 있습니다. 운영 main에 반영하거나 Azure에 배포한 상태가 아닙니다.
+
+
+## 통합 출처와 변경 범위
+
+- 기준 main: `500fe2601cfdd3d756152a910961686a40295f59`
+- OCR: `39c151b6671d3031b5259e0ac2f5761a39a97fd2`의 문서 라우터, Blob, Layout 호출/변환, 테스트와 합성 fixture를 재사용했습니다.
+- Vision PR #6: fetch 후 최신 `2c958d054fd4c6dc73f73dd49f806c0cee362180`의 실제 Vision, Plan API/스키마/저장소/테스트를 재사용했습니다.
+- 기존 업로드 초안 `87ba75f` 대신 최신 OCR의 save_document/load_document/load_upload를 보존했습니다.
+- 앱, 네이티브 설정, Speech 서버 구현은 가져오지 않았습니다. 기존 main의 앱·일정·알림·달력 코드는 변경하지 않았습니다.
+- 추가 안전 처리: 원문 검증, fallback 근거, 입력 상태/이미지 검증, 중복 비용 방지, 네트워크 차단 테스트, ZIP 검사입니다.
+
+## 무료 오프라인 검증
+
+Python 3.11 환경에서 저장소 루트 기준으로 실행합니다. 실제 Azure 자격증명은 필요 없습니다.
+
+```sh
+python -m pip install -r requirements.txt -r server/requirements-dev.txt
+python -m pip check
+python -B tools/run_offline_checks.py
+python -B tools/package_api.py --output data/build/hospitalchaebi-api.zip
+```
+
+실제 PNG → JPEG 정규화 → 기존 Layout 응답 변환 → 메모리 Blob의 문서 저장/조회 → 실제 Vision 메시지 생성 → 저장된 응답 역직렬화 → 실제 VisitPlan 검증 → 결과 저장 → GET 왕복을 검사합니다. 반복 업로드/계획 요청도 같은 결과를 재사용하는지 검사합니다.
+
+외부 경계만 대체합니다: Azure Layout 호출, SDK chat.completions.create 응답, Blob 컨테이너. Vision 해석기, 메시지 작성, 값 검증, 라우터, 저장/조회 구현은 실제 코드입니다. 테스트 실행기는 외부 DNS/소켓을 차단하고 실제 환경의 서비스 자격증명 변수를 지웁니다.
+
+`server/tests/fixtures/vision_chat_completion.synthetic.json`은 기존 테스트 데이터로 만든 **합성 응답**이며 실제 Azure 호출 기록이 아닙니다. 저장소에 실제 녹화 응답이 없으므로 이를 실제 응답으로 가장하지 않았습니다. 실제 응답 재생 검증은 팀원이 비식별화된 기존 응답을 제공하면 추가해야 합니다.
+
+Windows에서 asyncio wakeup-pipe 생성의 일시적 WinError 10014만 최대 20회 재시도합니다. 외부 API 재시도나 실패 테스트 건너뛰기는 없습니다. 재시도 횟수와 외부 네트워크 시도 횟수를 출력합니다. Linux CI에서는 이 Windows 분기가 사용되지 않습니다.
+
+## 상태·원문 검증 정책
+
+- 전체 OCR 실패, OCR 없는 실패 페이지, 이미지 누락/식별 불일치는 Vision 호출 전에 409로 중단합니다. 부분 결과를 조용히 누락하지 않습니다.
+- 모든 페이지의 OCR과 이미지가 있고 일부 변환이 partial이면 진행하되 그 페이지에서 확정된 값은 확인 필요로 낮춥니다.
+- Blob 서비스 오류는 503, 미존재 문서는 404입니다. 오류에 키·이미지·원문·공급자 메시지를 포함하지 않습니다.
+- line/table_cell뿐 아니라 paragraph/content fallback도 Vision 근거로 보존합니다.
+- 체크박스는 텍스트 근거가 아닙니다. 체크 후보는 선택된 상태·신뢰도와 선택지 원문을 함께 확인합니다.
+- 날짜는 인용 원문에 연·월·일이 명시되고 값이 일치해야 합니다. 시각은 명시된 시계 시각만 해석하며 오전/오후를 추측하거나 상대 시간을 계산하지 않습니다. 입증되지 않은 날짜·시각은 null입니다.
+- 준비사항은 인용 원문 전체 또는 인용한 줄들의 연결과 일치해야 확정합니다. 조건도 그 원문과 준비사항 안에 있어야 합니다. 모호하면 원문/후보를 보존하고 needs_review로 표시합니다.
+- 예약(appointment), 접수(check_in), 도착(arrive_by)는 별도 종류를 유지하며 서버 정렬은 예약 시각을 우선합니다.
+
+## 반복 호출과 시간 제한
+
+정규화된 동일 이미지 바이트·문서 종류·OCR 설정 조합과 계획의 문서 ID/배포 대상/프롬프트/스키마/검증 정책 조합을 해시합니다. 기존 결과 ID와 legacy `requests/` 경로 인식은 유지합니다. 완료 결과를 먼저 읽어 재사용하므로 claim만 없거나 원본 이미지가 없어도 완료 계획을 다시 분석하지 않습니다.
+
+`uploads`(OCR)와 `results`(계획)에 다음 prefix를 사용합니다.
+
+- `operations/`: version, operation_id, result_id, owner, state, created_at, updated_at, lease_until, expires_at을 기록하는 상태 journal
+- `analysis-history/`: AI 호출 직전 남기는 독립적인 불변 intent 기록. 실제 과금 완료를 증명하는 기록은 아닙니다.
+- `staged-results/`: 검증을 마친 결과와 만료 시각. 최종 저장 장애 시 AI 재호출 없이 재게시합니다.
+- `result-index/`: 결과 ID의 만료 시각과 operation_id. GET과 이미지 로딩에도 같은 만료를 적용합니다.
+
+claim 생성은 create-if-absent, 상태 변경은 ETag/If-Match 조건부 쓰기로 처리합니다. owner와 lease를 확인해 오래된 worker의 신규 호출을 차단합니다. preparing lease는 180초이며, stale preparing 또는 명백한 호출 전 실패만 다시 선점할 수 있습니다. AI 호출 전에 calling과 intent를 기록하며, 호출 후 불확실한 실패는 자동 AI 재시도하지 않습니다. 완료/체크포인트 저장은 동일 내용일 때만 불변 재게시를 허용합니다.
+
+- `preparing`/`calling`: 유효 lease 동안 HTTP 409
+- `retryable`: 호출 전 실패. 같은 POST로 안전하게 재시도
+- `persisting`: 검증 결과 체크포인트가 있음. 같은 POST로 저장만 재시도
+- `completed`: 기존 결과 재사용
+- `uncertain`: stale calling, 호출 후 결과 미확보 또는 과거 intent만 남음. HTTP 422, 운영자 확인 필요
+- `expired`: 만료 또는 완료 payload와 체크포인트가 모두 없음. HTTP 410, 자동 AI 재호출 없음
+
+인증이 필요한 `GET /api/operations/{operation_id}`로 상태, 결과 ID, 시각, retryable, requires_reconciliation을 확인합니다. 오류 응답의 detail에 operation_id/state/retryable을 제공합니다. status 조회는 AI를 호출하거나 상태를 수정하지 않습니다. persisting의 retryable은 저장 재시도만 의미합니다.
+
+결과·체크포인트·이미지의 논리 만료는 현재 7일 제안값입니다. Azure 수명 주기 규칙이나 실제 삭제 작업은 이번에 적용하지 않았습니다. 운영 배포 전에 기간을 합의하고 payload/이미지 물리 삭제 정책을 맞춰야 합니다. operations/analysis-history/result-index는 payload보다 오래 보존해야 하며 컨테이너 전체를 7일 후 삭제하는 규칙을 적용하면 안 됩니다. 구형 결과의 최초 재사용 시 생성 시각을 알 수 없어 논리 만료를 등록 시점부터 계산합니다. 구형 이미지/결과 마이그레이션도 배포 전에 결정해야 합니다.
+
+단순 결과 파일 유실은 만료 전 체크포인트에서 복구됩니다. 개인정보 삭제 요청에는 결과뿐 아니라 체크포인트/이미지도 삭제하고 만료 tombstone을 남기는 별도의 삭제 절차가 필요합니다. 현재 삭제 API/정리 worker는 제공하지 않습니다. 상태 기록, intent, 인덱스, 결과, 체크포인트가 모두 지워지면 과거 호출을 식별할 수 없어 중복 비용을 막을 수 없습니다. 운영자가 uncertain을 풀 때 공급자 처리/과금 내역을 확인하고 결정해야 하며 claim만 삭제해서는 안 됩니다.
+
+Vision 동시성 2개 제한은 프로세스 단위입니다. 여러 인스턴스 전체의 TPM/RPM 제한은 별도 설계가 필요합니다. 요청 전체 Vision 예산은 75초이며 대기 작업은 취소하고 SDK 재시도는 0으로 강제합니다. 타임아웃이 이미 전송한 요청의 과금을 취소하지는 않습니다. 다중 인스턴스 동시성은 ETag CAS/불변 생성 테스트로 검증했으며 실제 Azure 장애·동시성 검증은 수행하지 않았습니다.
+
+Linux 무료 검증 환경은 WSL Ubuntu 26.04의 사용자 영역 uv Python 3.11.18 및 `/home/eunseoyu/.venvs/chaebi311`입니다. 시스템 Python 3.14는 변경하지 않았습니다. `python -B -X utf8 tools/run_offline_checks.py`, `python -m pip check`, `python -B -X utf8 tools/package_api.py --output data/build/hospitalchaebi-api.zip`으로 검증합니다. 오프라인 runner는 서비스 환경변수를 제거하고 외부 DNS/소켓을 차단합니다. 외부 OCR/실제 Vision/Blob 경계만 fixture로 대체하며 원문 검증, Vision 메시지 구성, 결과 저장/조회 코드는 실제 구현입니다. fixture는 합성이므로 실제 Azure 모델 정확도를 입증하지는 않습니다.
+
+## 환경변수와 배포 전 합의
+
+- 기본: API_KEY, CORS_ORIGINS
+- 문서: BLOB_CONNECTION_STRING, DI_ENDPOINT, DI_KEY
+- 계획: AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_KEY, AZURE_OPENAI_DEPLOYMENT
+- 선택: VISION_TIMEOUT_SECONDS, VISION_MAX_COMPLETION_TOKENS, VISION_IMAGE_DETAIL. HTTP 경로는 전체 예산과 무재시도를 우선합니다.
+
+서비스 SDK는 import만으로 Azure를 호출하지 않습니다. 서버는 `.env`를 자동 로드하지 않습니다. 기존 평가 CLI의 `run_layout.py`는 루트 `.env`, `run_vision.py`는 `server/.env`를 읽으며 실제 호출하므로 무료 검증 명령에 포함하지 않습니다.
+
+`candidates`는 PR의 선택적 확장을 보존했으며 schema_version 1.0도 유지했습니다. JSON v1.1을 팀 합의 완료로 선언하지 않습니다. 후보 표시·새 review_reason 문구·앱의 예약/도착 시각 우선순위는 앱 담당과 합의해야 합니다. 문서 간 일정 중복 제거/의미적 충돌 통합은 기존 Vision 구현 범위 밖입니다.
+
+`offline-server-ci.yml`은 PR에서 비밀정보/클라우드 권한 없이 Python 3.11 오프라인 검사만 수행하도록 추가했습니다. 실제 GitHub Actions는 실행하지 않았습니다. 기존 deploy-api.yml은 main push 시 자동 배포하므로 운영 반영은 별도로 결정해야 합니다.
+
+
+## 이번 작업의 변경 파일 목록
+
+아래는 이전 통합 변경 경로이며, 이번 claim 복구 변경도 모두 미커밋 상태입니다. `data/build/`의 검증 산출물과 로컬 로그는 Git 제외 대상입니다.
+
+- `.github/workflows/deploy-api.yml`
+- `server/README.md`
+- `server/main.py`
+- `server/requirements.txt`
+- `server/routers/plans.py`
+- `server/schemas/visit_plan.py`
+- `server/services/plan_repository.py`
+- `.github/workflows/offline-server-ci.yml`
+- `eval/README.md`
+- `eval/convert_layout.py`
+- `eval/fixtures/appointment_sample.custom.synthetic.json`
+- `eval/fixtures/appointment_sample.custom.synthetic.ocr-input.json`
+- `eval/fixtures/appointment_sample.layout.json`
+- `eval/fixtures/appointment_sample.ocr-input.json`
+- `eval/fixtures/appointment_sample.png`
+- `eval/fixtures/appointment_sample.review.synthetic.layout.json`
+- `eval/fixtures/appointment_sample.review.synthetic.ocr-input.json`
+- `eval/make_ocr_examples.py`
+- `eval/requirements-ocr.txt`
+- `eval/run_layout.py`
+- `eval/run_vision.py`
+- `eval/test_layout_ocr.py`
+- `eval/test_ocr_extensions.py`
+- `server/__init__.py`
+- `server/requirements-ocr.txt`
+- `server/routers/documents.py`
+- `server/services/__init__.py`
+- `server/services/blob.py`
+- `server/services/custom_fields.py`
+- `server/services/document_analysis.py`
+- `server/services/document_intelligence.py`
+- `server/services/evidence_validation.py`
+- `server/services/layout_ocr.py`
+- `server/services/ocr_support.py`
+- `server/services/plan_builder.py`
+- `server/services/plan_inputs.py`
+- `server/services/vision.py`
+- `server/tests/fixtures/vision_chat_completion.synthetic.json`
+- `server/tests/test_document_analysis.py`
+- `server/tests/test_document_intelligence.py`
+- `server/tests/test_documents.py`
+- `server/tests/test_offline_integration.py`
+- `server/tests/test_plans.py`
+- `server/tests/test_source_validation.py`
+- `tools/package_api.py`
+- `tools/run_offline_checks.py`
+
+## claim 복구 작업에서 추가한 파일
+
+- `server/services/operations.py`: ETag journal, intent, checkpoint, retention, 상태 조회
+- `server/routers/operations.py`: 인증 상태 조회 API
+- `server/tests/storage_fakes.py`: ETag와 원자적 생성 동작을 재현하는 공통 저장소
+- `server/tests/test_claim_recovery.py`: 기존 6개 문제와 실패/만료/동시성/보장 한계 회귀 테스트 24개
+- `server/tests/test_blob_conditions.py`: 실제 Blob SDK 조건부 요청과 ETag 읽기 테스트 2개
+
+기존 blob/document_analysis/plan_repository, documents/plans 라우터, main, 패키지 목록과 관련 테스트를 함께 조정했습니다. 기존 앱 코드는 변경하지 않았습니다.
+
+## MVP 방법 A: 동일 병원 문서만 통합
+
+복수 document_ids의 병원명은 Vision 값만 보지 않고 원문 근거, 후보 충돌, OCR 검토 상태까지 기존 검증을 통과해야 합니다. 모두 확인된 병원이며 정규화한 이름이 같을 때만 하나의 VisitPlan을 만듭니다. 단일 문서는 병원명이 없더라도 기존 동작을 유지합니다.
+
+정규화는 Unicode NFKC, 대소문자, 공백, 균형 잡힌 소괄호 기호만 처리합니다. 괄호 안의 지점명은 유지하며, 병원/의원 접미사나 법인명·지점명을 제거하거나 별칭을 추측하지 않습니다. 범용 단어인 '병원'만으로는 동일성을 확인하지 않습니다.
+
+- HTTP 422 `hospital_mismatch`: 검증된 병원명들이 서로 다름. 병원별로 나누어 요청해야 합니다.
+- HTTP 422 `hospital_unconfirmed`: 누락·불확실한 병원명, 또는 현 정책으로 검증됐다는 기록이 없는 과거 다중 문서 결과. 한 장씩 요청할 수 있습니다.
+- 기존 `{error_code, message, detail}` 구조를 유지하며 detail에는 operation_id, state='rejected', retryable=false가 들어갑니다. 오류에 실제 병원명이나 문서 원문은 넣지 않습니다.
+
+거절은 ETag 조건부 쓰기로 claim에 저장하고 동일 요청은 같은 오류로 종료하여 Vision을 다시 부르지 않습니다. OCR·원본·별도 문서 요청은 그대로 보존합니다. 거절 기록 저장 실패 시 호출 결과 불명 상태로 보수적으로 종료하며 자동 재분석하지 않습니다.
+
+새 다중 문서 결과와 체크포인트에는 내부 `result_policy=same-hospital-1` 검증 표식을 기록합니다. 기존 요청 fingerprint는 변경하지 않아 구형 캐시를 우회한 자동 재과금을 피합니다. 검증 표식이 없는 과거 다중 문서 결과/체크포인트는 POST 재사용·복구를 차단합니다. 이미 발행된 과거 결과의 GET과 기기 캐시는 자동 정정하지 않으므로 이전 혼합 계획은 시연에서 제외해야 합니다.
+
+개별 문서 요청이나 문서 구성·순서를 바꾼 요청은 기존 방식에서 다른 요청입니다. 문서별 Vision 결과 캐시는 이번 범위에 추가하지 않았으므로 사용자가 별도로 개별 분석을 요청하면 추가 비용이 생길 수 있습니다. 서버는 거절 후 요청을 자동 분할하거나 재호출하지 않습니다. 모든 기록이 삭제된 경우 과거 호출을 식별할 수 없다는 기존 보장 한계도 유지됩니다.
+
+앱 API 클라이언트는 error_code를 보존하지만 현재 422 공통 문구를 사용합니다. 앱 담당이 위 두 코드에 한해 서버의 쉬운 안내를 표시하도록 연결해야 합니다. 이번 작업에서는 앱 코드를 변경하지 않습니다.

@@ -13,8 +13,17 @@ class ExtractionMeta(ContractModel):
     review_reason: str | None
 
 
+class Candidate(ContractModel):
+    """서로 다르게 읽히는 값 후보 (v1.1 제안: 선택 필드라 v1.0 앱은 무시한다)."""
+    value: str | None
+    raw_text: str | None
+    mark: str  # printed / handwritten / checkbox / crossed_out / unknown
+    evidence_ids: list[str]
+
+
 class Field(ExtractionMeta):
     value: str | None
+    candidates: list[Candidate] | None = None
 
 
 class EventFields(ContractModel):
@@ -36,6 +45,7 @@ class EventTime(ExtractionMeta):
     kind: str
     start: str | None
     end: str | None
+    candidates: list[Candidate] | None = None
 
 
 class VisitEvent(ContractModel):

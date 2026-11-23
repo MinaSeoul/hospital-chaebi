@@ -50,6 +50,9 @@ export default function ScheduleDetailScreen() {
         {item.memo ? <Row label="메모" value={item.memo} /> : null}
       </Card>
 
+      <Button label="일정 수정" variant="outline" size="large"
+        onPress={() => router.push({ pathname: '/add', params: { id: item.id } })} />
+
       <ReminderSettings storeKey={`m:${item.id}`} result={draftFromManual(item)} route={`/schedule/${item.id}`} />
 
       {confirming ? (
