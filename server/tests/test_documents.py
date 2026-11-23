@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from server.main import create_app
-from server.services.blob import load_upload, save_upload
+from server.services.blob import RETENTION_TAGS, load_upload, save_document, save_upload
 
 
 def image_bytes(format_name: str = 'JPEG', size: tuple[int, int] = (24, 16)) -> bytes:
@@ -136,7 +136,17 @@ class BlobServiceTests(unittest.TestCase):
         self.assertEqual(call.kwargs['data'], b'jpeg-data')
         self.assertFalse(call.kwargs['overwrite'])
         self.assertEqual(call.kwargs['content_settings'].content_type, 'image/jpeg')
+        self.assertEqual(call.kwargs['tags'], RETENTION_TAGS)
         self.assertNotIn('metadata', call.kwargs)
+
+    @patch('server.services.blob._uploads_container')
+    def test_save_document_adds_payload_retention_tag(self, container_mock) -> None:
+        document_id = str(uuid4())
+        save_document({'document_id': document_id, 'pages': []})
+
+        call = container_mock.return_value.upload_blob.call_args
+        self.assertEqual(call.kwargs['name'], f'{document_id}/ocr.json')
+        self.assertEqual(call.kwargs['tags'], RETENTION_TAGS)
 
     @patch('server.services.blob._uploads_container')
     def test_load_upload_reads_bytes(self, container_mock) -> None:

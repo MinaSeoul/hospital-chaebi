@@ -8,9 +8,10 @@ from azure.core.exceptions import ResourceExistsError, ResourceModifiedError, Re
 class MemoryContainer:
     def __init__(self):
         self.files = {}
+        self.tags = {}
         self.lock = threading.Lock()
 
-    def upload_blob(self, *, name, data, overwrite, content_settings, etag=None, match_condition=None):
+    def upload_blob(self, *, name, data, overwrite, content_settings, etag=None, match_condition=None, tags=None):
         with self.lock:
             current = self.files.get(name)
             if etag is not None and (current is None or hashlib.sha256(current).hexdigest() != etag):
@@ -18,6 +19,8 @@ class MemoryContainer:
             if not overwrite and current is not None:
                 raise ResourceExistsError('synthetic duplicate')
             self.files[name] = data
+            if tags is not None:
+                self.tags[name] = dict(tags)
 
     def download_blob(self, name):
         with self.lock:
@@ -26,6 +29,26 @@ class MemoryContainer:
             data = self.files[name]
         return SimpleNamespace(readall=lambda: data,
                                properties=SimpleNamespace(etag=hashlib.sha256(data).hexdigest()))
+
+    def get_blob_client(self, name):
+        container = self
+        class MemoryBlobClient:
+            def get_blob_tags(self):
+                with container.lock:
+                    if name not in container.files:
+                        raise ResourceNotFoundError('synthetic missing')
+                    return dict(container.tags.get(name, {}))
+
+            def set_blob_tags(self, tags):
+                with container.lock:
+                    if name not in container.files:
+                        raise ResourceNotFoundError('synthetic missing')
+                    container.tags[name] = dict(tags)
+        return MemoryBlobClient()
+
+    def list_blobs(self):
+        with self.lock:
+            return [SimpleNamespace(name=name) for name in self.files]
 
 
 class UnitClaim:
