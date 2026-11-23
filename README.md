@@ -284,7 +284,8 @@ data/redacted/
 | `GET /api/plans/{plan_id}` | 결과 ID | 예시 `VisitPlan` 조회 |
 | `POST /api/speech/stt` | multipart `audio` (PCM WAV) | 인식 문장·엔진·처리시간. 질문 의도 해석은 별도 |
 | `POST /api/plans` | 문서 ID 목록 | 별도 Vision PR에서 연결 |
-| `POST /api/speech/tts`, `POST /api/ask` | — | 후속 연결 대상 |
+| `POST /api/speech/tts` | JSON `text`, `rate`·`voice`(선택) | Azure 음성 mp3. 앱 연결은 별도 |
+| `POST /api/ask` | — | 후속 연결 대상 |
 
 앱은 이미지 1장씩 업로드합니다. OCR 요청의 처리 제한은 60초이며 일부 페이지 실패 시 사용 가능한 결과와 오류 상태를 함께 반환합니다.
 
