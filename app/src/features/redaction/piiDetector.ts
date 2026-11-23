@@ -1,4 +1,4 @@
-import { BIRTH_YEARS_BEFORE_NOW, GLUED_NAME_EXCLUDE, HOSPITAL_ADDRESS_CONTEXT, KEEP_LABELS, KIND_LABELS, LABEL_BULLET, LABEL_PREFIXES, NOT_NAME_BEFORE_NIM, NOT_NAME_SUFFIXES, NOT_NAME_WORDS, PHONE_SAFE_CONTEXT, PII_LABELS, type PiiKind, RE_AGE_SEX, RE_CARD, RE_DATE, RE_ID_LIKE, RE_MOBILE, RE_RRN, STAFF_SUFFIXES, } from './piiRules';
+import { BIRTH_YEARS_BEFORE_NOW, GLUED_NAME_EXCLUDE, HOSPITAL_ONLY_CONTEXT, HOSPITAL_PHONE_CONTEXT, KEEP_LABELS, KIND_LABELS, LABEL_BULLET, LABEL_PREFIXES, NOT_NAME_BEFORE_NIM, NOT_NAME_SUFFIXES, NOT_NAME_WORDS, PHONE_SAFE_CONTEXT, PII_LABELS, type PiiKind, RE_AGE_SEX, RE_CARD, RE_DATE, RE_ID_LIKE, RE_MOBILE, RE_RRN, STAFF_SUFFIXES, } from './piiRules';
 import type { NormalizedRect, OCRElement, OCRLine, OcrFrame } from './types';
 export type KnownValues = {
     ids: string[];
@@ -133,6 +133,16 @@ function findLabelsInLine(line: OCRLine): LabelHit[] {
         }
     }
     return hits;
+}
+// 주소 칸이 병원 주소인지 판단한다. 위아래 줄은 병원 전용 단어만 보고,
+// 전화 단서는 같은 줄에 환자 칸 이름(주소·성명·환자명 등)이 없을 때만 본다.
+function isHospitalAddress(lines: OCRLine[], li: number, patientRow: boolean): boolean {
+    const line = lines[li];
+    if (HOSPITAL_ONLY_CONTEXT.test(line.text))
+        return true;
+    if (!patientRow && HOSPITAL_PHONE_CONTEXT.test(line.text))
+        return true;
+    return [lines[li - 1], lines[li + 1]].some((l) => l && HOSPITAL_ONLY_CONTEXT.test(l.text));
 }
 function valueLooksRight(kind: PiiKind, text: string): boolean {
     const t = compact(text);
@@ -285,7 +295,7 @@ function detectWithKnown(linesIn: OCRLine[], imgW: number, imgH: number, opts: {
     for (const [li, line] of lines.entries()) {
         const hits = findLabelsInLine(line);
         for (const h of hits) {
-            if (h.kind === 'address' && [lines[li - 1], line, lines[li + 1]].some((l) => l && HOSPITAL_ADDRESS_CONTEXT.test(l.text)))
+            if (h.kind === 'address' && isHospitalAddress(lines, li, hits.length > 0))
                 continue;
             const vals: OCRElement[] = [];
             const nextLabelStart = hits.find((x) => x.start > h.end)?.start ?? line.elements.length;
