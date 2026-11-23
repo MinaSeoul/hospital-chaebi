@@ -1,5 +1,6 @@
-import type { LocalImage, OCRLine, RedactionMask } from './types';
+import type { LocalImage, OCRLine, RedactionMask, NormalizedRect } from './types';
 import type { LocalOcrError } from './ocrReader';
+import type { LocalBarcodeError } from './barcodeReader';
 
 export const MAX_PAGES = 5;
 export type OcrStatus = 'pending' | 'processing' | 'succeeded' | 'empty' | 'failed';
@@ -9,6 +10,9 @@ export type CapturedPage = {
   ocrStatus: OcrStatus;
   ocrError: LocalOcrError['code'] | null;
   ocrLines: OCRLine[];
+  barcodeStatus: Exclude<OcrStatus, 'empty'>;
+  barcodeError: LocalBarcodeError['code'] | null;
+  barcodeMasks: NormalizedRect[];
   masks: RedactionMask[];
   masksEdited: boolean;
   maskRevision: number;
@@ -21,6 +25,9 @@ export type OcrOutcome =
   | { status: 'succeeded'; lines: OCRLine[] }
   | { status: 'empty' }
   | { status: 'failed'; error: LocalOcrError['code'] };
+export type BarcodeOutcome =
+  | { status: 'succeeded'; masks: NormalizedRect[] }
+  | { status: 'failed'; error: LocalBarcodeError['code'] };
 
 let session: ImageSession = { pending: null, pages: [], notice: null };
 let sequence = 0;
@@ -33,6 +40,7 @@ export function getImageSession() { return session; }
 export function setPendingImage(pending: ImageSession['pending']) { publish({ ...session, pending }); }
 function newPage(source: LocalImage): CapturedPage {
   return { id: `page-${Date.now()}-${++sequence}`, source, ocrStatus: 'pending', ocrError: null,
+    barcodeStatus: 'pending', barcodeError: null, barcodeMasks: [],
     ocrLines: [], masks: [], masksEdited: false, maskRevision: 0, manualReviewConfirmed: false, previewUri: null, previewRevision: null };
 }
 export function addImages(images: LocalImage[]) {
@@ -43,6 +51,11 @@ export function addImages(images: LocalImage[]) {
 export function acceptPendingImage() {
   if (!session.pending || session.pages.length >= MAX_PAGES) return false;
   publish({ ...session, pending: null, pages: [...session.pages, newPage(session.pending.image)] });
+  return true;
+}
+export function acceptPreparedImage(expectedUri: string, image: LocalImage) {
+  if (session.pending?.image.uri !== expectedUri || session.pages.length >= MAX_PAGES) return false;
+  publish({ ...session, pending: null, pages: [...session.pages, newPage(image)] });
   return true;
 }
 export function removePage(id: string) {
@@ -65,27 +78,60 @@ export function finishPageOcr(id: string, outcome: OcrOutcome) {
       ocrError: outcome.status === 'failed' ? outcome.error : null, manualReviewConfirmed: false };
   }) });
 }
+export function claimPendingBarcodes() {
+  const pending = session.pages.filter(page => page.barcodeStatus === 'pending');
+  if (pending.length) {
+    const ids = new Set(pending.map(page => page.id));
+    publish({ ...session, pages: session.pages.map(page => ids.has(page.id) ? { ...page, barcodeStatus: 'processing' } : page) });
+  }
+  return pending;
+}
+export function finishPageBarcodes(id: string, outcome: BarcodeOutcome) {
+  publish({ ...session, pages: session.pages.map(page => {
+    if (page.id !== id || page.barcodeStatus !== 'processing') return page;
+    if (outcome.status === 'failed') {
+      return { ...page, barcodeStatus: 'failed', barcodeError: outcome.error, manualReviewConfirmed: false };
+    }
+    const previousIds = new Set(page.barcodeMasks.map(mask => mask.id));
+    const visibleIds = new Set(page.masks.map(mask => mask.id));
+    const dismissed = new Set(page.barcodeMasks.filter(mask => page.masksEdited && !visibleIds.has(mask.id)).map(mask => mask.id));
+    const masks = [...page.masks.filter(mask => !previousIds.has(mask.id)), ...outcome.masks.filter(mask => !dismissed.has(mask.id))];
+    const changed = JSON.stringify(masks) !== JSON.stringify(page.masks);
+    return { ...page, barcodeStatus: 'succeeded', barcodeError: null, barcodeMasks: outcome.masks, masks,
+      maskRevision: page.maskRevision + (changed ? 1 : 0), manualReviewConfirmed: false };
+  }) });
+}
 export function applyAutomaticMasks(masks: Map<string, RedactionMask[]>) {
   publish({ ...session, pages: session.pages.map(page => {
     const automatic = masks.get(page.id);
     if (!automatic || page.ocrStatus !== 'succeeded' || page.masksEdited) return page;
-    return { ...page, masks: automatic, maskRevision: page.maskRevision + 1 };
+    return { ...page, masks: [...automatic, ...page.barcodeMasks], maskRevision: page.maskRevision + 1 };
   }) });
 }
 export function retryPageOcr(id: string) {
   publish({ ...session, pages: session.pages.map(page => page.id === id && ['failed', 'empty'].includes(page.ocrStatus)
     ? { ...page, ocrStatus: 'pending', ocrError: null, manualReviewConfirmed: false } : page) });
 }
+export function retryPageBarcodes(id: string) {
+  publish({ ...session, pages: session.pages.map(page => page.id === id && page.barcodeStatus === 'failed'
+    ? { ...page, barcodeStatus: 'pending', barcodeError: null, manualReviewConfirmed: false } : page) });
+}
 export function setPageMasks(id: string, masks: RedactionMask[]) {
   publish({ ...session, pages: session.pages.map(page => page.id === id
     ? { ...page, masks, masksEdited: true, maskRevision: page.maskRevision + 1, manualReviewConfirmed: false } : page) });
 }
 export function confirmManualReview(id: string) {
-  publish({ ...session, pages: session.pages.map(page => page.id === id && ['empty', 'failed'].includes(page.ocrStatus)
+  publish({ ...session, pages: session.pages.map(page => page.id === id && !isPageProcessing(page) && needsManualReview(page)
     ? { ...page, manualReviewConfirmed: true } : page) });
 }
+export function isPageProcessing(page: CapturedPage) {
+  return [page.ocrStatus, page.barcodeStatus].some(status => status === 'pending' || status === 'processing');
+}
+export function needsManualReview(page: CapturedPage) {
+  return ['empty', 'failed'].includes(page.ocrStatus) || page.barcodeStatus === 'failed';
+}
 export function canFinalizePage(page: CapturedPage) {
-  return page.ocrStatus === 'succeeded' || (['empty', 'failed'].includes(page.ocrStatus) && page.manualReviewConfirmed);
+  return !isPageProcessing(page) && (!needsManualReview(page) || page.manualReviewConfirmed);
 }
 export function canFinalizePages(pages: CapturedPage[]) { return pages.length > 0 && pages.every(canFinalizePage); }
 export function setPagePreview(id: string, previewUri: string | null, expectedRevision?: number) {

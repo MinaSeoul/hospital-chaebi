@@ -20,6 +20,12 @@ type LabelHit = {
 const RE_STAFF = new RegExp(`^[가-힣]{2,4}(${STAFF_SUFFIXES.join('|')})`);
 // 띄어쓰기와 기호를 지운 형태로 비교. OCR은 ':'를 ';'로 자주 잘못 읽는다.
 const compact = (s: string) => s.replace(/[\s=:：;；·.\-\[\]()\/■□◆◇▶▣☆★※•]/g, '');
+const compactName = (s: string) => {
+    const text = compact(s);
+    const value = text.replace(/^[|│┃]+|[|│┃]+$/g, '');
+    // 테두리를 지운 다음 칸의 항목명이 환자 이름으로 해석되지 않게 한다.
+    return value !== text && (isLabel(value) || KEEP_LABELS.some((label) => value.startsWith(label))) ? text : value;
+};
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const overlap = (a: OcrFrame, b: OcrFrame) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 function editDistance(a: string, b: string): number {
@@ -145,7 +151,7 @@ function isHospitalAddress(lines: OCRLine[], li: number, patientRow: boolean): b
     return [lines[li - 1], lines[li + 1]].some((l) => l && HOSPITAL_ONLY_CONTEXT.test(l.text));
 }
 function valueLooksRight(kind: PiiKind, text: string): boolean {
-    const t = compact(text);
+    const t = kind === 'name' ? compactName(text) : compact(text);
     if (!t)
         return false;
     switch (kind) {
@@ -304,7 +310,7 @@ function detectWithKnown(linesIn: OCRLine[], imgW: number, imgH: number, opts: {
                 if (keepLabelEnd(line.elements, k) >= 0)
                     break;
                 const piece = line.elements[k].text;
-                const c = compact(piece);
+                const c = h.kind === 'name' ? compactName(piece) : compact(piece);
                 if (!c) {
                     if (vals.length && /[()\/]/.test(piece))
                         vals.push(line.elements[k]);

@@ -20,6 +20,33 @@ test('copies scanner images in order and removes only scanner files', async () =
   assert.deepEqual(prepared, removed);
   assert.deepEqual(result.pages.map(page => page.uri), ['file:///work/1.jpg', 'file:///work/2.jpg']);
 });
+
+test('camera scanning passes the remaining page limit and preserves page order', async () => {
+  const calls: unknown[] = [];
+  const { service, removed, prepared } = setup({ scan: async maxPages => {
+    calls.push(maxPages);
+    return { status: 'success', images: ['file:///scan/2.jpg', 'file:///scan/1.jpg'] };
+  } });
+  const result = await service.capture(2);
+  assert.deepEqual(calls, [2]);
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(result.pages.map(page => page.uri), ['file:///work/2.jpg', 'file:///work/1.jpg']);
+  assert.deepEqual(prepared, removed);
+});
+
+test('cancellation adds no pages and leaves the next camera scan available', async () => {
+  let cancelledOnce = false;
+  const { service, removed, prepared } = setup({ scan: async () => {
+    if (!cancelledOnce) { cancelledOnce = true; return { status: 'cancel', images: [] }; }
+    return { status: 'success', images: ['file:///scan/camera.jpg'] };
+  } });
+  const cancelled = await service.capture(3);
+  assert.equal(cancelled.status, 'cancelled');
+  assert.deepEqual(cancelled.pages, []);
+  assert.deepEqual(prepared, []);
+  assert.deepEqual(removed, []);
+  assert.equal((await service.capture(1)).status, 'completed');
+});
 test('preserves successful pages on partial import failure', async () => {
   const { service, removed } = setup({ prepareImage: async uri => {
     if (uri.endsWith('1.jpg')) throw new Error('copy');
@@ -60,7 +87,7 @@ test('double press is rejected and the scanner can be used after failure', async
   let release!: () => void;
   const wait = new Promise<void>(resolve => { release = resolve; });
   const { service } = setup({ scan: async () => { await wait; throw new Error('cancelled'); } });
-  const first = service.capture();
+  const first = service.capture(5);
   await assert.rejects(service.capture()); release(); await assert.rejects(first, /cancelled/);
   await assert.rejects(service.capture(), /cancelled/);
 });

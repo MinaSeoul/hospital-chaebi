@@ -34,12 +34,13 @@ export default function Upload() {
             if (from === 'camera') {
                 const result = await documentCapture.capture(MAX_PAGES - getImageSession().pages.length);
                 reportCleanup(result.cleanupFailures);
+                if (result.status === 'cancelled') return;
                 if (!mounted.current || generation !== getSessionGeneration() || !addImages(result.pages)) {
                     reportCleanup(await cleanupFiles(result.pages.map(page => page.uri), deleteWorkingCopy));
                     return;
                 }
                 if (result.failedPages.length) {
-                    Alert.alert('다시 촬영해 주세요', `${result.failedPages.join(', ')}번째 사진을 준비하지 못했어요. 나머지 사진은 보관했어요.`);
+                    Alert.alert('사진을 다시 추가해 주세요', `${result.failedPages.join(', ')}번째 사진을 준비하지 못했어요.${result.pages.length ? ' 나머지 사진은 보관했어요.' : ''}`);
                 }
             } else {
                 const image = await pickDocumentImage();

@@ -41,3 +41,28 @@ test('native error codes are read from the code property', async () => {
   const read = createOcrReader(() => engine({ recognize: async () => { throw Object.assign(new Error('model missing'), { code: 'MODEL_NOT_AVAILABLE' }); } }));
   await assert.rejects(read('file:///a', 10, 10), error => error instanceof LocalOcrError && error.code === 'language');
 });
+
+test('zero-size elements retain text and use the valid enclosing line', async () => {
+  for (const size of [{ width: 0, height: .01 }, { width: .01, height: 0 }]) {
+    const read = createOcrReader(() => engine({ recognize: async () => ({ blocks: [{ lines: [{
+      text: '성명 홍길동', boundingBox: box, elements: [
+        { text: '성명', boundingBox: { ...box, width: .1 } },
+        { text: '홍길동', boundingBox: { x: .25, y: .22, ...size } },
+      ],
+    }] }] }) }));
+    const [line] = await read('file:///sample.jpg', 1000, 2000);
+    assert.equal(line.elements[1].text, '홍길동');
+    assert.deepEqual(line.elements[1].frame, line.frame);
+    assert.equal(line.elements[0].frame.w, 100);
+  }
+});
+
+test('invalid elements outside their enclosing line and nonfinite bounds still fail', async () => {
+  for (const invalid of [{ ...box, width: NaN }, { ...box, width: -1 },
+    { x: .9, y: .9, width: 0, height: .01 }]) {
+    const read = createOcrReader(() => engine({ recognize: async () => ({ blocks: [{ lines: [{
+      text: '성명 홍길동', boundingBox: box, elements: [{ text: '홍길동', boundingBox: invalid }],
+    }] }] }) }));
+    await assert.rejects(read('file:///sample.jpg', 1000, 2000), LocalOcrError);
+  }
+});

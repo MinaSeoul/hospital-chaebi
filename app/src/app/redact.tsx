@@ -5,7 +5,8 @@ import { captureRef, releaseCapture } from 'react-native-view-shot';
 import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
 import { MaskLayer } from '../features/redaction/MaskLayer';
-import { canFinalizePages, getImageSession, retryPageOcr, setPagePreview, useImageSession, type CapturedPage } from '../features/redaction/imageSession';
+import { canFinalizePages, getImageSession, retryPageOcr, retryPageBarcodes, isPageProcessing, needsManualReview,
+  setPagePreview, useImageSession, type CapturedPage } from '../features/redaction/imageSession';
 import { deleteWorkingCopy, saveRedactedPreview } from '../features/redaction/fileCleanup';
 import { processPendingPages } from '../features/redaction/processOcr';
 import { outputSize } from '../features/redaction/redactImage';
@@ -23,6 +24,10 @@ function ocrMessage(page: CapturedPage) {
   if (page.ocrError === 'language') return '한국어 인식을 사용할 수 없어요. 가릴 곳을 직접 확인해 주세요.';
   if (page.ocrError === 'module') return '이 실행 환경에서는 자동 인식을 사용할 수 없어요. 가릴 곳을 직접 확인해 주세요.';
   return '글씨를 읽지 못했어요. 다시 읽거나 가릴 곳을 직접 확인해 주세요.';
+}
+function barcodeMessage(page: CapturedPage) {
+  if (page.manualReviewConfirmed || page.barcodeStatus !== 'failed') return null;
+  return 'QR코드·바코드를 자동으로 확인하지 못했어요. 다시 찾거나 사진에서 직접 가려 주세요.';
 }
 
 // Cached iOS images can emit onLoadStart after onLoad.
@@ -68,14 +73,14 @@ export default function Redact() {
     if (blacking) renderedBlackMasks.current?.();
   }, [blacking]);
   const mounted = useRef(true);
-  const reading = pages.some(page => page.ocrStatus === 'pending' || page.ocrStatus === 'processing');
+  const reading = pages.some(isPageProcessing);
   useEffect(() => {
     mounted.current = true;
     if (!getImageSession().pages.length) router.back();
     return () => { mounted.current = false; renderedBlackMasks.current?.(); };
   }, []);
   useEffect(() => {
-    if (pages.some(page => page.ocrStatus === 'pending')) void processPendingPages();
+    if (pages.some(page => page.ocrStatus === 'pending' || page.barcodeStatus === 'pending')) void processPendingPages();
   }, [pages]);
   useEffect(() => {
     if (!blacking) return;
@@ -131,8 +136,8 @@ export default function Redact() {
   };
   if (reading) return <View style={styles.fill}><View style={styles.overlay}>
     <ActivityIndicator size="large" color={colors.primary}/>
-    <Text style={styles.loadingTitle}>이름과 번호를 찾고 있어요</Text>
-    <Text style={styles.description}>{pages.filter(page => !['pending', 'processing'].includes(page.ocrStatus)).length}/{pages.length}장 읽음 · 휴대폰 안에서 처리해요</Text>
+    <Text style={styles.loadingTitle}>가릴 정보를 찾고 있어요</Text>
+    <Text style={styles.description}>{pages.filter(page => !isPageProcessing(page)).length}/{pages.length}장 확인 · 휴대폰 안에서 처리해요</Text>
   </View></View>;
   const kinds = foundKinds(pages);
   const autoCount = pages.reduce((sum, page) => sum + page.masks.filter(mask => mask.kind !== 'stroke' && mask.source === 'automatic').length, 0);
@@ -141,7 +146,7 @@ export default function Redact() {
   return <View style={styles.fill}>
     <Stack.Screen options={{ gestureEnabled: !blacking, headerBackVisible: !blacking }}/>
     <Screen scrollEnabled={!blacking}>
-      <Text style={styles.title}>이름과 번호를{'\n'}가릴게요</Text>
+      <Text style={styles.title}>개인정보와 코드를{'\n'}가릴게요</Text>
       <Text style={styles.description}>노란 칸을 확인해 주세요.{'\n'}빠진 곳은 직접 가릴 수 있어요.</Text>
       <View style={styles.summary}><Text style={styles.summaryText}>
         {autoCount ? `${pages.length}장에서 ${autoCount}곳을 찾았어요\n(${kinds.slice(0, 4).join(', ')})` : '자동으로 찾은 곳이 없어요.\n사진을 직접 확인해 주세요.'}
@@ -159,13 +164,15 @@ export default function Redact() {
             <MaskLayer masks={page.masks} width={cardWidth} height={height} variant={blacking ? 'black' : 'highlight'}/>
           </View>
           {message ? <Text style={styles.noticeText}>{message}</Text> : null}
+          {barcodeMessage(page) ? <Text style={styles.noticeText}>{barcodeMessage(page)}</Text> : null}
           {['failed', 'empty'].includes(page.ocrStatus) ? <Button label="글씨 다시 읽기" variant="secondary" disabled={blacking} onPress={() => retryPageOcr(page.id)}/> : null}
+          {page.barcodeStatus === 'failed' ? <Button label="QR·바코드 다시 찾기" variant="secondary" disabled={blacking} onPress={() => retryPageBarcodes(page.id)}/> : null}
           <Pressable accessibilityRole="button" disabled={blacking} onPress={() => router.push({ pathname: '/redact-edit', params: { pageId: page.id } })} style={styles.moreButton}>
-            <Text style={styles.moreText}>{['failed', 'empty'].includes(page.ocrStatus) ? '직접 확인하고 가리기' : '＋ 이 장에서 가릴 곳 더 고르기'}</Text>
+            <Text style={styles.moreText}>{needsManualReview(page) ? '직접 확인하고 가리기' : '＋ 이 장에서 가릴 곳 더 고르기'}</Text>
           </Pressable>
         </View>;
       })}
-      <Text style={styles.hint}>손글씨, 바코드·QR은 자동으로 못 찾을 수 있어요.</Text>
+      <Text style={styles.hint}>QR·바코드는 내용과 관계없이 가려요.{'\n'}빠진 개인정보나 코드는 직접 가려 주세요.</Text>
       <Button label="검게 가리기" disabled={blacking || !imagesReady || !canFinalizePages(pages)} onPress={() => void blackOut()}/>
     </Screen>
     {blacking ? <View style={styles.overlay}>
