@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PlanApiError } from '../../api/plans';
 import type { VisitPlan } from '../../types/visitPlan';
 import { applyDateEdits } from './planEdits';
+import { NO_PLAN_ID_MESSAGE, planErrorInfo } from './planErrors';
 import { loadPlan, useDateEdits } from './planStore';
 import { toPlanView, type PlanView } from './viewModel';
 
@@ -22,7 +23,7 @@ export function usePlanView(planId: string | undefined) {
 
   useEffect(() => {
     if (!planId) {
-      setState({ status: 'error', message: '결과를 찾을 수 없어요.' });
+      setState({ status: 'error', message: NO_PLAN_ID_MESSAGE });
       return;
     }
     let cancelled = false;
@@ -31,11 +32,8 @@ export function usePlanView(planId: string | undefined) {
       .then((plan) => !cancelled && setState({ status: 'ready', plan }))
       .catch((e: unknown) => {
         if (cancelled) return;
-        const message =
-          e instanceof PlanApiError
-            ? e.message
-            : '결과를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
-        setState({ status: 'error', message });
+        const info = planErrorInfo(e instanceof PlanApiError ? e.code : null);
+        setState({ status: 'error', message: info.message });
       });
     return () => {
       cancelled = true;

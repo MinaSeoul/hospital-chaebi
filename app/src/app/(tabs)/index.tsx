@@ -1,4 +1,5 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { API_MOCK_MODE } from '../../api/plans';
@@ -15,12 +16,14 @@ import { openSchedule } from '../../features/schedule/openSchedule';
 import { ScheduleRow } from '../../features/schedule/ScheduleRow';
 import { useSchedules, type ScheduleItem } from '../../features/schedule/useSchedules';
 import { colors, radius, spacing, typo } from '../../theme';
+import { listRecoveryRecords } from '../../api/recoveryStore';
 
 /**
  * 홈: 다음 병원 가는 날을 크게 보여 주고, 새 일정(안내문 찍기·직접 입력)을 바로 추가할 수 있다.
  * 위에서 아래로: 인사 → 다음 일정 → 새 일정 추가 → 다가오는 일정 → (일정이 없으면) 지난 일정
  */
 export default function Home() {
+  const [hasRecovery, setHasRecovery] = useState(false);
   const { items, hydrated } = useSchedules();
   const today = todayKey();
 
@@ -30,6 +33,11 @@ export default function Home() {
   const next = upcoming[0];
   const more = upcoming.slice(1, 5);
   const showDev = __DEV__ && API_MOCK_MODE;
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void listRecoveryRecords().then(records => { if (active) setHasRecovery(records.length > 0); });
+    return () => { active = false; };
+  }, []));
 
   return (
     <Screen>
@@ -51,6 +59,14 @@ export default function Home() {
         <AddButton glyph="📷" label="안내문 찍기" hint="병원 안내문을 찍어 일정을 만들어요" onPress={() => router.push('/upload')} />
         <AddButton glyph="✏️" label="직접 입력" hint="날짜와 시간을 직접 입력해 일정을 만들어요" onPress={() => router.push('/add')} />
       </View>
+
+      {hasRecovery ? (
+        <Card style={styles.recovery}>
+          <Text style={styles.recoveryTitle}>처리가 끝나지 않은 안내문이 있어요</Text>
+          <Text style={styles.emptyBody}>자동으로 다시 보내지 않아요. 현재 상태를 먼저 확인해 주세요.</Text>
+          <Button label="처리 상태 확인" variant="secondary" onPress={() => router.push('/redact-complete')} />
+        </Card>
+      ) : null}
 
       {more.length > 0 ? (
         <>
@@ -139,6 +155,8 @@ function AddButton({ glyph, label, hint, onPress }: { glyph: string; label: stri
 }
 
 const styles = StyleSheet.create({
+  recovery: { gap: spacing.sm },
+  recoveryTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
   empty: { gap: 6, alignItems: 'center', paddingVertical: spacing.lg },
   emptyTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
   emptyBody: { textAlign: 'center', fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },

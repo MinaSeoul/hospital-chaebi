@@ -14,7 +14,7 @@ export function createCaptureService(deps: CaptureDependencies) {
   let capturing = false;
 
   async function capture(maxPages = MAX_SCAN_PAGES): Promise<CaptureResult> {
-    if (capturing) throw new Error('이미 문서를 촬영하고 있습니다.');
+    if (capturing) throw new Error('이미 문서를 준비하고 있습니다.');
     if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > MAX_SCAN_PAGES) {
       throw new Error('한 번에 1~5장까지 스캔할 수 있습니다.');
     }
@@ -31,7 +31,7 @@ export function createCaptureService(deps: CaptureDependencies) {
         result.status = 'cancelled';
         return result;
       }
-      if (!scanFiles.length) throw new Error('스캔된 페이지가 없습니다. 다시 촬영해 주세요.');
+      if (!scanFiles.length) throw new Error('스캔된 페이지가 없습니다. 다시 시도해 주세요.');
       if (scanFiles.length > maxPages) throw new Error(`이번에는 ${maxPages}장까지 스캔해 주세요.`);
       for (const [index, uri] of scanFiles.entries()) {
         try {
@@ -43,7 +43,7 @@ export function createCaptureService(deps: CaptureDependencies) {
       result.status = result.failedPages.length ? (result.pages.length ? 'partial' : 'failed') : 'completed';
       return result;
     } catch (error) {
-      failure = new CaptureError(error instanceof Error ? error.message : '문서 촬영에 실패했습니다.');
+      failure = new CaptureError(error instanceof Error ? error.message : '문서를 준비하지 못했습니다.');
       throw failure;
     } finally {
       const removed = await Promise.allSettled(scanFiles.map(async uri => deps.removeScanFile(uri)));

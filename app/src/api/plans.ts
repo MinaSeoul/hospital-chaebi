@@ -4,12 +4,19 @@ import { Platform } from 'react-native';
 import { RequestTimeoutError, withTimeout } from '../utils/withTimeout';
 import { DEFAULT_MOCK_ID, mockPlans } from '../mocks';
 import type { ApiError, VisitPlan } from '../types/visitPlan';
-import { friendlyMessage, readApiError } from './planErrors';
+import { friendlyMessage, hospitalMessage, readApiError } from './planErrors';
+import { isOperationErrorDetail, recoveryMessage, type OperationStatus } from './requestRecovery';
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
 const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
 const USE_MOCK = process.env.EXPO_PUBLIC_USE_MOCK === 'true' || API_BASE_URL === '';
 export class PlanApiError extends Error {
-    constructor(public readonly code: string, message: string, public readonly detail?: unknown, public readonly status?: number) {
+    constructor(
+        public readonly code: string,
+        message: string,
+        public readonly detail?: unknown,
+        public readonly status?: number,
+        public readonly path?: string,
+    ) {
         super(message);
         this.name = 'PlanApiError';
     }
@@ -44,9 +51,17 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
             if (!res.ok) {
                 let err: Partial<ApiError> = {};
                 try { err = readApiError(await res.json()); } catch {}
-                const code = res.status === 404 && init.method !== 'GET'
-                    ? 'server_not_ready' : (err.error_code ?? `http_${res.status}`);
-                throw new PlanApiError(code, friendlyMessage(res.status, code, err.message), { status: res.status, path, ...err }, res.status);
+                const code = res.status === 404 && init.method === 'POST' && !err.error_code
+                    ? 'server_not_ready'
+                    : (err.error_code ?? `http_${res.status}`);
+                const state = isOperationErrorDetail(err.detail) ? err.detail.state : null;
+                const message = Array.isArray(err.detail)
+                    ? '보낸 내용이 올바르지 않아요. 사진과 입력 내용을 확인해 주세요.'
+                    : hospitalMessage(res.status, code, err.message)
+                        ?? recoveryMessage(code, state)
+                        ?? err.message
+                        ?? friendlyMessage(res.status, code, err.message);
+                throw new PlanApiError(code, message, err.detail, res.status, path);
             }
             return (await res.json()) as T;
         }, REQUEST_TIMEOUT_MS);
@@ -74,6 +89,9 @@ export type DocumentOcrResult = {
 };
 export function getDocumentOcr(documentId: string): Promise<DocumentOcrResult> {
     return request(`/api/documents/${encodeURIComponent(documentId)}`, { method: 'GET' });
+}
+export function getOperation(operationId: string): Promise<OperationStatus> {
+    return request(`/api/operations/${encodeURIComponent(operationId)}`, { method: 'GET' });
 }
 export async function sendDocument(files: RedactedPageFile[], documentType?: DocumentType): Promise<string> {
     const form = new FormData();

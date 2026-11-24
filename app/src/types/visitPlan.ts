@@ -12,7 +12,28 @@ type Loose<T extends string> = T | (string & {});
 
 export type ItemStatus = Loose<'extracted' | 'ambiguous'>;
 
-export type ReviewReason = Loose<'insufficient_evidence' | 'unclear_event_link'>;
+export type ReviewReason = Loose<
+  | 'insufficient_evidence'
+  | 'unclear_event_link'
+  | 'incomplete'
+  | 'ambiguous'
+  | 'illegible'
+  | 'masked'
+  | 'cropped'
+  | 'conflict'
+  | 'invalid_format'
+  | 'low_confidence'
+>;
+
+/** 값이 두 가지 이상으로 읽힐 때 남기는 후보 (v1.1 선택 필드). 값이 갈리면 값은 null이고 후보만 온다. */
+export type CandidateMark = Loose<'printed' | 'handwritten' | 'checkbox' | 'crossed_out' | 'unknown'>;
+
+export interface Candidate {
+  value: string | null;
+  raw_text: string | null;
+  mark: CandidateMark;
+  evidence_ids: string[];
+}
 
 /** 추출된 모든 값(필드·시각·안내·문의처)이 공통으로 가지는 메타데이터 */
 export interface ExtractionMeta {
@@ -21,14 +42,6 @@ export interface ExtractionMeta {
   evidence_ids: string[];
   needs_review: boolean;
   review_reason: ReviewReason | null;
-}
-
-/** 서버의 선택적 후보 확장. JSON v1.1 확정을 의미하지 않는다. */
-export interface Candidate {
-  value: string | null;
-  raw_text: string | null;
-  mark: Loose<'printed' | 'handwritten' | 'checkbox' | 'crossed_out' | 'unknown'>;
-  evidence_ids: string[];
 }
 
 export interface Field extends ExtractionMeta {

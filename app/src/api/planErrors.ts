@@ -11,6 +11,16 @@ export function readApiError(value: unknown): Partial<ApiError> {
     };
 }
 
+/** Guidance for the two known hospital errors; only for a 422 with a usable server message. */
+export function hospitalMessage(status: number, code: string, serverMessage?: unknown): string | null {
+    if (status !== 422 || typeof serverMessage !== 'string' || !serverMessage.trim()) return null;
+    if (code === 'hospital_mismatch')
+        return '서로 다른 병원의 안내문이 포함되어 있어. 병원별로 나누어 보내줘.';
+    if (code === 'hospital_unconfirmed')
+        return '병원명을 확인하기 어려워. 안내문을 한 장씩 보내줘.';
+    return null;
+}
+
 /** Existing status messages, with only the two known hospital errors specialized. */
 export function friendlyMessage(status: number, code: string, serverMessage?: unknown): string {
     if (status === 401 || status === 403)
@@ -22,12 +32,8 @@ export function friendlyMessage(status: number, code: string, serverMessage?: un
     if (status === 410)
         return '보관 기간이 지났거나 결과가 없어 열 수 없어요. 담당자에게 알려 주세요.';
     if (status === 422) {
-        if (typeof serverMessage === 'string' && serverMessage.trim()) {
-            if (code === 'hospital_mismatch')
-                return '서로 다른 병원의 안내문이 포함되어 있어. 병원별로 나누어 보내줘.';
-            if (code === 'hospital_unconfirmed')
-                return '병원명을 확인하기 어려워. 안내문을 한 장씩 보내줘.';
-        }
+        const hospital = hospitalMessage(status, code, serverMessage);
+        if (hospital) return hospital;
         return code === 'http_422'
             ? '보낼 내용이 올바르지 않아요. 안내문을 확인해 주세요.'
             : '이전 분석 상태를 확인해야 해요. 같은 사진을 반복해서 보내지 말고 담당자에게 알려 주세요.';

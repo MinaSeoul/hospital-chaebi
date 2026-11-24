@@ -10,9 +10,10 @@ from zipfile import ZipFile, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_FILES = (
     'requirements.txt', 'server/requirements.txt', 'server/requirements-ocr.txt',
+    'server/requirements-speech.txt', 'server/requirements-whisper.txt',
     'server/__init__.py', 'server/main.py',
     'server/routers/documents.py', 'server/routers/plans.py',
-    'server/routers/operations.py',
+    'server/routers/operations.py', 'server/routers/speech.py',
     'server/schemas/visit_plan.py', 'server/services/__init__.py',
     'server/services/blob.py', 'server/services/custom_fields.py',
     'server/services/document_analysis.py', 'server/services/document_intelligence.py',
@@ -21,6 +22,8 @@ RUNTIME_FILES = (
     'server/services/plan_inputs.py', 'server/services/plan_repository.py',
     'server/services/vision.py',
     'server/services/operations.py',
+    'server/services/speech.py', 'server/services/speech_azure.py',
+    'server/services/speech_tts.py', 'server/services/speech_whisper.py',
     'schema/examples/EX_NORMAL_001_v1_final_evidence_review.json',
 )
 
@@ -51,6 +54,7 @@ def package(output: Path):
         shutil.copytree(ROOT/'eval', destination/'eval', ignore=shutil.ignore_patterns('__pycache__'))
         (destination/'tools').mkdir()
         shutil.copyfile(ROOT/'tools/run_offline_checks.py', destination/'tools/run_offline_checks.py')
+        shutil.copyfile(ROOT/'tools/backfill_upload_retention_tags.py', destination/'tools/backfill_upload_retention_tags.py')
         completed = subprocess.run(
             [sys.executable, '-B', '-X', 'utf8', str(destination/'tools/run_offline_checks.py')],
             cwd=destination, capture_output=True, text=True, encoding='utf-8', timeout=180,

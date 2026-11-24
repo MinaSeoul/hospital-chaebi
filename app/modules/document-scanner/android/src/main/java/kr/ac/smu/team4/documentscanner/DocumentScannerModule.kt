@@ -47,6 +47,18 @@ class DocumentScannerModule : Module() {
       startScan(maxPages, promise)
     }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("detectDocument") { uri: String, promise: Promise ->
+      enqueue(promise) { AlbumDocumentImage(context.cacheDir).detect(uri) }
+    }
+
+    AsyncFunction("rectifyDocument") { uri: String, corners: List<List<Double>>, promise: Promise ->
+      enqueue(promise) { AlbumDocumentImage(context.cacheDir).rectify(uri, corners) }
+    }
+
+    AsyncFunction("rotateDocument") { uri: String, promise: Promise ->
+      enqueue(promise) { AlbumDocumentImage(context.cacheDir).rotate(uri) }
+    }
+
     AsyncFunction("removeScanFile") { uri: String, promise: Promise ->
       enqueue(promise) { DocumentFiles(context.cacheDir).removeScan(uri); null }
     }
@@ -120,8 +132,8 @@ class DocumentScannerModule : Module() {
         .setGalleryImportAllowed(false)
         .setPageLimit(maxPages)
         .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-        // 필기·체크표시 보존을 위해 이미지 정리와 필터 기능을 사용하지 않는다.
-        .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE)
+        // 필터는 제공하고 얼룩·손가락 제거 기능은 제외한다.
+        .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE_WITH_FILTER)
         .build()
       GmsDocumentScanning.getClient(options).getStartScanIntent(activity)
         .addOnSuccessListener { sender ->
@@ -129,7 +141,7 @@ class DocumentScannerModule : Module() {
           try {
             scanLauncher?.launch(IntentSenderRequest.Builder(sender).build())
           } catch (_: Exception) {
-            failScan("카메라 화면을 열지 못했습니다. 다시 시도해 주세요.")
+            failScan("스캔 화면을 열지 못했습니다. 다시 시도해 주세요.")
           }
         }
         .addOnFailureListener {

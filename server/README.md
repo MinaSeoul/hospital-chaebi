@@ -118,6 +118,60 @@ python -B tools/package_api.py --output data/build/hospitalchaebi-api.zip
 
 Windows에서 asyncio wakeup-pipe 생성의 일시적 WinError 10014만 최대 20회 재시도합니다. 외부 API 재시도나 실패 테스트 건너뛰기는 없습니다. 재시도 횟수와 외부 네트워크 시도 횟수를 출력합니다. Linux CI에서는 이 Windows 분기가 사용되지 않습니다.
 
+## 읽어주기 (TTS)
+
+`POST /api/speech/tts`: JSON `{ "text": "...", "rate": "slow" | "normal" | "fast", "voice": "female" | "male" }`와 `X-API-Key` 전달. 응답은 `audio/mpeg`(mp3, 24kHz·48kbps 모노).
+
+| 항목 | 내용 |
+| --- | --- |
+| `text` | 필수. 앞뒤 공백 제거 후 1~500자 |
+| `rate` | 기본 `normal`. SSML prosody로 `slow` -30%, `normal` -15%, `fast` 0% (Speech Studio 기준 x0.7, x0.85, x1). 어르신 대상이라 기본도 느리게 읽는다 |
+| `voice` | 기본 `female` |
+| `SPEECH_KEY`, `SPEECH_REGION` | STT와 같은 값. `STT_PROVIDER`와 상관없이 TTS는 Azure를 사용 |
+| `TTS_VOICE_FEMALE`, `TTS_VOICE_MALE` | 기본 `ko-KR-JiMinNeural`, `ko-KR-GookMinNeural`. Azure 신경망 음성 이름 형식(`ko-KR-…Neural`)만 허용 |
+
+같은 문장·목소리·속도는 서버 메모리에 보관한 mp3를 다시 보낸다(최대 256개·32MB, 재시작 시 비움). 캐시 키는 해시로만 보관하며, 실패한 결과는 보관하지 않는다.
+응답 헤더 `X-TTS-Cache`(`hit`/`miss`), `X-TTS-Voice`. 문장에 일정 정보가 들어가므로 `Cache-Control: no-store`.
+
+```powershell
+curl.exe -X POST http://127.0.0.1:8000/api/speech/tts -H "X-API-Key: <API_KEY>" -H "Content-Type: application/json" -d "{\"text\":\"내일 오전 9시에 채혈실로 가세요.\"}" -o speech.mp3
+```
+
+실패 시 `error_code`, `message`, `detail`을 반환한다. 앱은 200이 아니면 기기 음성으로 대체한다.
+
+| HTTP | `error_code` | 상황 |
+| --- | --- | --- |
+| 400 | `text_required`, `invalid_rate`, `invalid_voice` | 빈 문장, 지원하지 않는 속도·목소리 |
+| 413 | `text_too_long` | 500자 초과 |
+| 429 | `tts_quota_exceeded` | Azure 사용량 한도 초과(무료 등급 소진 포함) |
+| 502 | `tts_failed` | Azure 합성 실패·취소 |
+| 503 | `tts_not_configured`, `tts_dependency_missing` | 키·지역·목소리 설정 누락, Azure 인증 실패, SDK 미설치 |
+| 504 | `tts_timeout` | 30초 초과 |
+
+`TTS_VOICE_FEMALE`·`TTS_VOICE_MALE`은 선택 항목이라 `.env.example`에 없다. 목소리를 바꿀 때만 `.env` 또는 App Service 환경 변수에 추가한다.
+
+### 앱에서 듣기
+
+듣기 화면(`app/src/app/result/[planId]/read.tsx`)은 서버 음성을 먼저 쓰고, 안 되면 기기 음성(`expo-speech`)으로 읽는다.
+
+| 상황 | 동작 |
+| --- | --- |
+| 200 | Azure 음성 재생. 여성·남성, 천천히·보통·빠르게 선택 가능 |
+| 5초 안에 응답 없음, 네트워크 오류, 502, 504 | 그 문장만 기기 음성. 다음 문장은 다시 서버 음성 시도 |
+| 401, 429, 503, `EXPO_PUBLIC_API_BASE_URL` 없음 | 화면을 나갈 때까지 기기 음성만 사용. 여성·남성 버튼 대신 "휴대폰 기본 음성으로 읽어요" 표시 |
+
+- 읽는 중에 속도·목소리를 바꾸면 지금 문장을 새 설정으로 처음부터 다시 읽는다.
+- 기기 음성은 휴대폰에 있는 한국어 기본 음성을 쓴다. 고음질(향상된) 한국어 음성을 내려받은 휴대폰은 그 음성을 쓴다. 남성 음성은 고를 수 없다.
+- mp3 재생에 `expo-audio`를 쓰므로 처음 받았을 때 개발 빌드를 다시 설치한다.
+
+실기기 확인: API 서버를 `--host 0.0.0.0`으로 실행하고 `app/.env.local`에 아래처럼 지정한다. `EXPO_PUBLIC_USE_MOCK=true`면 일정은 예시 데이터를 쓰고 음성만 서버로 보낸다. 값을 바꾼 뒤 `npx expo start --dev-client --clear`로 Metro를 다시 시작한다.
+
+```dotenv
+EXPO_PUBLIC_API_BASE_URL=http://<PC의 같은 네트워크 IP>:8000
+EXPO_PUBLIC_API_KEY=<서버 API_KEY와 같은 값>
+EXPO_PUBLIC_USE_MOCK=true
+```
+
 ## 상태·원문 검증 정책
 
 - 전체 OCR 실패, OCR 없는 실패 페이지, 이미지 누락/식별 불일치는 Vision 호출 전에 409로 중단합니다. 부분 결과를 조용히 누락하지 않습니다.

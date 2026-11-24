@@ -19,7 +19,7 @@ export const PII_LABELS: {
     { kind: 'rrn', words: ['주민번호', '주민등록번호'] },
     { kind: 'birth', words: ['생년월일', '출생일'] },
     { kind: 'age_sex', words: ['연령', '나이', '성별', '나이성별', '성별나이', 'SA'] },
-    { kind: 'phone', words: ['연락처', '연락가능한번호', '휴대폰', '휴대전화', '핸드폰'] },
+    { kind: 'phone', words: ['연락처', '연락가능한번호', '휴대폰', '휴대전화', '핸드폰', '자택전화', '집전화', '자택전화번호', '집전화번호'] },
     { kind: 'address', words: ['주소', '자택주소', '집주소'] },
     { kind: 'card', words: ['카드번호', '승인번호'] },
     { kind: 'diagnosis', words: ['임상소견', '진단명', '상병명'] },
@@ -40,7 +40,10 @@ export const NOT_NAME_WORDS = ['오픈카드', '재진', '초진', '신환', '�
 export const GLUED_NAME_EXCLUDE = ['이름'];
 export const NOT_NAME_SUFFIXES = ['과', '센터', '실', '병원', '병동', '층', '관', '팀', '부'];
 export const LABEL_BULLET = /^[1lIㅣ|ㆍ]/;
-export const HOSPITAL_ADDRESS_CONTEXT = /(병원|의료원|센터|오시는\s*길|약도|응급실|대표|전화|TEL|☎|(?:^|\D)0[2-9]\d?-\d{3,4}-\d{4})/i;
+// 병원에서만 쓰는 단어. 주소와 같은 줄과 위아래 줄에서 본다. '병원등록번호' 같은 환자 칸 이름은 제외한다.
+export const HOSPITAL_ONLY_CONTEXT = /(병원(?!\s*등록\s*번호)|의료원|센터|오시는\s*길|약도|응급실|대표\s*(?:번호|전화))/;
+// 전화 단서. 환자 칸에도 집 전화가 있으므로 같은 줄에서만, 환자 칸 이름이 없을 때만 본다.
+export const HOSPITAL_PHONE_CONTEXT = /(전화|TEL|☎|(?:^|\D)0[2-9]\d?-\d{3,4}-\d{4})/i;
 export const RE_RRN = /(?:^|\D)\d{2}(?:0[1-9]|1[0-2]|\*\*)(?:0[1-9]|[12]\d|3[01]|\*\*)\s*-\s*[1-4*]/;
 export const RE_MOBILE = /01[016789][-\s.)]?\d{3,4}[-\s.]?\d{4}/;
 export const PHONE_SAFE_CONTEXT = /(대표|문의|예약|콜센터|상담|변경|ARS)/;

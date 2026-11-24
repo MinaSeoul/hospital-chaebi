@@ -38,4 +38,8 @@ export type LocalImage = {
     uri: string;
     width: number;
     height: number;
+    orientation?: {
+        degrees: 0 | 90 | 180 | 270;
+        status: 'upright' | 'rotated' | 'uncertain' | 'manual';
+    };
 };
