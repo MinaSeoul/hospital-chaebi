@@ -1,0 +1,196 @@
+"""Real PNG/OCR conversion/Vision builder/Blob repositories; network boundaries only."""
+import copy
+import json
+import os
+from io import BytesIO
+from pathlib import Path
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from unittest import TestCase
+from unittest.mock import AsyncMock, patch
+
+from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError, ServiceRequestError
+from fastapi.testclient import TestClient
+from openai.types.chat import ChatCompletion
+from PIL import Image
+
+from server.main import create_app
+from server.services.blob import load_document
+from server.services.plan_inputs import load_document_input, DocumentNotReady, InputsUnavailable
+from server.services.plan_repository import claim_plan_request, PlanRequestInProgress
+from server.services.operations import OperationError
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+from server.tests.storage_fakes import MemoryContainer
+
+
+class OfflineIntegrationTests(TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {
+            'API_KEY': 'synthetic-app-test', 'DI_KEY': 'synthetic-di-test',
+            'DI_ENDPOINT': 'https://example.invalid/',
+            'AZURE_OPENAI_ENDPOINT': 'https://example.invalid/',
+            'AZURE_OPENAI_KEY': 'synthetic-vision-test',
+            'AZURE_OPENAI_DEPLOYMENT': 'synthetic-offline',
+        }))
+        self.uploads, self.results = MemoryContainer(), MemoryContainer()
+        self.enterContext(patch('server.services.blob._uploads_container', return_value=self.uploads))
+        self.enterContext(patch('server.services.plan_repository._results_container', return_value=self.results))
+        self.raw = json.loads((ROOT/'eval/fixtures/appointment_sample.layout.json').read_text(encoding='utf-8'))
+        self.ocr = self.enterContext(patch('server.services.document_analysis.analyze_layout', new_callable=AsyncMock, return_value=self.raw))
+        response = json.loads((ROOT/'server/tests/fixtures/vision_chat_completion.synthetic.json').read_text(encoding='utf-8'))['response']
+        # Keep the real SDK client, real interpret_document, and real messages.
+        self.completion = self.enterContext(patch('openai.resources.chat.completions.Completions.create',
+            return_value=ChatCompletion.model_validate(response)))
+        self.client = self.enterContext(TestClient(create_app(), raise_server_exceptions=False))
+        self.headers = {'X-API-Key': 'synthetic-app-test'}
+
+    def upload(self):
+        response = self.client.post('/api/documents', headers=self.headers, files=[
+            ('files', ('synthetic.png', (ROOT/'eval/fixtures/appointment_sample.png').read_bytes(), 'image/png'))])
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def plan(self, document_id):
+        return self.client.post('/api/plans', headers=self.headers, json={'document_ids': [document_id]})
+
+    def update_document(self, document):
+        self.uploads.files[f"{document['document_id']}/ocr.json"] = json.dumps(document).encode()
+
+    def test_png_to_saved_plan_and_idempotent_get(self):
+        document = self.upload()
+        self.assertEqual(load_document(document['document_id']), document)
+        normalized = self.ocr.call_args.args[0]
+        with Image.open(BytesIO(normalized)) as image:
+            self.assertEqual(image.format, 'JPEG')
+            self.assertEqual(image.size, (1200, 1600))
+        response = self.plan(document['document_id'])
+        self.assertEqual(response.status_code, 200)
+        plan = response.json()
+        self.assertNotEqual(plan['document_id'], document['document_id'])
+        self.assertEqual(plan['document']['pages'][0]['masked_image_id'], document['pages'][0]['file_id'])
+        self.assertEqual(plan['events'][0]['fields']['date']['value'], '2026-11-25')
+        self.assertIn('candidates', plan['events'][0]['fields']['date'])
+        self.assertEqual([t['kind'] for t in plan['events'][0]['times']], ['appointment', 'arrive_by'])
+        content = self.completion.call_args.kwargs['messages'][1]['content']
+        self.assertIn('E3', content[0]['text'])
+        self.assertTrue(content[-1]['image_url']['url'].startswith('data:image/jpeg;base64,'))
+        read = self.client.get('/api/plans/'+plan['document_id'], headers=self.headers)
+        self.assertEqual(read.json(), plan)
+        again = self.plan(document['document_id'])
+        self.assertEqual(again.json(), plan)
+        self.assertEqual(self.completion.call_count, 1)
+        self.assertEqual(self.ocr.await_count, 1)
+        replay_upload = self.upload()
+        self.assertEqual(replay_upload, document)
+        self.assertEqual(self.ocr.await_count, 1)
+
+    def test_pending_upload_claim_does_not_start_ocr(self):
+        from server.services.blob import claim_document_request
+        from server.routers.documents import _jpeg_and_size
+        normalized = _jpeg_and_size((ROOT/'eval/fixtures/appointment_sample.png').read_bytes())
+        claim_document_request([normalized], None)
+        response = self.client.post('/api/documents', headers=self.headers, files=[
+            ('files', ('synthetic.png', (ROOT/'eval/fixtures/appointment_sample.png').read_bytes(), 'image/png'))])
+        self.assertEqual(response.status_code, 409)
+        self.ocr.assert_not_called()
+
+    def test_pending_claim_prevents_another_paid_call(self):
+        document = self.upload()
+        claim_plan_request([document['document_id']])
+        self.assertEqual(self.plan(document['document_id']).status_code, 409)
+        self.completion.assert_not_called()
+
+    def test_concurrent_claims_have_one_winner(self):
+        document = self.upload()
+        def claim():
+            try:
+                claim_plan_request([document['document_id']])
+                return 'claimed'
+            except OperationError:
+                return 'pending'
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(lambda _: claim(), range(2)))
+        self.assertCountEqual(outcomes, ['claimed', 'pending'])
+        self.completion.assert_not_called()
+
+    def test_failed_ocr_upload_replay_does_not_call_ocr_again(self):
+        self.ocr.side_effect = ServiceRequestError('synthetic provider failure')
+        def post():
+            return self.client.post('/api/documents', headers=self.headers, files=[
+                ('files', ('synthetic.png', (ROOT/'eval/fixtures/appointment_sample.png').read_bytes(), 'image/png'))])
+        self.assertEqual(post().status_code, 502)
+        self.assertEqual(post().status_code, 502)
+        self.assertEqual(self.ocr.await_count, 1)
+
+    def test_malformed_image_identity_is_not_sent_to_vision(self):
+        document = self.upload()
+        document['pages'][0]['ocr_input']['image'] = ['invalid']
+        self.update_document(document)
+        self.assertEqual(self.plan(document['document_id']).status_code, 409)
+        self.completion.assert_not_called()
+
+    def test_openapi_contains_document_binary_upload_and_plan_creation(self):
+        schema = self.client.get('/openapi.json').json()
+        self.assertIn('post', schema['paths']['/api/plans'])
+        self.assertIn('get', schema['paths']['/api/documents/{document_id}'])
+        body = schema['paths']['/api/documents']['post']['requestBody']['content']['multipart/form-data']['schema']
+        value = schema['components']['schemas'][body['$ref'].split('/')[-1]]['properties']['files']
+        self.assertEqual(value['items']['format'], 'binary')
+
+    def test_failed_vision_attempt_is_not_automatically_repeated(self):
+        document = self.upload()
+        self.completion.return_value.choices[0].finish_reason = 'length'
+        self.assertEqual(self.plan(document['document_id']).status_code, 502)
+        self.assertEqual(self.plan(document['document_id']).status_code, 422)
+        self.assertEqual(self.completion.call_count, 1)
+
+    def test_missing_image_prevents_vision(self):
+        document = self.upload()
+        del self.uploads.files[document['pages'][0]['image_ref'].removeprefix('uploads/')]
+        self.assertEqual(self.plan(document['document_id']).status_code, 409)
+        self.completion.assert_not_called()
+
+    def test_failed_ocr_prevents_vision(self):
+        document = self.upload()
+        document['processing_status'] = 'failed'
+        self.update_document(document)
+        self.assertEqual(self.plan(document['document_id']).status_code, 409)
+        self.completion.assert_not_called()
+
+    def test_partial_ocr_keeps_candidates_and_requires_review(self):
+        document = self.upload()
+        document['processing_status'] = 'partial'
+        document['pages'][0]['processing_status'] = 'partial'
+        self.update_document(document)
+        response = self.plan(document['document_id'])
+        self.assertEqual(response.status_code, 200)
+        value = response.json()['events'][0]['fields']['date']
+        self.assertTrue(value['needs_review'])
+        self.assertIn('candidates', value)
+
+    def test_partial_with_failed_page_prevents_vision(self):
+        document = self.upload()
+        document['processing_status'] = 'partial'
+        document['pages'][0].update(processing_status='failed', ocr_input=None, error={'code': 'ocr_failed'})
+        self.update_document(document)
+        self.assertEqual(self.plan(document['document_id']).status_code, 409)
+        self.completion.assert_not_called()
+
+    def test_blob_read_failure_is_503_and_sanitized(self):
+        document = self.upload()
+        with patch('server.services.blob.load_upload', side_effect=ServiceRequestError('private sentinel')):
+            response = self.plan(document['document_id'])
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn('private sentinel', response.text)
+        self.completion.assert_not_called()
+
+    def test_save_failure_blocks_success_and_paid_retry(self):
+        document = self.upload()
+        with patch('server.routers.plans.save_plan', side_effect=ServiceRequestError('private sentinel')):
+            response = self.plan(document['document_id'])
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(self.plan(document['document_id']).status_code, 200)
+        self.assertEqual(self.completion.call_count, 1)

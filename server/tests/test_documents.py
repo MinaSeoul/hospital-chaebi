@@ -4,14 +4,15 @@ import secrets
 import unittest
 from io import BytesIO
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
+from server.tests.storage_fakes import UnitClaim
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from server.main import create_app
-from server.services.blob import load_upload, save_upload
+from server.services.blob import RETENTION_TAGS, load_upload, save_document, save_upload
 
 
 def image_bytes(format_name: str = 'JPEG', size: tuple[int, int] = (24, 16)) -> bytes:
@@ -32,6 +33,7 @@ class DocumentApiTests(unittest.TestCase):
         self.client = TestClient(create_app(), raise_server_exceptions=False)
         self.addCleanup(self.client.close)
         self.headers = {'X-API-Key': self.key}
+        self.enterContext(patch('server.routers.documents.claim_document_request', return_value=UnitClaim(str(uuid4()))))
 
     def assert_error(self, response, status: int, code: str) -> None:
         self.assertEqual(response.status_code, status)
@@ -39,7 +41,7 @@ class DocumentApiTests(unittest.TestCase):
         self.assertIsInstance(response.json()['message'], str)
         self.assertEqual(set(response.json()), {'error_code', 'message', 'detail'})
 
-    @patch('server.services.document_analysis.save_document')
+    @patch('server.services.blob.save_document')
     @patch('server.services.document_analysis.analyze_layout')
     @patch('server.services.document_analysis.save_upload')
     def test_uploads_pages_in_order(self, save_upload_mock, analyze_mock, save_document_mock) -> None:
@@ -134,13 +136,25 @@ class BlobServiceTests(unittest.TestCase):
         self.assertEqual(call.kwargs['data'], b'jpeg-data')
         self.assertFalse(call.kwargs['overwrite'])
         self.assertEqual(call.kwargs['content_settings'].content_type, 'image/jpeg')
+        self.assertEqual(call.kwargs['tags'], RETENTION_TAGS)
         self.assertNotIn('metadata', call.kwargs)
+
+    @patch('server.services.blob._uploads_container')
+    def test_save_document_adds_payload_retention_tag(self, container_mock) -> None:
+        document_id = str(uuid4())
+        save_document({'document_id': document_id, 'pages': []})
+
+        call = container_mock.return_value.upload_blob.call_args
+        self.assertEqual(call.kwargs['name'], f'{document_id}/ocr.json')
+        self.assertEqual(call.kwargs['tags'], RETENTION_TAGS)
 
     @patch('server.services.blob._uploads_container')
     def test_load_upload_reads_bytes(self, container_mock) -> None:
         container_mock.return_value.download_blob.return_value.readall.return_value = b'image'
 
-        self.assertEqual(load_upload('uploads/document-id/p01.jpg'), b'image')
+        with patch('server.services.operations.check_result_retention') as retention:
+            self.assertEqual(load_upload('uploads/document-id/p01.jpg'), b'image')
+        retention.assert_called_once_with(container_mock.return_value, 'ocr', 'document-id')
         container_mock.return_value.download_blob.assert_called_once_with('document-id/p01.jpg')
 
 

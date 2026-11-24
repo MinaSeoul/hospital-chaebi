@@ -1,10 +1,150 @@
+import logging
+import time
+import threading
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from azure.core.exceptions import AzureError
 
 from ..schemas.visit_plan import ApiError, VisitPlan
-from ..services.plan_repository import PlanNotFoundError, PlanRepositoryError, get_plan
+from ..services.plan_builder import build_plan, HospitalMergeError, HOSPITAL_MERGE_POLICY
+from ..services.operations import OperationError
+from ..services.plan_inputs import (
+    DocumentNotFound, DocumentNotReady, InputsNotConfigured, InputsUnavailable, load_document_input,
+)
+from ..services.plan_repository import (
+    PlanNotFoundError, PlanRepositoryError, PlanStoreNotConfigured, get_plan, save_plan,
+    PlanRequestInProgress, claim_plan_request,
+)
+from ..services.vision import VisionFailed, VisionNotConfigured, create_client, interpret_document
 
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/plans', tags=['plans'])
+MAX_DOCUMENTS = 10
+# 배포 TPM(분당 토큰)과 RPM이 낮아서 동시에 2건까지만 부른다.
+VISION_CONCURRENCY = 2
+_vision_slots = threading.BoundedSemaphore(VISION_CONCURRENCY)
+REQUEST_BUDGET_SECONDS = 75
+
+
+class VisionBusy(RuntimeError):
+    pass
+
+
+def _interpret_with_budget(document, client, deadline, start_calls):
+    remaining = deadline - time.perf_counter()
+    if remaining <= 0:
+        raise FutureTimeout
+    if not _vision_slots.acquire(blocking=False):
+        raise VisionBusy
+    try:
+        bounded_client = client.with_options(timeout=remaining, max_retries=0)
+        start_calls()
+        return interpret_document(document, bounded_client)
+    finally:
+        _vision_slots.release()
+
+
+class CreatePlanRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    document_ids: list[str] = Field(min_length=1, max_length=MAX_DOCUMENTS)
+
+
+@router.post(
+    '',
+    response_model=VisitPlan,
+    response_model_exclude_unset=True,
+    responses={code: {'model': ApiError} for code in (401, 404, 409, 422, 502, 503, 504)},
+)
+def create_plan(request: CreatePlanRequest) -> VisitPlan:
+    document_ids = list(dict.fromkeys(request.document_ids))
+    started = time.perf_counter()
+
+    claim = None
+    try:
+        # Reuse completed/staged results BEFORE reading images or paying again.
+        claim = claim_plan_request(document_ids)
+        plan_id, existing = claim
+        if existing is not None:
+            return existing
+        documents = [load_document_input(document_id) for document_id in document_ids]
+        client = create_client()
+        deadline = started + REQUEST_BUDGET_SECONDS
+        call_lock = threading.Lock()
+        call_marked = False
+        def start_calls():
+            nonlocal call_marked
+            with call_lock:
+                if not call_marked:
+                    claim.start()
+                    call_marked = True
+        pool = ThreadPoolExecutor(max_workers=VISION_CONCURRENCY)
+        try:
+            futures = [pool.submit(_interpret_with_budget, document, client, deadline, start_calls) for document in documents]
+            results = [future.result(timeout=max(0, deadline - time.perf_counter())) for future in futures]
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+        plan = build_plan(plan_id=plan_id, results=results,
+            page_counts=[len(document.pages) for document in documents],
+            file_ids=[[page.file_id for page in document.pages] for document in documents])
+    except Exception as exc:
+        if claim is not None:
+            try:
+                if isinstance(exc, HospitalMergeError):
+                    claim.reject(exc.code)
+                else:
+                    claim.failed()
+            except AzureError:
+                if isinstance(exc, HospitalMergeError):
+                    try:
+                        claim.failed()
+                    except AzureError:
+                        pass
+                    raise OperationError(503, 'hospital_validation_record_failed', claim.operation_id, 'uncertain') from None
+        if isinstance(exc, HospitalMergeError):
+            raise OperationError(422, exc.code, claim.operation_id, 'rejected') from None
+        if isinstance(exc, OperationError):
+            raise
+        if isinstance(exc, DocumentNotFound):
+            raise HTTPException(status_code=404, detail='안내문 인식 결과를 찾을 수 없습니다.') from None
+        if isinstance(exc, DocumentNotReady):
+            raise HTTPException(status_code=409, detail='안내문 인식이 아직 끝나지 않았습니다.') from None
+        if isinstance(exc, FutureTimeout):
+            raise HTTPException(status_code=504, detail='안내문 해석 시간이 초과되었습니다.') from None
+        if isinstance(exc, VisionBusy):
+            raise HTTPException(status_code=503, detail='다른 안내문을 처리 중입니다. 잠시 후 다시 보내 주세요.') from None
+        if isinstance(exc, VisionFailed):
+            raise HTTPException(status_code=502, detail='안내문 내용을 해석하지 못했습니다.') from None
+        if isinstance(exc, (InputsNotConfigured, InputsUnavailable, PlanStoreNotConfigured,
+                            VisionNotConfigured, AzureError, PlanRepositoryError)):
+            raise HTTPException(status_code=503, detail='분석 서비스 또는 저장소 설정을 확인해 주세요.') from None
+        raise
+
+    staged = False
+    try:
+        # Checkpoint validated data before final publication, for storage-only recovery.
+        claim.stage(plan.model_dump(mode='json', exclude_unset=True),
+                    result_policy=HOSPITAL_MERGE_POLICY if len(document_ids) > 1 else None)
+        staged = True
+        save_plan(plan)
+        claim.complete()
+    except Exception as exc:
+        try:
+            claim.failed()
+        except AzureError:
+            pass
+        logger.error('Plan persistence failed error=%s', type(exc).__name__)
+        raise OperationError(503, 'result_persistence_pending', claim.operation_id,
+                             'persisting' if staged else 'uncertain', staged) from None
+
+    logger.info(
+        'Plan created plan_id=%s documents=%d seconds=%.2f tokens=%s',
+        plan.document_id, len(documents), time.perf_counter() - started,
+        sum(result.usage.get('total_tokens') or 0 for result in results),
+    )
+    return plan
 
 
 @router.get(

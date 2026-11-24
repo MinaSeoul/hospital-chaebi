@@ -1,6 +1,5 @@
 from io import BytesIO
 from typing import Annotated
-from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -9,9 +8,9 @@ from fastapi.responses import JSONResponse
 from pydantic import WithJsonSchema
 from starlette.concurrency import run_in_threadpool
 
-from ..services.blob import BlobNotConfigured, load_document
+from ..services.blob import BlobNotConfigured, DocumentRequestInProgress, claim_document_request, load_document, publish_document
 from ..services.document_analysis import analyze_document
-from ..services.document_intelligence import OcrNotConfigured
+from ..services.document_intelligence import OcrNotConfigured, layout_settings
 
 
 router = APIRouter(prefix='/api/documents', tags=['documents'])
@@ -57,9 +56,23 @@ async def create_document(
             raise HTTPException(status_code=413, detail='사진 한 장은 10MB 이하여야 합니다.')
         validated.append(await run_in_threadpool(_jpeg_and_size, data))
 
-    document_id = str(uuid4())
+    claim = None
     try:
-        result = await analyze_document(document_id, document_type, validated)
+        layout_settings()
+        claim = await run_in_threadpool(claim_document_request, validated, document_type)
+        document_id, result = claim
+        if result is None:
+            try:
+                result = await analyze_document(document_id, document_type, validated,
+                    before_ocr=claim.start, persist=lambda value: publish_document(claim, value))
+            except Exception:
+                try:
+                    await run_in_threadpool(claim.failed)
+                except AzureError:
+                    pass  # durable calling record still prohibits AI replay
+                raise
+    except DocumentRequestInProgress:
+        raise HTTPException(status_code=409, detail='이 안내문은 처리 중이거나 이전 요청 확인이 필요합니다.') from None
     except (BlobNotConfigured, OcrNotConfigured):
         raise HTTPException(status_code=503, detail='문서 인식 또는 저장소 설정이 필요합니다.') from None
     except AzureError:

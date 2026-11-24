@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 async def analyze_document(
     document_id: str, document_type: str | None,
     images: list[tuple[bytes, int, int]],
+    *, before_ocr=None, persist=None,
 ) -> dict:
     layout_settings()
     pages = []
@@ -32,6 +33,8 @@ async def analyze_document(
             save_upload, document_id, page['page'], data, 'image/jpeg',
         )
 
+    if before_ocr is not None:
+        await asyncio.to_thread(before_ocr)
     semaphore = asyncio.Semaphore(OCR_CONCURRENCY)
 
     async def read_page(page: dict, data: bytes) -> None:
@@ -84,5 +87,5 @@ async def analyze_document(
         ),
         'pages': pages,
     }
-    await asyncio.to_thread(save_document, result)
+    await asyncio.to_thread(persist or save_document, result)
     return result

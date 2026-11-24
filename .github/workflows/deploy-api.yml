@@ -8,6 +8,10 @@ on:
       - 'requirements.txt'
       - 'server/**'
       - 'schema/examples/**'
+      - 'eval/fixtures/**'
+      - 'eval/test_*.py'
+      - 'tools/package_api.py'
+      - 'tools/run_offline_checks.py'
   workflow_dispatch:
 
 permissions:
@@ -44,76 +48,10 @@ jobs:
           python -m pip check
 
       - name: Test API
-        run: python -m unittest discover -s server/tests -v
+        run: python -B tools/run_offline_checks.py
 
       - name: Package and validate runtime files
-        shell: bash
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          import secrets
-          import tempfile
-          from zipfile import ZIP_DEFLATED, ZipFile
-
-          root = Path.cwd()
-          example_file = 'schema/examples/EX_NORMAL_001_v1_final_evidence_review.json'
-          files = {
-              'requirements.txt',
-              'server/__init__.py',
-              'server/requirements.txt',
-              'server/requirements-ocr.txt',
-              'server/requirements-speech.txt',
-              'server/requirements-whisper.txt',
-              'server/main.py',
-              example_file,
-          }
-          for directory in ('routers', 'schemas', 'services'):
-              files.update(
-                  path.relative_to(root).as_posix()
-                  for path in (root / 'server' / directory).rglob('*.py')
-              )
-          files = sorted(files)
-          package = Path(os.environ['RUNNER_TEMP']) / 'hospitalchaebi-api.zip'
-          assert (root / 'requirements.txt').read_text().strip() == '-r server/requirements.txt'
-          original = json.loads((root / example_file).read_text(encoding='utf-8'))
-          with ZipFile(package, 'w', ZIP_DEFLATED) as archive:
-              for name in files:
-                  source = root / name
-                  assert source.is_file() and not source.is_symlink(), name
-                  archive.write(source, name)
-
-          with tempfile.TemporaryDirectory() as temporary:
-              destination = Path(temporary)
-              with ZipFile(package) as archive:
-                  assert set(archive.namelist()) == set(files)
-                  for name in files:
-                      assert archive.read(name) == (root / name).read_bytes(), name
-                  archive.extractall(destination)
-              os.chdir(destination)
-              os.environ['API_KEY'] = secrets.token_urlsafe(32)
-              os.environ.pop('PLAN_EXAMPLE_PATH', None)
-              from fastapi.testclient import TestClient
-              import server.main
-              from server.services.plan_repository import DEFAULT_EXAMPLE_PATH
-
-              assert Path(server.main.__file__).resolve().is_relative_to(destination)
-              assert DEFAULT_EXAMPLE_PATH.is_file()
-              with TestClient(server.main.app) as client:
-                  assert client.get('/health').status_code == 200
-                  paths = server.main.app.openapi()['paths']
-                  for route in ('/api/documents', '/api/documents/{document_id}', '/api/speech/stt'):
-                      assert route in paths, route
-                  response = client.get(
-                      '/api/plans/' + original['document_id'],
-                      headers={'X-API-Key': os.environ['API_KEY']},
-                  )
-                  assert response.status_code == 200
-                  assert response.json() == original
-              os.chdir(root)
-          print(f'Validated deployment ZIP: {len(files)} runtime files; routes, health and example response passed.')
-          PY
+        run: python -B tools/package_api.py --output "${{ runner.temp }}/hospitalchaebi-api.zip"
 
       - name: Log in to Azure with OIDC
         uses: azure/login@v2

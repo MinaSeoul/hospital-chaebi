@@ -7,20 +7,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .routers.documents import router as documents_router
 from .routers.plans import router as plans_router
+from .routers.documents import router as documents_router
+from .routers.operations import router as operations_router
 from .routers.speech import router as speech_router
+from .services.operations import OperationError
+from .services.plan_builder import HospitalMergeError
 
 
 logger = logging.getLogger(__name__)
 ERROR_CODES = {
-    400: 'invalid_request',
-    401: 'unauthorized',
-    404: 'not_found',
-    413: 'payload_too_large',
-    415: 'unsupported_media_type',
-    500: 'internal_error',
-    503: 'service_unavailable',
+    400: 'invalid_request', 401: 'unauthorized', 404: 'not_found',
+    409: 'not_ready', 413: 'payload_too_large', 415: 'unsupported_media_type',
+    500: 'internal_error', 502: 'upstream_failed', 503: 'service_unavailable',
+    504: 'upstream_timeout',
 }
 
 
@@ -48,9 +48,18 @@ def create_app() -> FastAPI:
             headers=exc.headers,
         )
 
+    @application.exception_handler(OperationError)
+    async def operation_error(_request: Request, exc: OperationError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content={
+            'error_code': exc.code,
+            'message': HospitalMergeError.MESSAGES.get(exc.code,
+                '처리 상태를 확인해 주세요. 결과 불명 또는 만료된 요청은 자동으로 재분석하지 않습니다.'),
+            'detail': {'operation_id': exc.operation_id, 'state': exc.state, 'retryable': exc.retryable},
+        })
+
     @application.exception_handler(Exception)
     async def internal_error(_request: Request, exc: Exception) -> JSONResponse:
-        # 예외 메시지에 원문이나 인증정보가 포함될 수 있다.
+        # 키, 문서 원문, 검증 오류의 입력값을 로그나 응답에 담지 않는다.
         logger.error('Unhandled server error: %s', type(exc).__name__)
         return JSONResponse(
             status_code=500,
@@ -67,6 +76,7 @@ def create_app() -> FastAPI:
 
     application.include_router(plans_router, dependencies=[Depends(require_api_key)])
     application.include_router(documents_router, dependencies=[Depends(require_api_key)])
+    application.include_router(operations_router, dependencies=[Depends(require_api_key)])
     application.include_router(speech_router, dependencies=[Depends(require_api_key)])
 
     origins = [origin.strip() for origin in os.environ.get('CORS_ORIGINS', '').split(',') if origin.strip()]
@@ -75,7 +85,7 @@ def create_app() -> FastAPI:
             CORSMiddleware,
             allow_origins=origins,
             allow_methods=['GET', 'POST'],
-            allow_headers=['X-API-Key'],
+            allow_headers=['X-API-Key', 'Content-Type'],
         )
     return application
 

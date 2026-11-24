@@ -46,7 +46,7 @@ export interface ExtractionMeta {
 
 export interface Field extends ExtractionMeta {
   value: string | null;
-  candidates?: Candidate[];
+  candidates?: Candidate[] | null;
 }
 
 export type EventKind = Loose<'exam' | 'next_visit'>;
@@ -65,7 +65,7 @@ export interface EventTime extends ExtractionMeta {
   kind: TimeKind;
   start: string | null;
   end: string | null;
-  candidates?: Candidate[];
+  candidates?: Candidate[] | null;
 }
 
 export interface VisitEvent {

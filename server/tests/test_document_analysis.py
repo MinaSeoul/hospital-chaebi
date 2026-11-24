@@ -21,25 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / 'eval/fixtures/appointment_sample.layout.json'
 
 
-class MemoryContainer:
-    def __init__(self):
-        self.files = {}
-
-    def upload_blob(self, *, name, data, overwrite, content_settings):
-        if not overwrite and name in self.files:
-            raise AssertionError('Duplicate storage write')
-        self.files[name] = data
-
-    def download_blob(self, name):
-        if name not in self.files:
-            raise ResourceNotFoundError('not found')
-        data = self.files[name]
-
-        class Download:
-            def readall(self):
-                return data
-
-        return Download()
+from server.tests.storage_fakes import MemoryContainer
 
 
 class DocumentAnalysisTests(unittest.TestCase):
@@ -233,7 +215,7 @@ class DocumentAnalysisTests(unittest.TestCase):
         self.assertNotIn('private-connection', response.text)
 
     def test_result_storage_failure_is_not_reported_as_success(self):
-        with patch('server.services.document_analysis.save_document', side_effect=ServiceRequestError('private')):
+        with patch('server.services.blob.save_document', side_effect=ServiceRequestError('private')):
             response = self.post()
         self.assertEqual(response.status_code, 503)
 

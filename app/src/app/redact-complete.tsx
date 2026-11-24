@@ -53,6 +53,7 @@ export default function RedactComplete() {
         message: string;
         notReady: boolean;
         failedPages: number[];
+        canRetry: boolean;
     } | null>(null);
     const [progress, setProgress] = useState<{
         done: number;
@@ -247,7 +248,8 @@ export default function RedactComplete() {
                 return;
             }
             const message = recoveryMessage(updated.errorCode ?? '', status.state);
-            setFailure({ message: message ?? '현재 처리 상태를 확인했어요.', notReady: false, failedPages: [] });
+            setFailure({ message: message ?? '현재 처리 상태를 확인했어요.', notReady: false, failedPages: [],
+                canRetry: !['rejected', 'expired', 'uncertain'].includes(status.state) });
         } catch (error) {
             if (error instanceof PlanApiError && [401, 404, 410].includes(error.status ?? 0)) {
                 if (error.status === 410) await removeRecoveryRecord(recovery.id);
@@ -290,6 +292,7 @@ export default function RedactComplete() {
             message: partial ? `${failedPages.map(i => i + 1).join(', ')}장째를 보내지 못했어요. ${reason}` : reason,
             notReady: errors.some(error => error instanceof PlanApiError && error.code === 'server_not_ready'),
             failedPages,
+            canRetry: !errors.some(error => error instanceof PlanApiError && (error.status === 410 || error.status === 422)),
         });
         setProgress(null);
     };
@@ -317,6 +320,7 @@ export default function RedactComplete() {
         <Text style={styles.consentLine}>✓  가린 사진 <Text style={styles.bold}>{visiblePreviews.length}장</Text>만 보냅니다</Text>
         <Text style={styles.consentLine}>✓  날짜·장소·준비물을 찾는 데만 씁니다</Text>
         <Text style={styles.consentLine}>✓  이름·번호가 가려졌는지 확인해 주세요</Text>
+        <Text style={styles.consentLine}>가린 사진·결과는 서버에 저장되며, 자동 삭제는 아직 보장되지 않아요.</Text>
       </View>
 
       {failure ? (<View style={styles.failure} accessibilityRole="alert">
@@ -365,7 +369,7 @@ export default function RedactComplete() {
           <Button label="취소" variant="secondary" onPress={() => void cancel()}/>
         </View>
         <View style={styles.flex}>
-          <Button label={!failure ? '보내기' : failure.failedPages.length && failure.failedPages.length < previews.length ? `${failure.failedPages.length}장 다시 보내기` : '다시 보내기'} onPress={() => void send(failure ? sendTarget.current : 'plan')}/>
+          <Button label={failure && !failure.canRetry ? '담당자 확인 필요' : !failure ? '보내기' : failure.failedPages.length && failure.failedPages.length < previews.length ? `${failure.failedPages.length}장 다시 보내기` : '다시 보내기'} disabled={failure?.canRetry === false} onPress={() => void send(failure ? sendTarget.current : 'plan')}/>
         </View>
       </View>
     </Screen>);

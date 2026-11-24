@@ -287,7 +287,7 @@ function toInstructionView(i: Instruction, byId: Map<string, Evidence>): Instruc
 }
 
 function toCandidateViews(
-  candidates: Candidate[] | undefined,
+  candidates: Candidate[] | null | undefined,
   pick: CandidatePick,
   byId: Map<string, Evidence>,
 ): CandidateView[] {
@@ -321,7 +321,7 @@ function toCandidateViews(
 
 function buildCandidateGroups(e: VisitEvent, byId: Map<string, Evidence>): CandidateGroup[] {
   const groups: CandidateGroup[] = [];
-  const add = (id: string, label: string, pick: CandidatePick, list: Candidate[] | undefined) => {
+  const add = (id: string, label: string, pick: CandidatePick, list: Candidate[] | null | undefined) => {
     const candidates = toCandidateViews(list, pick, byId);
     if (candidates.length > 0) groups.push({ id, label, pick, candidates });
   };
