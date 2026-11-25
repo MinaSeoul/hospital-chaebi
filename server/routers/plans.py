@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 import threading
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
@@ -27,6 +28,19 @@ MAX_DOCUMENTS = 10
 VISION_CONCURRENCY = 2
 _vision_slots = threading.BoundedSemaphore(VISION_CONCURRENCY)
 REQUEST_BUDGET_SECONDS = 75
+
+
+def _log_failure(stage: str, exc: Exception) -> None:
+    # Never log exception messages/tracebacks: SDK errors can contain credentials,
+    # request URLs and document contents. Only fixed setting names may be emitted.
+    missing = [name for name in (
+        'BLOB_CONNECTION_STRING', 'AZURE_OPENAI_ENDPOINT',
+        'AZURE_OPENAI_KEY', 'AZURE_OPENAI_DEPLOYMENT',
+    ) if not os.environ.get(name, '').strip()]
+    cause = exc.__cause__
+    logger.error('Plan failed stage=%s error=%s cause=%s missing_settings=%s',
+                 stage, type(exc).__name__, type(cause).__name__ if cause else 'none',
+                 ','.join(missing) or 'none')
 
 
 class VisionBusy(RuntimeError):
@@ -63,13 +77,16 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
     started = time.perf_counter()
 
     claim = None
+    stage = 'claim_request'
     try:
         # Reuse completed/staged results BEFORE reading images or paying again.
         claim = claim_plan_request(document_ids)
         plan_id, existing = claim
         if existing is not None:
             return existing
+        stage = 'load_document_input'
         documents = [load_document_input(document_id) for document_id in document_ids]
+        stage = 'create_vision_client'
         client = create_client()
         deadline = started + REQUEST_BUDGET_SECONDS
         call_lock = threading.Lock()
@@ -80,23 +97,27 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
                 if not call_marked:
                     claim.start()
                     call_marked = True
+        stage = 'interpret_documents'
         pool = ThreadPoolExecutor(max_workers=VISION_CONCURRENCY)
         try:
             futures = [pool.submit(_interpret_with_budget, document, client, deadline, start_calls) for document in documents]
             results = [future.result(timeout=max(0, deadline - time.perf_counter())) for future in futures]
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
+        stage = 'build_plan'
         plan = build_plan(plan_id=plan_id, results=results,
             page_counts=[len(document.pages) for document in documents],
             file_ids=[[page.file_id for page in document.pages] for document in documents])
     except Exception as exc:
+        _log_failure(stage, exc)
         if claim is not None:
             try:
                 if isinstance(exc, HospitalMergeError):
                     claim.reject(exc.code)
                 else:
                     claim.failed()
-            except AzureError:
+            except AzureError as recovery_exc:
+                _log_failure('record_failure', recovery_exc)
                 if isinstance(exc, HospitalMergeError):
                     try:
                         claim.failed()
@@ -123,19 +144,22 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
         raise
 
     staged = False
+    stage = 'stage_result'
     try:
         # Checkpoint validated data before final publication, for storage-only recovery.
         claim.stage(plan.model_dump(mode='json', exclude_unset=True),
                     result_policy=HOSPITAL_MERGE_POLICY if len(document_ids) > 1 else None)
         staged = True
+        stage = 'save_plan'
         save_plan(plan)
+        stage = 'complete_claim'
         claim.complete()
     except Exception as exc:
+        _log_failure(stage, exc)
         try:
             claim.failed()
-        except AzureError:
-            pass
-        logger.error('Plan persistence failed error=%s', type(exc).__name__)
+        except AzureError as recovery_exc:
+            _log_failure('record_failure', recovery_exc)
         raise OperationError(503, 'result_persistence_pending', claim.operation_id,
                              'persisting' if staged else 'uncertain', staged) from None
 
