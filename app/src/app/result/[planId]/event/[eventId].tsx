@@ -5,6 +5,8 @@ import { Button } from '../../../../components/Button';
 import { Card } from '../../../../components/Card';
 import { AddToPhoneCalendar } from '../../../../features/calendar/AddToPhoneCalendar';
 import { draftFromEvent } from '../../../../features/calendar/phoneEventDraft';
+import { ShareSchedule } from '../../../../features/share/ShareSchedule';
+import { eventShareDraft } from '../../../../features/share/scheduleShareMessage';
 import { ListenButton } from '../../../../components/ListenButton';
 import { Notice } from '../../../../components/Notice';
 import { Screen } from '../../../../components/Screen';
@@ -84,6 +86,10 @@ export default function EventDetailScreen() {
         />
       ) : null}
 
+      <ShareSchedule
+        draft={eventShareDraft(event, view.hospital)}
+        onEdit={() => router.push(`/result/${planId}/event/${event.id}/edit`)}
+      />
       <Button label="일정 수정" variant="outline" size="large"
         onPress={() => router.push(`/result/${planId}/event/${event.id}/edit`)} />
       {edits[editKey(view.planId, event.id)] ? (

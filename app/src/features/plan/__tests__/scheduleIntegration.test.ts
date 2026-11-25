@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { ExtractionMeta, VisitPlan } from '../../../types/visitPlan';
 import { draftFromEvent } from '../../calendar/phoneEventDraft';
 import { planReminders } from '../../reminders/reminderPlan';
+import { eventShareDraft, manualShareDraft, shareMessage } from '../../share/scheduleShareMessage';
 import { applyDateEdits, editKey } from '../planEdits';
 import { toPlanView } from '../viewModel';
 
@@ -103,4 +104,55 @@ test('unlinked preparation remains visible without being attached to another eve
   const view = toPlanView(plan);
   assert.equal(view.events[0].instructions.length, 0);
   assert.equal(view.unlinkedInstructions[0].text, plan.instructions[0].text);
+});
+
+test('KakaoTalk preview uses edited schedule values and limits shared information', () => {
+  const original = sample();
+  original.events[0].fields.exam_name!.value = '가상검사';
+  original.events[0].times[1].needs_review = true;
+  const before = toPlanView(original);
+  assert.equal(eventShareDraft(before.events[0], before.hospital).status, 'review');
+
+  const edited = applyDateEdits(original, {
+    [editKey(original.document_id, 'event-1')]: {
+      dateKey: '2026-12-04', times: [{ index: 1, start: '14:15', end: '15:00' }], location: '별관 1층',
+    },
+  });
+  const view = toPlanView(edited);
+  const draft = eventShareDraft(view.events[0], view.hospital);
+  assert.equal(draft.status, 'ready');
+  if (draft.status !== 'ready') return;
+  assert.equal(shareMessage(draft, false), '병원 일정\n2026년 12월 4일 (금)\n오후 2:15 ~ 오후 3:00');
+  assert.equal(shareMessage(draft, true), '병원 일정\n2026년 12월 4일 (금)\n오후 2:15 ~ 오후 3:00\n장소 가상병원 별관 1층');
+});
+
+test('confirming the original date and time unlocks sharing without changing the schedule', () => {
+  const plan = sample();
+  plan.events[0].fields.date!.needs_review = true;
+  plan.events[0].times[1].needs_review = true;
+  const before = toPlanView(plan);
+  assert.equal(eventShareDraft(before.events[0], before.hospital).status, 'review');
+
+  const view = toPlanView(applyDateEdits(plan, {
+    [editKey(plan.document_id, 'event-1')]: {
+      dateKey: '2026-11-25', times: [{ index: 1, start: '09:30', end: null }],
+    },
+  }));
+  const draft = eventShareDraft(view.events[0], view.hospital);
+  assert.equal(draft.status, 'ready');
+  if (draft.status !== 'ready') return;
+  assert.equal(shareMessage(draft, false), '병원 일정\n2026년 11월 25일 (수)\n오전 9:30');
+});
+
+test('KakaoTalk preview preserves unknown times and truncates only the optional place', () => {
+  const schedule = { id: 'example', dateKey: '2026-12-04', time: null, title: '환자 이름', memo: '비공개 메모', place: '🏥'.repeat(110) };
+  assert.equal(manualShareDraft({ ...schedule, dateKey: '2026-02-30' }).status, 'review');
+  const draft = manualShareDraft(schedule);
+  assert.equal(draft.status, 'ready');
+  if (draft.status !== 'ready') return;
+  const summary = '병원 일정\n2026년 12월 4일 (금)\n시간 미정';
+  assert.equal(shareMessage(draft, false), summary);
+  const withPlace = shareMessage(draft, true);
+  assert.ok(withPlace.length <= 200);
+  assert.match(withPlace, /^병원 일정\n2026년 12월 4일 \(금\)\n시간 미정\n장소 (?:🏥)+…$/u);
 });

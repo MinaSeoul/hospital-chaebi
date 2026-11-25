@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'kr.ac.smu.team4.kakaoshare'
+version = '0.1.0'
+
+android {
+  namespace 'kr.ac.smu.team4.kakaoshare'
+}
+
+dependencies {
+  implementation 'com.kakao.sdk:v2-share:2.26.0'
+}
