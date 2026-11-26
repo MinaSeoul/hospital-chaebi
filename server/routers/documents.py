@@ -8,7 +8,10 @@ from fastapi.responses import JSONResponse
 from pydantic import WithJsonSchema
 from starlette.concurrency import run_in_threadpool
 
-from ..services.blob import BlobNotConfigured, DocumentRequestInProgress, claim_document_request, load_document, publish_document
+from ..services.blob import (
+    BlobNotConfigured, DocumentRequestInProgress, claim_document_request, failed_pages, finalize_document,
+    load_document, load_page_checkpoint,
+)
 from ..services.document_analysis import analyze_document
 from ..services.document_intelligence import OcrNotConfigured, layout_settings
 
@@ -57,14 +60,21 @@ async def create_document(
         validated.append(await run_in_threadpool(_jpeg_and_size, data))
 
     claim = None
+    released = False
     try:
         layout_settings()
         claim = await run_in_threadpool(claim_document_request, validated, document_type)
         document_id, result = claim
         if result is None:
+            def persist(value):
+                nonlocal released
+                released = finalize_document(claim, value)
             try:
+                # 이전에 일시적으로 실패한 적이 있을 때만 이미 읽은 페이지를 불러온다.
+                retrying = await run_in_threadpool(claim.failed_attempts)
+                reuse = await run_in_threadpool(load_page_checkpoint, document_id) if retrying else {}
                 result = await analyze_document(document_id, document_type, validated,
-                    before_ocr=claim.start, persist=lambda value: publish_document(claim, value))
+                    before_ocr=claim.start, persist=persist, reuse_pages=reuse)
             except Exception:
                 try:
                     await run_in_threadpool(claim.failed)
@@ -77,12 +87,21 @@ async def create_document(
         raise HTTPException(status_code=503, detail='문서 인식 또는 저장소 설정이 필요합니다.') from None
     except AzureError:
         raise HTTPException(status_code=503, detail='문서 저장소에 연결하지 못했습니다.') from None
-    if result['processing_status'] == 'failed':
-        timed_out = any(page['error']['code'] == 'ocr_timeout' for page in result['pages'])
+    failures = failed_pages(result)
+    timed_out = any(item['code'] == 'ocr_timeout' for item in failures)
+    if released:
+        # 일시적 실패: 같은 사진을 다시 보내면 읽지 못한 페이지만 다시 읽는다.
         return JSONResponse(status_code=504 if timed_out else 502, content={
             'error_code': 'ocr_timeout' if timed_out else 'ocr_failed',
-            'message': '안내문을 읽지 못했습니다. 잠시 후 다시 보내 주세요.',
-            'detail': {'document_id': document_id},
+            'message': '안내문을 다 읽지 못했어요. 다시 보내면 읽지 못한 부분만 다시 읽어요.',
+            'detail': {'document_id': document_id, 'operation_id': claim.operation_id,
+                       'state': 'retryable', 'retryable': True, 'failed_pages': failures},
+        })
+    if result['processing_status'] == 'failed':
+        return JSONResponse(status_code=504 if timed_out else 502, content={
+            'error_code': 'ocr_timeout' if timed_out else 'ocr_failed',
+            'message': '안내문을 읽지 못했어요. 사진을 다시 찍어 보내 주세요.',
+            'detail': {'document_id': document_id, 'failed_pages': failures},
         })
     return result
 

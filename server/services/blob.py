@@ -11,6 +11,9 @@ UPLOADS_CONTAINER = 'uploads'
 RETENTION_TAG_KEY = 'retention_class'
 RETENTION_TAG_VALUE = 'payload_7d'
 RETENTION_TAGS = {RETENTION_TAG_KEY: RETENTION_TAG_VALUE}
+# 일시적인 OCR 실패는 실패한 페이지만 다시 읽는다. 같은 사진으로 최대 3번까지 시도한다.
+MAX_OCR_ATTEMPTS = 3
+RETRYABLE_OCR_ERRORS = {'ocr_timeout', 'ocr_throttled', 'ocr_connection_failed', 'ocr_service_unavailable'}
 
 
 class BlobNotConfigured(RuntimeError):
@@ -44,6 +47,63 @@ def claim_document_request(images: list[tuple[bytes, int, int]], document_type: 
         save_document(payload)
         return payload
     return acquire(_uploads_container(), 'ocr', key, document_id, read, publish, f'requests/{key}.json')
+
+
+def failed_pages(result: dict) -> list[dict]:
+    return [{'page': page['page'], 'code': page['error']['code']}
+            for page in result['pages'] if page.get('error')]
+
+
+def is_retryable_failure(result: dict) -> bool:
+    failures = failed_pages(result)
+    return bool(failures) and all(item['code'] in RETRYABLE_OCR_ERRORS for item in failures)
+
+
+def _checkpoint_name(document_id: str) -> str:
+    _document_name(document_id)  # 문서 ID 형식 확인
+    return f'page-checkpoints/{document_id}.json'
+
+
+def save_page_checkpoint(result: dict) -> None:
+    """성공한 페이지의 OCR 결과만 남겨 다음 시도에서 다시 읽지 않게 한다."""
+    pages = [page for page in result['pages'] if not page.get('error') and page.get('ocr_input')]
+    data = json.dumps({'document_id': result['document_id'], 'pages': pages},
+                      ensure_ascii=False, allow_nan=False).encode('utf-8')
+    _uploads_container().upload_blob(
+        name=_checkpoint_name(result['document_id']), data=data, overwrite=True,
+        content_settings=ContentSettings(content_type='application/json; charset=utf-8'),
+        tags=RETENTION_TAGS)
+
+
+def load_page_checkpoint(document_id: str) -> dict[int, dict]:
+    from azure.core.exceptions import ResourceNotFoundError
+    try:
+        data = _uploads_container().download_blob(_checkpoint_name(document_id)).readall()
+    except ResourceNotFoundError:
+        return {}
+    checkpoint = json.loads(data)
+    if checkpoint.get('document_id') != document_id:
+        return {}
+    return {page['page']: page for page in checkpoint.get('pages', [])
+            if isinstance(page, dict) and isinstance(page.get('page'), int)}
+
+
+def finalize_document(claim, result: dict) -> bool:
+    """결과를 확정하거나, 일시적 실패면 실패한 페이지만 다시 시도할 수 있게 열어 둔다.
+
+    반환값: 다시 시도할 수 있게 열어 두었으면 True.
+    """
+    from azure.core.exceptions import AzureError
+    from .operations import OperationError
+    if is_retryable_failure(result) and claim.failed_attempts() + 1 < MAX_OCR_ATTEMPTS:
+        try:
+            save_page_checkpoint(result)
+            claim.release_for_retry(failed_pages(result)[0]['code'])
+        except AzureError:
+            raise OperationError(503, 'result_persistence_pending', claim.operation_id, 'uncertain') from None
+        return True
+    publish_document(claim, result)
+    return False
 
 
 def publish_document(claim, result):

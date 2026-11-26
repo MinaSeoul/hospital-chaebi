@@ -5,6 +5,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from azure.core.exceptions import AzureError
 
@@ -12,7 +13,8 @@ from ..schemas.visit_plan import ApiError, VisitPlan
 from ..services.plan_builder import build_plan, HospitalMergeError, HOSPITAL_MERGE_POLICY
 from ..services.operations import OperationError
 from ..services.plan_inputs import (
-    DocumentNotFound, DocumentNotReady, InputsNotConfigured, InputsUnavailable, load_document_input,
+    DocumentNotFound, DocumentNotReady, DocumentOcrFailed, InputsNotConfigured, InputsUnavailable,
+    load_document_input,
 )
 from ..services.plan_repository import (
     PlanNotFoundError, PlanRepositoryError, PlanStoreNotConfigured, get_plan, save_plan,
@@ -130,6 +132,13 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
             raise
         if isinstance(exc, DocumentNotFound):
             raise HTTPException(status_code=404, detail='안내문 인식 결과를 찾을 수 없습니다.') from None
+        if isinstance(exc, DocumentOcrFailed):
+            # 다시 요청해도 결과가 같으므로 '아직'이 아니라 다시 촬영하도록 안내한다.
+            return JSONResponse(status_code=422, content={
+                'error_code': 'document_ocr_failed',
+                'message': '읽지 못한 사진이 있어 일정을 만들 수 없어요. 그 사진을 다시 찍어 보내 주세요.',
+                'detail': {'document_id': exc.args[0] if exc.args else None},
+            })
         if isinstance(exc, DocumentNotReady):
             raise HTTPException(status_code=409, detail='안내문 인식이 아직 끝나지 않았습니다.') from None
         if isinstance(exc, FutureTimeout):

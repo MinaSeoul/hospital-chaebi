@@ -116,14 +116,23 @@ class OfflineIntegrationTests(TestCase):
         self.assertCountEqual(outcomes, ['claimed', 'pending'])
         self.completion.assert_not_called()
 
-    def test_failed_ocr_upload_replay_does_not_call_ocr_again(self):
+    def test_failed_ocr_upload_replay_is_bounded(self):
+        # 일시적 실패는 같은 사진으로 최대 3번까지만 다시 읽고, 그 뒤에는 OCR을 다시 부르지 않는다.
         self.ocr.side_effect = ServiceRequestError('synthetic provider failure')
         def post():
             return self.client.post('/api/documents', headers=self.headers, files=[
                 ('files', ('synthetic.png', (ROOT/'eval/fixtures/appointment_sample.png').read_bytes(), 'image/png'))])
-        self.assertEqual(post().status_code, 502)
-        self.assertEqual(post().status_code, 502)
-        self.assertEqual(self.ocr.await_count, 1)
+        self.assertEqual([post().status_code for _ in range(5)], [502] * 5)
+        self.assertEqual(self.ocr.await_count, 3)
+
+    def test_retried_ocr_upload_can_be_planned(self):
+        self.ocr.side_effect = [ServiceRequestError('synthetic provider failure'), self.raw]
+        failed = self.client.post('/api/documents', headers=self.headers, files=[
+            ('files', ('synthetic.png', (ROOT/'eval/fixtures/appointment_sample.png').read_bytes(), 'image/png'))])
+        self.assertEqual(failed.status_code, 502)
+        document = self.upload()
+        self.assertEqual(document['document_id'], failed.json()['detail']['document_id'])
+        self.assertEqual(self.plan(document['document_id']).status_code, 200)
 
     def test_malformed_image_identity_is_not_sent_to_vision(self):
         document = self.upload()
@@ -157,7 +166,9 @@ class OfflineIntegrationTests(TestCase):
         document = self.upload()
         document['processing_status'] = 'failed'
         self.update_document(document)
-        self.assertEqual(self.plan(document['document_id']).status_code, 409)
+        response = self.plan(document['document_id'])
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()['error_code'], 'document_ocr_failed')
         self.completion.assert_not_called()
 
     def test_partial_ocr_keeps_candidates_and_requires_review(self):
@@ -176,7 +187,9 @@ class OfflineIntegrationTests(TestCase):
         document['processing_status'] = 'partial'
         document['pages'][0].update(processing_status='failed', ocr_input=None, error={'code': 'ocr_failed'})
         self.update_document(document)
-        self.assertEqual(self.plan(document['document_id']).status_code, 409)
+        response = self.plan(document['document_id'])
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()['error_code'], 'document_ocr_failed')
         self.completion.assert_not_called()
 
     def test_blob_read_failure_is_503_and_sanitized(self):

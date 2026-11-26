@@ -68,3 +68,7 @@ class UnitClaim:
         pass
     def failed(self):
         pass
+    def failed_attempts(self):
+        return 0
+    def release_for_retry(self, _code):
+        pass
