@@ -22,6 +22,16 @@ ERROR_CODES = {
     500: 'internal_error', 502: 'upstream_failed', 503: 'service_unavailable',
     504: 'upstream_timeout',
 }
+# 작업 상태 오류마다 사용자에게 보여 줄 안내. 목록에 없는 코드는 기본 안내를 쓴다.
+OPERATION_MESSAGES = {
+    'operation_not_found': '요청 기록을 찾을 수 없어요. 안내문을 다시 등록해 주세요.',
+    'analysis_in_progress': '이 안내문은 아직 처리 중이에요. 잠시 후 다시 확인해 주세요.',
+    'operation_contended': '같은 요청이 동시에 처리되고 있어요. 잠시 후 다시 확인해 주세요.',
+    'operation_lease_expired': '처리가 지연되고 있어요. 잠시 후 다시 확인해 주세요.',
+    'analysis_expired': '결과 보관 기간이 지나 볼 수 없어요. 안내문을 다시 등록해 주세요.',
+    'analysis_result_missing': '저장된 결과를 찾을 수 없어요. 안내문을 다시 등록해 주세요.',
+}
+DEFAULT_OPERATION_MESSAGE = '처리 상태를 확인해 주세요. 결과 불명 또는 만료된 요청은 자동으로 재분석하지 않습니다.'
 
 
 def create_app() -> FastAPI:
@@ -52,8 +62,8 @@ def create_app() -> FastAPI:
     async def operation_error(_request: Request, exc: OperationError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content={
             'error_code': exc.code,
-            'message': HospitalMergeError.MESSAGES.get(exc.code,
-                '처리 상태를 확인해 주세요. 결과 불명 또는 만료된 요청은 자동으로 재분석하지 않습니다.'),
+            'message': HospitalMergeError.MESSAGES.get(exc.code)
+                or OPERATION_MESSAGES.get(exc.code, DEFAULT_OPERATION_MESSAGE),
             'detail': {'operation_id': exc.operation_id, 'state': exc.state, 'retryable': exc.retryable},
         })
 
