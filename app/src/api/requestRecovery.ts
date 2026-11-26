@@ -45,7 +45,8 @@ export type RecoveryRecord = {
   activePage?: number | null;
 };
 
-export const RECOVERY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+// 서버 결과 보관 기간(RESULT_RETENTION_SECONDS, 30일)과 맞춘다.
+export const RECOVERY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const OPERATION_WAIT_MS = 90_000;
 export const MAX_PERSISTING_AUTO_RETRIES = 1;
 export const MAX_USER_RETRIES = 3;

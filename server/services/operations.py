@@ -15,7 +15,8 @@ from azure.core.exceptions import AzureError, ResourceExistsError, ResourceModif
 from azure.storage.blob import ContentSettings
 
 LEASE_SECONDS = 180
-RESULT_RETENTION_SECONDS = 7 * 24 * 60 * 60  # proposed policy; deployment must approve
+# 결과·체크포인트·가림 이미지의 보관 기간. 예약이 보통 2~4주 뒤라 방문 전까지 원문을 다시 볼 수 있게 30일로 둔다.
+RESULT_RETENTION_SECONDS = 30 * 24 * 60 * 60
 _ID = re.compile(r'^(ocr|plan)_[0-9a-f]{64}$')
 
 

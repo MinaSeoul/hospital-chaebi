@@ -205,7 +205,7 @@ claim 생성은 create-if-absent, 상태 변경은 ETag/If-Match 조건부 쓰�
 
 인증이 필요한 `GET /api/operations/{operation_id}`로 상태, 결과 ID, 시각, retryable, requires_reconciliation을 확인합니다. 오류 응답의 detail에 operation_id/state/retryable을 제공합니다. status 조회는 AI를 호출하거나 상태를 수정하지 않습니다. persisting의 retryable은 저장 재시도만 의미합니다.
 
-결과·체크포인트·이미지의 논리 만료는 현재 7일 제안값입니다. Azure 수명 주기 규칙이나 실제 삭제 작업은 이번에 적용하지 않았습니다. 운영 배포 전에 기간을 합의하고 payload/이미지 물리 삭제 정책을 맞춰야 합니다. operations/analysis-history/result-index는 payload보다 오래 보존해야 하며 컨테이너 전체를 7일 후 삭제하는 규칙을 적용하면 안 됩니다. 구형 결과의 최초 재사용 시 생성 시각을 알 수 없어 논리 만료를 등록 시점부터 계산합니다. 구형 이미지/결과 마이그레이션도 배포 전에 결정해야 합니다.
+결과·체크포인트·이미지의 논리 만료는 30일입니다(`RESULT_RETENTION_SECONDS`, 앱 `RECOVERY_MAX_AGE_MS`와 같은 값). 이 기간이 지나면 조회 시 410 `analysis_expired`를 반환합니다. 이미 저장된 결과는 저장할 때 정해진 만료 시각을 그대로 따릅니다. Azure 수명 주기 규칙이나 실제 삭제 작업은 이번에 적용하지 않았습니다. 운영 배포 전에 기간을 합의하고 payload/이미지 물리 삭제 정책을 맞춰야 합니다. operations/analysis-history/result-index는 payload보다 오래 보존해야 하며 컨테이너 전체를 보관 기간 후 삭제하는 규칙을 적용하면 안 됩니다. 구형 결과의 최초 재사용 시 생성 시각을 알 수 없어 논리 만료를 등록 시점부터 계산합니다. 구형 이미지/결과 마이그레이션도 배포 전에 결정해야 합니다.
 
 신규 `uploads/<document_id>/pNN.jpg`와 `uploads/<document_id>/ocr.json`에는 Blob 인덱스 태그 `retention_class=payload_7d`를 저장합니다. operation journal, intent, 결과 인덱스, 체크포인트, legacy 요청 및 `results` 컨테이너에는 이 태그를 적용하지 않습니다. 기존 uploads payload 태그 보정은 기본 dry-run인 아래 도구로 대상 확인 후에만 실행합니다. 도구는 Blob을 이동하거나 삭제하지 않으며 기존 태그를 보존합니다.
 
@@ -214,7 +214,7 @@ python tools/backfill_upload_retention_tags.py
 python tools/backfill_upload_retention_tags.py --apply
 ```
 
-Azure 수명 주기 규칙 활성화는 별도 운영 작업입니다. 태그 기반 규칙은 `uploads/`와 `retention_class == payload_7d`를 함께 필터로 사용해야 합니다.
+Azure 수명 주기 규칙 활성화는 별도 운영 작업입니다. 태그 기반 규칙은 `uploads/`와 `retention_class == payload_7d`를 함께 필터로 사용하고, 삭제 시점은 보관 기간(30일)에 맞춰야 합니다. 태그 이름의 `7d`는 처음 정한 기간에서 온 이름이며, 기존 Blob 태그와 맞추기 위해 이름은 바꾸지 않습니다.
 
 단순 결과 파일 유실은 만료 전 체크포인트에서 복구됩니다. 개인정보 삭제 요청에는 결과뿐 아니라 체크포인트/이미지도 삭제하고 만료 tombstone을 남기는 별도의 삭제 절차가 필요합니다. 현재 삭제 API/정리 worker는 제공하지 않습니다. 상태 기록, intent, 인덱스, 결과, 체크포인트가 모두 지워지면 과거 호출을 식별할 수 없어 중복 비용을 막을 수 없습니다. 운영자가 uncertain을 풀 때 공급자 처리/과금 내역을 확인하고 결정해야 하며 claim만 삭제해서는 안 됩니다.
 
