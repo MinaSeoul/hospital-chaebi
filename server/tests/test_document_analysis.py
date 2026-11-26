@@ -86,13 +86,36 @@ class DocumentAnalysisTests(unittest.TestCase):
         self.assertEqual(result['pages'][1]['error']['code'], 'ocr_failed')
         self.assertNotIn('secret-key-and-document', response.text)
 
-    def test_all_failed_returns_502_and_result_can_be_retrieved(self):
+    def test_transient_failure_is_left_open_for_retry(self):
         self.analyze.side_effect = ServiceRequestError('private-endpoint')
         response = self.post()
         self.assertEqual(response.status_code, 502)
-        self.assertEqual(response.json()['error_code'], 'ocr_failed')
+        body = response.json()
+        self.assertEqual(body['error_code'], 'ocr_failed')
+        self.assertEqual(body['detail']['state'], 'retryable')
+        self.assertTrue(body['detail']['retryable'])
+        self.assertEqual(body['detail']['failed_pages'], [{'page': 1, 'code': 'ocr_connection_failed'}])
+        with self.assertRaises(ResourceNotFoundError):
+            load_document(body['detail']['document_id'])
+        self.assertNotIn('private-endpoint', response.text)
+
+    def test_retry_after_transient_failure_succeeds(self):
+        self.analyze.side_effect = [ServiceRequestError('private-endpoint'), self.raw]
+        self.assertEqual(self.post().status_code, 502)
+        response = self.post()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['processing_status'], 'succeeded')
+        self.assertEqual(self.analyze.await_count, 2)
+
+    def test_non_transient_failure_is_final_and_result_can_be_retrieved(self):
+        self.analyze.side_effect = HttpResponseError('private-endpoint')
+        response = self.post()
+        self.assertEqual(response.status_code, 502)
+        self.assertNotIn('retryable', response.json()['detail'])
         result = load_document(response.json()['detail']['document_id'])
         self.assertEqual(result['processing_status'], 'failed')
+        self.assertEqual(self.post().status_code, 502)
+        self.assertEqual(self.analyze.await_count, 1)
         self.assertNotIn('private-endpoint', response.text)
 
     def test_failure_logs_metadata_and_stores_actionable_error(self):
@@ -104,15 +127,15 @@ class DocumentAnalysisTests(unittest.TestCase):
         self.analyze.side_effect = error
         with self.assertLogs('server.services.document_analysis', level='WARNING') as captured:
             response = self.post()
-        result = load_document(response.json()['detail']['document_id'])
+        detail = response.json()['detail']
         self.assertEqual(response.status_code, 502)
-        self.assertEqual(result['pages'][0]['error']['code'], 'ocr_throttled')
+        self.assertEqual(detail['failed_pages'], [{'page': 1, 'code': 'ocr_throttled'}])
         log = '\n'.join(captured.output)
         self.assertIn('http_status=429', log)
         self.assertIn('azure_code=RateLimitExceeded', log)
         self.assertIn(request_id, log)
-        self.assertIn(result['document_id'], log)
-        self.assertNotIn('private-document-and-key', log + json.dumps(result))
+        self.assertIn(detail['document_id'], log)
+        self.assertNotIn('private-document-and-key', log + response.text)
 
     def test_mismatched_image_dimensions_are_rejected(self):
         self.analyze.return_value = copy.deepcopy(self.raw)
@@ -159,11 +182,34 @@ class DocumentAnalysisTests(unittest.TestCase):
         self.analyze.side_effect = read
         with patch('server.services.document_analysis.OCR_TIMEOUT_SECONDS', 0.05):
             response = self.post(2)
-        self.assertEqual(response.status_code, 200)
-        result = response.json()
-        self.assertEqual(result['processing_status'], 'partial')
-        self.assertEqual(result['pages'][1]['error']['code'], 'ocr_timeout')
+        self.assertEqual(response.status_code, 504)
+        self.assertEqual(response.json()['detail']['failed_pages'], [{'page': 2, 'code': 'ocr_timeout'}])
+        self.assertEqual(response.json()['detail']['state'], 'retryable')
         self.assertEqual(cancelled, [True])
+
+    def test_retry_reads_only_the_failed_page(self):
+        self.analyze.side_effect = [self.raw, ServiceRequestError('private-endpoint')]
+        first = self.post(2)
+        self.assertEqual(first.status_code, 502)
+        self.assertEqual(first.json()['detail']['failed_pages'], [{'page': 2, 'code': 'ocr_connection_failed'}])
+
+        self.analyze.side_effect = [self.raw]
+        retry = self.post(2)
+        self.assertEqual(retry.status_code, 200)
+        result = retry.json()
+        self.assertEqual(result['processing_status'], 'succeeded')
+        self.assertEqual([page['error'] for page in result['pages']], [None, None])
+        self.assertEqual(self.analyze.await_count, 3)  # 1st try: 2 pages, retry: failed page only
+        self.assertEqual(load_document(result['document_id']), result)
+
+    def test_transient_failures_stop_after_max_attempts(self):
+        self.analyze.side_effect = ServiceRequestError('private-endpoint')
+        responses = [self.post() for _ in range(4)]
+        self.assertEqual([r.status_code for r in responses], [502, 502, 502, 502])
+        self.assertEqual([r.json()['detail'].get('state') for r in responses], ['retryable', 'retryable', None, None])
+        self.assertEqual(self.analyze.await_count, 3)
+        result = load_document(responses[-1].json()['detail']['document_id'])
+        self.assertEqual(result['processing_status'], 'failed')
 
     def test_all_timed_out_returns_504(self):
         async def read(_data):

@@ -20,6 +20,10 @@ class DocumentNotReady(RuntimeError):
     pass
 
 
+class DocumentOcrFailed(DocumentNotReady):
+    """OCR이 끝났지만 읽지 못한 페이지가 있다. 기다려도 바뀌지 않으므로 '아직'으로 안내하지 않는다."""
+
+
 class InputsUnavailable(RuntimeError):
     pass
 
@@ -60,6 +64,8 @@ def load_document_input(document_id: str) -> DocumentInput:
 
     if not isinstance(result, dict) or result.get('document_id') != document_id:
         raise DocumentNotReady(document_id)
+    if result.get('processing_status') == 'failed':
+        raise DocumentOcrFailed(document_id)
     if result.get('processing_status') not in {'succeeded', 'partial'}:
         raise DocumentNotReady(document_id)
 
@@ -68,7 +74,9 @@ def load_document_input(document_id: str) -> DocumentInput:
         raise DocumentNotReady(document_id)
     pages = []
     for raw in raw_pages:
-        if not isinstance(raw, dict) or raw.get('error') or raw.get('processing_status') not in {'succeeded', 'partial'}:
+        if isinstance(raw, dict) and raw.get('error'):
+            raise DocumentOcrFailed(document_id)
+        if not isinstance(raw, dict) or raw.get('processing_status') not in {'succeeded', 'partial'}:
             raise DocumentNotReady(document_id)
         ocr_input = raw.get('ocr_input')
         if not isinstance(ocr_input, dict):

@@ -150,6 +150,19 @@ class Claim:
     def complete(self):
         self.transition('completed')
 
+    def failed_attempts(self):
+        record, _ = _read(self.container, self.name)
+        return int((record or {}).get('failed_attempts', 0))
+
+    def release_for_retry(self, error_code):
+        """The provider answered with a known transient failure (no result to keep).
+
+        Only failed pages are retried later; successful pages are kept in a
+        checkpoint by the caller, so a retry never pays for them again.
+        """
+        self.transition('retryable', lease_until=stamp(), safe_retry_after_intent=True,
+                        failed_attempts=self.failed_attempts() + 1, error_code=error_code)
+
     def failed(self):
         # Storage failure while writing this transition is safe: a stale calling
         # journal becomes uncertain, never eligible for a new provider call.

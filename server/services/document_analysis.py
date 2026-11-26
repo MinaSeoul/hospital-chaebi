@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 async def analyze_document(
     document_id: str, document_type: str | None,
     images: list[tuple[bytes, int, int]],
-    *, before_ocr=None, persist=None,
+    *, before_ocr=None, persist=None, reuse_pages: dict[int, dict] | None = None,
 ) -> dict:
     layout_settings()
     pages = []
@@ -33,7 +33,16 @@ async def analyze_document(
             save_upload, document_id, page['page'], data, 'image/jpeg',
         )
 
-    if before_ocr is not None:
+    # 이전 시도에서 이미 읽은 페이지는 같은 이미지일 때만 그대로 쓰고 다시 읽지 않는다.
+    for page in pages:
+        previous = (reuse_pages or {}).get(page['page'])
+        if previous and all(previous.get(key) == page[key]
+                            for key in ('file_id', 'image_ref', 'width_px', 'height_px')):
+            page.update(processing_status=previous['processing_status'],
+                        ocr_input=previous['ocr_input'], error=None)
+    pending = [(page, data) for page, (data, _, _) in zip(pages, images) if page['ocr_input'] is None]
+
+    if before_ocr is not None and pending:
         await asyncio.to_thread(before_ocr)
     semaphore = asyncio.Semaphore(OCR_CONCURRENCY)
 
@@ -65,7 +74,7 @@ async def analyze_document(
     try:
         async with asyncio.timeout(OCR_TIMEOUT_SECONDS):
             async with asyncio.TaskGroup() as group:
-                for page, (data, _, _) in zip(pages, images):
+                for page, data in pending:
                     group.create_task(read_page(page, data))
     except TimeoutError:
         for page in pages:
