@@ -42,7 +42,7 @@
 | 업로드·OCR | Blob 저장, Azure Layout 분석, 페이지별 결과·실패 상태 반환 |
 | 해석·일정 생성 | Vision 연동은 별도 PR. 현재 `GET /api/plans/{id}`는 예시 결과 조회 |
 | 일정 관리 | 홈·캘린더·직접 입력, 일정 수정, 준비 체크리스트, 기기 저장 |
-| 카카오톡 공유 | iOS 기준. 일정 한 건의 미리보기, 네이티브 대화방 선택, 열기 실패 시 문구 복사 (Android는 이번 범위에서 제외) |
+| 카카오톡 공유 | iOS 기준. 일정 한 건의 미리보기, 네이티브 대화방 선택, 열기 실패 시 문구 복사. 11/27 iPhone 개발 빌드에서 전송 확인 (Android는 이번 범위에서 제외) |
 | 음성·알림 | 기기 TTS, 휴대폰 달력 등록, 로컬 알림. STT 서버 API는 Azure·faster-whisper 전환 지원 |
 | 커스텀 OCR | 추출 응답 변환 지원. 모델 학습·실제 호출 연결은 별도 작업 |
 | 배포 | `main`용 Azure App Service 배포 워크플로 포함 |
@@ -387,10 +387,14 @@ npx expo start --dev-client
 
 #### 카카오톡 일정 공유 설정
 
-1. [카카오디벨로퍼스 앱 관리](https://developers.kakao.com/console/app)에서 네이티브 앱 키에 iOS 번들 ID를 등록합니다. 카카오톡 공유는 iOS 기준으로 개발하며, Android는 팀 합의에 따라 이번 범위에서 제외합니다. Android 패키지 `kr.ac.smu.team4.hospitalchaebi`와 빌드 서명 키 해시 등록, Android 실기기 확인은 하지 않았습니다.
-2. 제품 링크 관리에 공개 프로젝트 소개 페이지의 웹 도메인을 등록합니다. `app/.env.local`에 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`와 `EXPO_PUBLIC_KAKAO_SHARE_INTRO_URL`을 설정합니다. 소개 URL에는 일정 식별자나 환자 정보가 들어가지 않습니다.
-3. `app/`에서 `npm run ios:device`로 네이티브 개발 빌드를 다시 만듭니다. iOS는 CocoaPods 설치 과정에서 React Native의 Swift Package Manager 연동으로 카카오 SDK를 추가합니다.
-4. 각 실기기에서 카카오톡을 설치한 상태로 안내문 일정과 직접 입력 일정을 테스트 대화방에 공유합니다. 수신 문구와 미리보기를 비교하고, 일정 수정 후 재공유·시간 미정·날짜와 시간 확인 필요·긴 장소명·취소·미설치 시 복사를 확인합니다.
+설정·실기기 테스트·문제 해결은 [카카오톡 일정 공유 문서](docs/kakao-share.md)에 있습니다. 요약하면 다음과 같습니다.
+
+1. 카카오 앱 관리자에게 네이티브 앱 키와 소개 페이지 주소를 받고, 본인 개발용 iOS 번들 ID를 카카오 콘솔에 추가해 달라고 요청합니다. 공식 번들 ID는 다른 Apple 개발자 팀에 등록되어 있어 개인 Apple ID로는 서명할 수 없으므로, `app/app.json`의 번들 ID를 로컬에서만 바꿉니다(커밋하지 않음).
+2. `app/.env.local`에 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`와 `EXPO_PUBLIC_KAKAO_SHARE_INTRO_URL`(https)을 넣습니다. 소개 URL에는 일정 식별자나 환자 정보가 들어가지 않습니다.
+3. `npx expo prebuild --platform ios` 후 `app/ios/Podfile.properties.json`의 `EX_DEV_CLIENT_NETWORK_INSPECTOR`를 `false`로 바꾸고 `pod install`, `npm run ios:device` 순으로 빌드합니다. **이 설정을 하지 않으면 개발 빌드에서 ‘카카오톡 열기’를 누를 때 앱이 꺼집니다.**
+4. 카카오톡이 설치된 iPhone에서 테스트 대화방에 공유해 미리보기와 수신 문구를 비교합니다.
+
+Android 패키지·키 해시 등록과 Android 실기기 확인은 하지 않았습니다.
 
 ### 브랜치·배포
 
