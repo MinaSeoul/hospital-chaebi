@@ -89,7 +89,7 @@ export default function CalendarTab() {
           <Card style={styles.emptyCard}>
             <View style={styles.emptyIcon}><Icon name="event-busy" size={40} /></View>
             <Text style={styles.emptyTitle}>등록된 병원 일정이 없어요</Text>
-            <Text style={styles.empty}>이 날은 예정된 병원 진료나 검사가 없어요.{'\n'}새로 등록하시려면 아래 단추를 눌러 주세요.</Text>
+            <Text style={styles.empty}>이 날은 예정된 병원 진료나 검사가 없어요</Text>
           </Card>
           <Button label="병원 안내문 찍어 추가" icon="document-scanner" size="large" onPress={() => router.push('/upload')} />
           <Button label="새 일정 직접 등록하기" icon="add-circle-outline" size="large" variant="secondary"
