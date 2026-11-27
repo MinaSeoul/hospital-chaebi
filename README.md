@@ -42,7 +42,7 @@
 | 업로드·OCR | Blob 저장, Azure Layout 분석, 페이지별 결과·실패 상태 반환 |
 | 해석·일정 생성 | Vision 연동은 별도 PR. 현재 `GET /api/plans/{id}`는 예시 결과 조회 |
 | 일정 관리 | 홈·캘린더·직접 입력, 일정 수정, 준비 체크리스트, 기기 저장 |
-| 카카오톡 공유 | 일정 한 건의 미리보기, 네이티브 대화방 선택, 열기 실패 시 문구 복사 |
+| 카카오톡 공유 | iOS 기준. 일정 한 건의 미리보기, 네이티브 대화방 선택, 열기 실패 시 문구 복사 (Android는 이번 범위에서 제외) |
 | 음성·알림 | 기기 TTS, 휴대폰 달력 등록, 로컬 알림. STT 서버 API는 Azure·faster-whisper 전환 지원 |
 | 커스텀 OCR | 추출 응답 변환 지원. 모델 학습·실제 호출 연결은 별도 작업 |
 | 배포 | `main`용 Azure App Service 배포 워크플로 포함 |
@@ -387,9 +387,9 @@ npx expo start --dev-client
 
 #### 카카오톡 일정 공유 설정
 
-1. [카카오디벨로퍼스 앱 관리](https://developers.kakao.com/console/app)에서 네이티브 앱 키에 iOS 번들 ID와 Android 패키지 `kr.ac.smu.team4.hospitalchaebi`를 등록합니다. Android는 시연에 사용할 빌드 서명 키의 [키 해시](https://developers.kakao.com/docs/ko/android/getting-started#key-hash)도 등록합니다.
+1. [카카오디벨로퍼스 앱 관리](https://developers.kakao.com/console/app)에서 네이티브 앱 키에 iOS 번들 ID를 등록합니다. 카카오톡 공유는 iOS 기준으로 개발하며, Android는 팀 합의에 따라 이번 범위에서 제외합니다. Android 패키지 `kr.ac.smu.team4.hospitalchaebi`와 빌드 서명 키 해시 등록, Android 실기기 확인은 하지 않았습니다.
 2. 제품 링크 관리에 공개 프로젝트 소개 페이지의 웹 도메인을 등록합니다. `app/.env.local`에 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`와 `EXPO_PUBLIC_KAKAO_SHARE_INTRO_URL`을 설정합니다. 소개 URL에는 일정 식별자나 환자 정보가 들어가지 않습니다.
-3. `app/`에서 `npm run ios:device`와 `npm run android:device`로 네이티브 개발 빌드를 다시 만듭니다. iOS는 CocoaPods 설치 과정에서 React Native의 Swift Package Manager 연동으로 카카오 SDK를 추가합니다.
+3. `app/`에서 `npm run ios:device`로 네이티브 개발 빌드를 다시 만듭니다. iOS는 CocoaPods 설치 과정에서 React Native의 Swift Package Manager 연동으로 카카오 SDK를 추가합니다.
 4. 각 실기기에서 카카오톡을 설치한 상태로 안내문 일정과 직접 입력 일정을 테스트 대화방에 공유합니다. 수신 문구와 미리보기를 비교하고, 일정 수정 후 재공유·시간 미정·날짜와 시간 확인 필요·긴 장소명·취소·미설치 시 복사를 확인합니다.
 
 ### 브랜치·배포
@@ -404,7 +404,7 @@ npx expo start --dev-client
 | --- | --- | --- |
 | 1. 첫 연결 | 11/20 ~ 11/21 | 가림 문서 1장 → OCR → Vision → 결과 카드 |
 | 2. 통합·음성 읽기 | 11/22 ~ 11/24 | 평가셋 고정, 다중 문서 통합, 체크리스트, UI 프로토타입, 커스텀 모델 1차, TTS |
-| 3. 음성 질문·카카오 연결 | 11/25 ~ 11/27 | STT 질문·캘린더 등록 마무리, 카카오 앱·서명 설정, iOS·Android 실기기에서 대화방 선택 확인 |
+| 3. 음성 질문·카카오 연결 | 11/25 ~ 11/27 | STT 질문·캘린더 등록 마무리, 카카오 앱·서명 설정, iOS 실기기에서 대화방 선택 확인 |
 | 4. 일정 공유·화면 통합 | 11/28 ~ 12/1 | 안내문·직접 입력 일정 공유, 실사용자 2명 이상 의견 수렴, 모델 비교와 학습 전후 평가 병행 |
 | 5. 기능 동결·최종 검증 | 12/2 ~ 12/3 | 12/2 기능 동결, 양쪽 실기기에서 카카오톡 수신 확인, 멘토링 반영, 촬영부터 일정·음성·캘린더까지 회귀 검증 |
 | 6. 개발 마감 | 12/4 | 검증을 통과한 커밋에 `v1.0` 태그 지정, 실기기 시연 빌드와 검증 결과 확정 |
