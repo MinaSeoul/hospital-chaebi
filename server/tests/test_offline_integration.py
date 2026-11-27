@@ -8,12 +8,12 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from unittest import TestCase
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError, ServiceRequestError
 from fastapi.testclient import TestClient
 import httpx2
-from openai import APIConnectionError
+from openai import APIConnectionError, APITimeoutError, BadRequestError, InternalServerError, RateLimitError
 from openai.types.chat import ChatCompletion
 from PIL import Image
 
@@ -22,6 +22,7 @@ from server.services.blob import load_document
 from server.services.plan_inputs import load_document_input, DocumentNotReady, InputsUnavailable
 from server.services.plan_repository import claim_plan_request, PlanRequestInProgress
 from server.services.operations import OperationError
+from server.services.vision import DocumentInput, PageInput, VisionFailed, interpret_document
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -176,6 +177,52 @@ class OfflineIntegrationTests(TestCase):
         self.assertEqual(responses[0].json()['detail']['failed_documents'],
                          [{'position': 1, 'document_id': document['document_id'], 'code': 'vision_unavailable'}])
         self.assertEqual(self.completion.call_count, 3)
+
+    def test_invalid_json_is_not_retried(self):
+        # 형식이 깨진 응답도 다시 불러도 같을 실패라 한 번에 끝낸다.
+        document = self.upload()
+        self.completion.return_value.choices[0].message.content = '{not json'
+        first = self.plan(document['document_id'])
+        self.assertEqual(first.status_code, 502)
+        self.assertEqual((first.json()['detail']['state'], first.json()['detail']['retryable']), ('uncertain', False))
+        self.assertEqual(first.json()['detail']['failed_documents'][0]['code'], 'vision_unreadable')
+        self.assertEqual(self.plan(document['document_id']).status_code, 422)
+        self.assertEqual(self.completion.call_count, 1)
+
+    def test_vision_timeout_is_retried_at_most_three_times(self):
+        document = self.upload()
+        self.completion.side_effect = APITimeoutError(request=httpx2.Request('POST', 'https://example.invalid/'))
+        responses = [self.plan(document['document_id']) for _ in range(4)]
+        self.assertEqual([r.status_code for r in responses], [504, 504, 504, 422])
+        self.assertEqual([r.json()['detail']['state'] for r in responses[:3]], ['retryable', 'retryable', 'uncertain'])
+        self.assertEqual(responses[0].json()['detail']['failed_documents'][0]['code'], 'vision_timeout')
+        self.assertEqual(self.completion.call_count, 3)
+
+    def test_vision_status_errors_are_classified_by_retryability(self):
+        # 429·5xx는 일시적 실패(다시 부를 수 있음), 그 밖의 4xx는 다시 불러도 같은 실패.
+        request = httpx2.Request('POST', 'https://example.invalid/')
+        cases = [(RateLimitError, 429, True), (InternalServerError, 500, True), (BadRequestError, 400, False)]
+        document = DocumentInput(document_id='synthetic-doc', pages=[
+            PageInput(file_id='synthetic-file', page=1, image=b'\xff\xd8synthetic', ocr_input=None)])
+        for error_type, status, retryable in cases:
+            with self.subTest(status=status):
+                client = MagicMock()
+                client.chat.completions.create.side_effect = error_type(
+                    'synthetic', response=httpx2.Response(status, request=request), body=None)
+                with self.assertRaises(VisionFailed) as raised:
+                    interpret_document(document, client)
+                self.assertEqual(raised.exception.retryable, retryable)
+                self.assertEqual(client.chat.completions.create.call_count, 1)
+
+    def test_document_without_text_or_image_is_not_sent_to_vision(self):
+        # OCR 글자도 이미지도 없으면 결과가 뻔하므로 호출 자체를 하지 않는다(비용 0).
+        client = MagicMock()
+        empty = DocumentInput(document_id='synthetic-doc', pages=[
+            PageInput(file_id='synthetic-file', page=1, image=None, ocr_input=None)])
+        with self.assertRaises(VisionFailed) as raised:
+            interpret_document(empty, client)
+        self.assertFalse(raised.exception.retryable)
+        client.chat.completions.create.assert_not_called()
 
     def wait_for_state(self, operation_id, state):
         for _ in range(100):
