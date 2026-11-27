@@ -73,9 +73,14 @@ def load_document_input(document_id: str) -> DocumentInput:
     if not isinstance(raw_pages, list):
         raise DocumentNotReady(document_id)
     pages = []
-    for raw in raw_pages:
+    missing_pages = []
+    for expected, raw in enumerate(raw_pages, start=1):
         if isinstance(raw, dict) and raw.get('error'):
-            raise DocumentOcrFailed(document_id)
+            # 끝내 읽지 못한 페이지는 빼고, 읽은 페이지만으로 일정을 만든다.
+            if raw.get('page') != expected:
+                raise DocumentNotReady(document_id)
+            missing_pages.append(expected)
+            continue
         if not isinstance(raw, dict) or raw.get('processing_status') not in {'succeeded', 'partial'}:
             raise DocumentNotReady(document_id)
         ocr_input = raw.get('ocr_input')
@@ -97,19 +102,22 @@ def load_document_input(document_id: str) -> DocumentInput:
         identity = ocr_input.get('image') or {}
         if not isinstance(identity, dict):
             raise DocumentNotReady(document_id)
-        if (type(number) is not int or number != len(pages) + 1
+        if (type(number) is not int or number != expected
                 or ocr_input.get('document_id') != document_id
                 or identity.get('file_id') != raw.get('file_id')
                 or identity.get('page') != number
                 or identity.get('ref') != raw.get('image_ref')):
             raise DocumentNotReady(document_id)
         pages.append(PageInput(
-            file_id=str(raw.get('file_id') or f"{document_id}_p{raw.get('page', len(pages) + 1):02d}"),
-            page=int(raw.get('page') or len(pages) + 1),
+            file_id=str(raw.get('file_id') or f"{document_id}_p{number:02d}"),
+            # 빠진 페이지가 있어도 근거의 페이지 번호가 document.pages 순서와 맞도록 다시 매긴다.
+            page=len(pages) + 1,
             image=image,
             ocr_input=ocr_input,
             needs_review=(raw['processing_status'] == 'partial' or bool((ocr_input.get('quality') or {}).get('needs_review'))),
         ))
-    if not pages or not any(page.image or page.ocr_input for page in pages):
+    if not pages:
+        raise DocumentOcrFailed(document_id)
+    if not any(page.image or page.ocr_input for page in pages):
         raise DocumentNotReady(document_id)
-    return DocumentInput(document_id=document_id, pages=pages)
+    return DocumentInput(document_id=document_id, pages=pages, missing_pages=missing_pages)

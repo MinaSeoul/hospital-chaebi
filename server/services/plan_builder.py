@@ -363,7 +363,7 @@ def validate_hospital_merge(results: list[VisionResult]) -> None:
 
 
 def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int],
-               file_ids: list[list[str]]) -> VisitPlan:
+               file_ids: list[list[str]], completeness: str = 'unknown') -> VisitPlan:
     """문서별 해석 결과를 검증해 하나의 VisitPlan v1.0으로 합친다.
 
     여러 문서를 합칠 때 같은 일정이 겹치는지 판단하는 통합 단계는 아직 없다(다음 단계).
@@ -491,7 +491,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
             'source_type': 'paper_photo',
             'hospital': hospital,
             'pages': pages,
-            'completeness': 'unknown',
+            'completeness': completeness,
             'group_id': None,
         },
         'events': events,

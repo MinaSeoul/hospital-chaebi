@@ -109,7 +109,9 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
         stage = 'build_plan'
         plan = build_plan(plan_id=plan_id, results=results,
             page_counts=[len(document.pages) for document in documents],
-            file_ids=[[page.file_id for page in document.pages] for document in documents])
+            file_ids=[[page.file_id for page in document.pages] for document in documents],
+            # 끝내 읽지 못한 페이지를 빼고 만든 결과면 화면에서 '일부 장 누락'을 알릴 수 있게 표시한다.
+            completeness='missing_pages' if any(getattr(document, 'missing_pages', None) for document in documents) else 'unknown')
     except Exception as exc:
         _log_failure(stage, exc)
         if claim is not None:

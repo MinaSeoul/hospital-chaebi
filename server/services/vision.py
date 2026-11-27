@@ -61,6 +61,7 @@ class PageInput:
 class DocumentInput:
     document_id: str
     pages: list[PageInput]
+    missing_pages: list[int] = field(default_factory=list)  # OCR로 끝내 읽지 못해 빠진 원래 페이지 번호
 
 
 @dataclass
@@ -195,7 +196,7 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
   f. 손글씨·체크·형광펜이 이미지에는 보이는데 OCR 줄에 없으면, 그 내용을 쓰되 해당 근거 ID는 비우고 status="needs_review", review_reason="insufficient_evidence".
   g. 후보의 value도 날짜는 YYYY-MM-DD, 시각은 HH:MM으로 쓴다. 후보마다 근거 ID를 붙인다.
 14. 문의처는 병원·부서 대표 번호만 넣는다. 환자 개인 연락처는 넣지 않는다.
-15. 예약 안내문이 아니면(진단서, 결과지, 영수증만 있는 문서 등) doc_type="out_of_scope"로 두고 events·instructions·contacts는 빈 목록으로 둔다.
+15. 예약 안내문이 아니면(진단서, 결과지, 영수증만 있는 문서 등) doc_type="out_of_scope"로 두고 events·instructions·contacts는 빈 목록으로 둔다. 이때도 문서에서 병원명을 읽을 수 있으면 hospital은 채운다.
 16. OCR 필드 후보(커스텀 모델 결과)가 있으면 참고하되, 이미지·OCR 줄과 다르면 이미지·OCR 줄을 따른다."""
 
 

@@ -182,6 +182,29 @@ class OfflineIntegrationTests(TestCase):
         self.assertTrue(value['needs_review'])
         self.assertIn('candidates', value)
 
+    def test_partial_document_is_planned_from_pages_that_were_read(self):
+        # 여러 장 중 끝내 읽지 못한 장이 있으면 그 장만 빼고 일정을 만든다.
+        png = (ROOT/'eval/fixtures/appointment_sample.png').read_bytes()
+        response = self.client.post('/api/documents', headers=self.headers, files=[
+            ('files', ('p1.png', png, 'image/png')), ('files', ('p2.png', png, 'image/png'))])
+        self.assertEqual(response.status_code, 200)
+        document = response.json()
+        document['processing_status'] = 'partial'
+        document['pages'][0].update(processing_status='failed', ocr_input=None, error={'code': 'ocr_failed'})
+        self.update_document(document)
+        response = self.plan(document['document_id'])
+        self.assertEqual(response.status_code, 200)
+        plan = response.json()
+        self.assertEqual(plan['document']['completeness'], 'missing_pages')
+        self.assertEqual(plan['document']['pages'],
+                         [{'number': 1, 'masked_image_id': document['pages'][1]['file_id']}])
+        self.assertTrue(all(item['page'] == 1 for item in plan['evidence']))
+        self.assertEqual(self.completion.call_count, 1)
+
+    def test_complete_document_keeps_unknown_completeness(self):
+        document = self.upload()
+        self.assertEqual(self.plan(document['document_id']).json()['document']['completeness'], 'unknown')
+
     def test_partial_with_failed_page_prevents_vision(self):
         document = self.upload()
         document['processing_status'] = 'partial'
