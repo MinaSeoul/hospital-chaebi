@@ -149,12 +149,61 @@ class OfflineIntegrationTests(TestCase):
         value = schema['components']['schemas'][body['$ref'].split('/')[-1]]['properties']['files']
         self.assertEqual(value['items']['format'], 'binary')
 
-    def test_failed_vision_attempt_is_not_automatically_repeated(self):
+    def test_failed_vision_attempt_is_retried_at_most_three_times(self):
+        # 해석 실패는 다시 보내면 다시 해석하되, 첫 시도 포함 3번까지만 부르고 그 뒤에는 결과 불명으로 막는다.
         document = self.upload()
         self.completion.return_value.choices[0].finish_reason = 'length'
-        self.assertEqual(self.plan(document['document_id']).status_code, 502)
-        self.assertEqual(self.plan(document['document_id']).status_code, 422)
+        responses = [self.plan(document['document_id']) for _ in range(4)]
+        self.assertEqual([r.status_code for r in responses], [502, 502, 502, 422])
+        self.assertEqual([r.json()['detail']['state'] for r in responses[:3]], ['retryable', 'retryable', 'uncertain'])
+        self.assertEqual(responses[0].json()['detail']['failed_documents'],
+                         [{'position': 1, 'document_id': document['document_id'], 'code': 'vision_failed'}])
+        self.assertEqual(self.completion.call_count, 3)
+
+    def second_document(self):
+        # 같은 크기에 픽셀 하나만 다른 사진 → 다른 문서 ID
+        image = Image.open(ROOT/'eval/fixtures/appointment_sample.png').convert('RGB')
+        image.putpixel((0, 0), (1, 2, 3))
+        output = BytesIO()
+        image.save(output, format='PNG')
+        response = self.client.post('/api/documents', headers=self.headers,
+                                    files=[('files', ('other.png', output.getvalue(), 'image/png'))])
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def test_retry_reinterprets_only_the_failed_document(self):
+        first, second = self.upload(), self.second_document()
+        self.assertNotEqual(first['document_id'], second['document_id'])
+        good = self.completion.return_value
+        bad = good.model_copy(deep=True)
+        bad.choices[0].finish_reason = 'length'
+        calls, lock = [], threading.Lock()
+        def answer(*_args, **_kwargs):
+            with lock:
+                calls.append(1)
+                return bad if len(calls) == 2 else good  # 첫 시도에서 두 문서 중 하나만 실패
+        self.completion.side_effect = answer
+        ids = [first['document_id'], second['document_id']]
+        with patch('server.services.plan_builder.validate_hospital_merge'):
+            failed = self.client.post('/api/plans', headers=self.headers, json={'document_ids': ids})
+            self.assertEqual(failed.status_code, 502)
+            detail = failed.json()['detail']
+            self.assertEqual(detail['state'], 'retryable')
+            self.assertEqual(len(detail['failed_documents']), 1)
+            self.assertIn('나머지만', failed.json()['message'])
+            retried = self.client.post('/api/plans', headers=self.headers, json={'document_ids': ids})
+        self.assertEqual(retried.status_code, 200)
+        self.assertEqual(len(calls), 3)  # 첫 시도 2번 + 다시 시도는 실패한 문서 1번만
+
+    def test_saved_interpretation_is_reused_for_a_new_document_set(self):
+        first, second = self.upload(), self.second_document()
+        self.assertEqual(self.plan(first['document_id']).status_code, 200)
         self.assertEqual(self.completion.call_count, 1)
+        with patch('server.services.plan_builder.validate_hospital_merge'):
+            response = self.client.post('/api/plans', headers=self.headers,
+                                        json={'document_ids': [first['document_id'], second['document_id']]})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.completion.call_count, 2)  # 첫 문서는 저장된 해석을 다시 씀
 
     def test_missing_image_prevents_vision(self):
         document = self.upload()

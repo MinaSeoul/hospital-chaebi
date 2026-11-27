@@ -1,0 +1,77 @@
+"""문서별 Vision 해석 결과를 저장해, 다시 시도할 때 이미 해석한 문서는 다시 호출하지 않게 한다.
+
+- 저장하는 것은 모델 출력(output)뿐이다. 근거 목록은 같은 문서 입력에서 다시 만든다.
+- 저장 키에 문서·배포·프롬프트·스키마·근거 목록을 넣어, 이 중 하나라도 바뀌면 새로 해석한다.
+- 저장소 문제는 해석 실패로 만들지 않는다. 저장된 결과가 없을 때처럼 Vision을 부른다.
+"""
+import hashlib
+import json
+import logging
+import os
+from datetime import datetime, timedelta
+
+from azure.storage.blob import ContentSettings
+
+from .operations import RESULT_RETENTION_SECONDS, now, stamp
+from .vision import (
+    OUTPUT_SCHEMA, SYSTEM_PROMPT, DocumentInput, VisionResult, collect_evidence, deployment_name,
+    render_evidence,
+)
+
+
+logger = logging.getLogger(__name__)
+PREFIX = 'vision-results'
+
+
+def _container():
+    from .plan_repository import _results_container
+    return _results_container()
+
+
+def _key(document: DocumentInput) -> str:
+    identity = json.dumps({
+        'document_id': document.document_id,
+        'pages': [page.file_id for page in document.pages],
+        'evidence': render_evidence(collect_evidence(document)),
+        'deployment': deployment_name(),
+        'endpoint': os.environ.get('AZURE_OPENAI_ENDPOINT', '').rstrip('/'),
+        'detail': os.environ.get('VISION_IMAGE_DETAIL', 'auto'),
+        'prompt': SYSTEM_PROMPT,
+        'schema': OUTPUT_SCHEMA,
+    }, sort_keys=True, ensure_ascii=False).encode('utf-8')
+    return hashlib.sha256(identity).hexdigest()
+
+
+def load_cached_result(document: DocumentInput) -> VisionResult | None:
+    from azure.core.exceptions import ResourceNotFoundError
+    try:
+        data = _container().download_blob(f'{PREFIX}/{_key(document)}.json').readall()
+        record = json.loads(data)
+        if record.get('document_id') != document.document_id:
+            return None
+        if datetime.fromisoformat(record['expires_at']) <= now():
+            return None
+        return VisionResult(document_id=document.document_id, output=record['output'],
+                            evidence=collect_evidence(document))
+    except ResourceNotFoundError:
+        return None
+    except Exception as exc:  # 저장소·형식 문제는 '저장된 결과 없음'으로 본다
+        logger.warning('Vision cache read skipped error=%s', type(exc).__name__)
+        return None
+
+
+def save_cached_result(document: DocumentInput, result: VisionResult) -> None:
+    from azure.core.exceptions import ResourceExistsError
+    try:
+        data = json.dumps({
+            'document_id': document.document_id,
+            'output': result.output,
+            'expires_at': stamp(now() + timedelta(seconds=RESULT_RETENTION_SECONDS)),
+        }, ensure_ascii=False, allow_nan=False).encode('utf-8')
+        _container().upload_blob(
+            name=f'{PREFIX}/{_key(document)}.json', data=data, overwrite=False,
+            content_settings=ContentSettings(content_type='application/json; charset=utf-8'))
+    except ResourceExistsError:
+        pass
+    except Exception as exc:
+        logger.warning('Vision cache write skipped error=%s', type(exc).__name__)
