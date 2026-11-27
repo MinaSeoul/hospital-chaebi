@@ -60,7 +60,8 @@ def load_cached_result(document: DocumentInput) -> VisionResult | None:
         return None
 
 
-def save_cached_result(document: DocumentInput, result: VisionResult) -> None:
+def save_cached_result(document: DocumentInput, result: VisionResult) -> bool:
+    """저장했거나 이미 저장돼 있으면 True."""
     from azure.core.exceptions import ResourceExistsError
     try:
         data = json.dumps({
@@ -71,7 +72,9 @@ def save_cached_result(document: DocumentInput, result: VisionResult) -> None:
         _container().upload_blob(
             name=f'{PREFIX}/{_key(document)}.json', data=data, overwrite=False,
             content_settings=ContentSettings(content_type='application/json; charset=utf-8'))
+        return True
     except ResourceExistsError:
-        pass
+        return True
     except Exception as exc:
-        logger.warning('Vision cache write skipped error=%s', type(exc).__name__)
+        logger.warning('Vision cache write failed error=%s', type(exc).__name__)
+        return False

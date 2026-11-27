@@ -53,43 +53,120 @@ class VisionBusy(RuntimeError):
 
 
 class PartialVisionFailure(RuntimeError):
-    """일부(또는 전부) 문서의 해석이 실패했다. 성공한 문서의 결과는 이미 저장돼 있다."""
-    def __init__(self, failures: dict[int, Exception]):
+    """일부(또는 전부) 문서의 해석이 실패했거나 아직 끝나지 않았다."""
+    def __init__(self, failures: dict[int, Exception], in_flight: dict, unsaved: dict):
         super().__init__('vision failed for some documents')
-        self.failures = failures
+        self.failures = failures    # 끝난 실패
+        self.in_flight = in_flight  # 시간 안에 끝나지 않아 아직 돌고 있는 호출 (index → future)
+        self.unsaved = unsaved      # 해석은 성공했지만 저장에 실패한 결과 (index → VisionResult)
 
 
 def _vision_code(exc: Exception) -> str:
+    """failed_documents[].code. 요청 시간 초과와 실제 해석 실패를 구분한다.
+
+    - vision_running: 요청 시간 안에 끝나지 않았고 호출은 아직 진행 중 (실패 아님, 끝나면 저장됨)
+    - vision_not_started: 요청 시간이 다 돼 호출하지 않음 / vision_busy: 동시 호출 한도로 호출하지 않음
+    - vision_timeout: Azure OpenAI 호출 자체가 시간 초과로 끝남 (일시적 실패)
+    - vision_unavailable: 연결 오류·429·5xx (일시적 실패)
+    - vision_unreadable: 응답 형식 오류·잘린 응답·입력 없음 (다시 해도 같은 실패)
+    """
     if isinstance(exc, FutureTimeout):
-        return 'vision_timeout'
+        return 'vision_not_started'
     if isinstance(exc, VisionBusy):
         return 'vision_busy'
-    return 'vision_failed'
+    if isinstance(exc, VisionFailed) and getattr(exc, 'retryable', False):
+        return 'vision_timeout' if str(exc) == 'timeout' else 'vision_unavailable'
+    return 'vision_unreadable'
 
 
-def _vision_failure_response(claim, failure: PartialVisionFailure, document_ids, called: bool) -> JSONResponse:
-    failed = [{'position': index + 1, 'document_id': document_ids[index], 'code': _vision_code(exc)}
-              for index, exc in sorted(failure.failures.items())]
-    state, retryable = 'retryable', True
+def _is_final(exc: Exception) -> bool:
+    """다시 불러도 같은 결과가 나올 실패(응답 형식 오류·잘린 응답·입력 없음)."""
+    return isinstance(exc, VisionFailed) and not getattr(exc, 'retryable', False)
+
+
+def _resave(documents, unsaved: dict) -> bool:
+    """해석은 성공했는데 저장하지 못한 결과를 한 번 더 저장한다. 하나라도 못 하면 False."""
+    return all([save_cached_result(documents[index], result) for index, result in unsaved.items()])
+
+
+def _close_attempt(claim, failures: dict, saved: bool, called: bool) -> tuple[str, bool]:
+    """이번 시도를 마무리하고 (state, retryable)을 돌려준다.
+
+    - 저장하지 못한 해석이 있으면 다시 열지 않는다 (다시 열면 같은 문서에 또 비용이 든다)
+    - 다시 해도 같을 실패가 있으면 다시 열지 않는다
+    - 일시적 실패만 있으면 첫 시도 포함 MAX_VISION_ATTEMPTS번까지 다시 열고, 성공만 남았으면 항상 연다
+    """
     try:
-        if called and claim.failed_attempts() + 1 < MAX_VISION_ATTEMPTS:
-            # 호출은 했지만 결과를 못 받았다. 다시 보내면 실패한 문서만 다시 해석하도록 열어 둔다.
-            claim.release_for_retry(failed[0]['code'])
-        else:
-            claim.failed()  # 호출 전이면 다시 시도 가능, 시도를 다 쓰면 결과 불명으로 막는다
-            if called:
-                state, retryable = 'uncertain', False
+        if saved and not any(_is_final(exc) for exc in failures.values()):
+            if called and (not failures or claim.failed_attempts() + 1 < MAX_VISION_ATTEMPTS):
+                claim.release_for_retry(_vision_code(next(iter(failures.values()))) if failures else 'vision_running')
+                return 'retryable', True
+            if not called:
+                claim.failed()  # 호출 전 실패: 비용이 없으므로 다시 시도 가능
+                return 'retryable', True
+        claim.failed()  # 호출 후 실패를 다시 열 수 없으면 결과 불명으로 막는다
+        return ('uncertain', False) if called else ('retryable', True)
     except AzureError as recovery_exc:
         _log_failure('record_failure', recovery_exc)
-        state, retryable = 'uncertain', False
+        return 'uncertain', False
+
+
+def _finish_in_background(claim, failure: PartialVisionFailure, documents) -> None:
+    """시간 안에 끝나지 않은 호출이 끝난 뒤에 해석을 저장하고 다시 시도를 연다.
+
+    그 전까지 요청 기록은 'calling'으로 남아 같은 묶음을 다시 보내도 409(처리 중)가 되어,
+    아직 돌고 있는 문서를 Vision에 또 보내지 않는다.
+    """
+    lock = threading.Lock()
+    remaining = set(failure.in_flight)
+    failures = dict(failure.failures)
+    unsaved = dict(failure.unsaved)
+
+    def finished(index, future):
+        try:
+            if future.cancelled():
+                failures[index] = VisionBusy()  # 시작 전에 취소됨: 호출하지 않음
+            elif future.exception() is not None:
+                failures[index] = future.exception()
+            elif not save_cached_result(documents[index], future.result()):
+                unsaved[index] = future.result()
+        except Exception as exc:  # 마무리 중 예외도 실패로 기록하고 끝까지 정리한다
+            failures[index] = exc
+        with lock:
+            remaining.discard(index)
+            last = not remaining
+        if last:
+            state, _ = _close_attempt(claim, failures, _resave(documents, unsaved), called=True)
+            logger.info('Plan background interpretation finished operation=%s state=%s failed=%d',
+                        claim.operation_id, state, len(failures))
+
+    for index, future in failure.in_flight.items():
+        future.add_done_callback(lambda done, index=index: finished(index, done))
+
+
+def _vision_failure_response(claim, failure: PartialVisionFailure, documents, document_ids, called: bool) -> JSONResponse:
+    failed = [{'position': index + 1, 'document_id': document_ids[index],
+               'code': 'vision_running' if index in failure.in_flight else _vision_code(failure.failures[index])}
+              for index in sorted({*failure.failures, *failure.in_flight})]
+    if failure.in_flight:
+        _finish_in_background(claim, failure, documents)
+        return JSONResponse(status_code=504, content={
+            'error_code': 'upstream_timeout',
+            'message': '안내문을 아직 해석하고 있어요. 잠시 뒤 처리 상태를 확인해 주세요.',
+            'detail': {'operation_id': claim.operation_id, 'state': 'calling', 'retryable': False,
+                       'failed_documents': failed},
+        })
+    state, retryable = _close_attempt(claim, failure.failures, _resave(documents, failure.unsaved), called)
     codes = {item['code'] for item in failed}
-    if 'vision_timeout' in codes:
+    if codes & {'vision_timeout', 'vision_not_started'}:
         status, code, message = 504, 'upstream_timeout', '안내문 해석 시간이 초과되었습니다.'
     elif codes == {'vision_busy'}:
         status, code, message = 503, 'service_unavailable', '다른 안내문을 처리 중입니다. 잠시 후 다시 보내 주세요.'
     else:
         status, code, message = 502, 'upstream_failed', '안내문 내용을 해석하지 못했습니다.'
-    if retryable and len(failed) < len(document_ids):
+    if not retryable and any(_is_final(exc) for exc in failure.failures.values()):
+        message += ' 사진을 다시 찍어 보내 주세요.'
+    elif retryable and len(failed) < len(document_ids):
         message += ' 해석한 안내문은 저장해 두었어요. 다시 보내면 나머지만 해석해요.'
     return JSONResponse(status_code=status, content={
         'error_code': code, 'message': message,
@@ -107,12 +184,9 @@ def _interpret_with_budget(document, client, deadline, start_calls):
     try:
         bounded_client = client.with_options(timeout=remaining, max_retries=0)
         start_calls()
-        result = interpret_document(document, bounded_client)
+        return interpret_document(document, bounded_client)
     finally:
         _vision_slots.release()
-    # 다른 문서가 실패해도 이 문서는 다시 해석하지 않도록 바로 저장한다.
-    save_cached_result(document, result)
-    return result
 
 
 class CreatePlanRequest(BaseModel):
@@ -156,6 +230,8 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
                     call_marked = True
         stage = 'interpret_documents'
         failures: dict[int, Exception] = {}
+        in_flight: dict = {}
+        unsaved: dict = {}
         if pending:
             pool = ThreadPoolExecutor(max_workers=VISION_CONCURRENCY)
             try:
@@ -164,12 +240,21 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
                 for index, future in futures.items():
                     try:
                         results[index] = future.result(timeout=max(0, deadline - time.perf_counter()))
-                    except (FutureTimeout, VisionBusy, VisionFailed) as exc:
+                    except FutureTimeout as exc:
+                        if future.done():
+                            failures[index] = exc  # 시간 예산이 다 돼 호출하지 않고 멈춤
+                        else:
+                            in_flight[index] = future  # 호출이 아직 돌고 있음: 끝날 때까지 다시 열지 않는다
+                    except (VisionBusy, VisionFailed) as exc:
                         failures[index] = exc
+                    else:
+                        # 다른 문서가 실패해도 이 문서는 다시 해석하지 않도록 바로 저장한다.
+                        if not save_cached_result(documents[index], results[index]):
+                            unsaved[index] = results[index]
             finally:
                 pool.shutdown(wait=False, cancel_futures=True)
-        if failures:
-            raise PartialVisionFailure(failures)
+        if failures or in_flight:
+            raise PartialVisionFailure(failures, in_flight, unsaved)
         stage = 'build_plan'
         plan = build_plan(plan_id=plan_id, results=results,
             page_counts=[len(document.pages) for document in documents],
@@ -179,7 +264,7 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
     except Exception as exc:
         _log_failure(stage, exc)
         if isinstance(exc, PartialVisionFailure) and claim is not None:
-            return _vision_failure_response(claim, exc, document_ids, call_marked)
+            return _vision_failure_response(claim, exc, documents, document_ids, call_marked)
         if claim is not None:
             try:
                 if isinstance(exc, HospitalMergeError):
