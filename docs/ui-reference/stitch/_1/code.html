@@ -1,0 +1,236 @@
+<!DOCTYPE html><html lang="ko"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport">
+<title>병원채비 - 안내문 찍기</title>
+<!-- Tailwind CSS v3 -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Pretendard Font -->
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" rel="stylesheet">
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<!-- Tailwind Configuration -->
+<script id="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              pine: '#1F4B3E',      /* Main primary CTA & dark accent */
+              lightPine: '#455C53', /* Secondary dark text & guides */
+              mint: '#2E9C7C',      /* Brand accent green */
+              mintLight: '#C9F2E2', /* Container & secondary button fill */
+              mintSubtle: '#E6F8EF',/* Subtle card backgrounds */
+              bg: '#F2FFF9',        /* Hospital soothing mint background */
+              textPrimary: '#182722',
+              muted: '#71877D',
+            }
+          },
+          fontFamily: {
+            sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Roboto', 'sans-serif'],
+          },
+          boxShadow: {
+            paper: '0 8px 24px -4px rgba(31, 75, 62, 0.12), 0 2px 6px -1px rgba(31, 75, 62, 0.06)',
+            btn: '0 6px 16px -4px rgba(31, 75, 62, 0.25)',
+            laser: '0 0 12px 2px rgba(46, 156, 124, 0.75), 0 0 4px 1px #2E9C7C',
+          }
+        }
+      }
+    }
+  </script>
+<!-- Custom Typography and Reset Styles -->
+<style data-purpose="base-styling">
+    body, button, input, p, h1, h2, h3, h4, span {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+    }
+    
+    .material-symbols-outlined {
+      font-family: 'Material Symbols Outlined' !important;
+      font-weight: normal;
+      font-style: normal;
+      line-height: 1;
+      letter-spacing: normal;
+      text-transform: none;
+      display: inline-block;
+      white-space: nowrap;
+      word-wrap: normal;
+      direction: ltr;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    html {
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Scanner Laser Beam Animation */
+    @keyframes scanMotion {
+      0% {
+        top: 0%;
+        opacity: 0.85;
+      }
+      50% {
+        top: 100%;
+        opacity: 1;
+      }
+      100% {
+        top: 0%;
+        opacity: 0.85;
+      }
+    }
+
+    @keyframes scanTrail {
+      0% {
+        top: -30%;
+        opacity: 0.4;
+      }
+      50% {
+        top: 70%;
+        opacity: 0.7;
+      }
+      100% {
+        top: -30%;
+        opacity: 0.4;
+      }
+    }
+
+    .animate-scan-laser {
+      animation: scanMotion 2.4s ease-in-out infinite;
+    }
+
+    .animate-scan-trail {
+      animation: scanTrail 2.4s ease-in-out infinite;
+    }
+  </style>
+<meta content="web_standard" name="shell-type"></head>
+<body class="bg-brand-bg min-h-screen text-brand-textPrimary flex justify-center antialiased selection:bg-brand-mintLight selection:text-brand-pine">
+<!-- Mobile Viewport Container (iOS standard ratio) -->
+<div class="w-full max-w-[430px] min-h-screen flex flex-col justify-between bg-brand-bg relative px-5 py-3 select-none">
+<!-- BEGIN: TopStatusBarAndAppBar -->
+<header class="w-full">
+<!-- iOS Status Bar Placeholder -->
+<div aria-hidden="true" class="h-10 px-2 flex items-center justify-between text-xs font-semibold text-brand-textPrimary tracking-tight">
+<span>9:41</span>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px]">signal_cellular_4_bar</span>
+<span class="material-symbols-outlined text-[16px]">wifi</span>
+<span class="material-symbols-outlined text-[18px]">battery_full</span>
+</div>
+</div>
+<!-- Navigation Header Title -->
+<div class="relative h-12 flex items-center justify-center">
+<h1 class="text-[19px] font-bold text-brand-textPrimary tracking-tight">안내문 찍기</h1>
+</div>
+</header>
+<!-- END: TopStatusBarAndAppBar -->
+<!-- BEGIN: MainContent -->
+<main class="flex-1 flex flex-col items-center justify-center my-auto py-2">
+<div aria-label="개인정보 분석 진행 중" class="flex flex-col w-full items-center text-center">
+<!-- Scanner Graphic Frame with Target Corners -->
+<div class="relative w-[230px] h-[210px] flex items-center justify-center mb-6">
+<!-- Target Corner Brackets -->
+<div class="absolute -top-1.5 -left-1.5 w-6 h-6 border-t-[3px] border-l-[3px] border-brand-mint rounded-tl-md"></div>
+<div class="absolute -top-1.5 -right-1.5 w-6 h-6 border-t-[3px] border-r-[3px] border-brand-mint rounded-tr-md"></div>
+<div class="absolute -bottom-1.5 -left-1.5 w-6 h-6 border-b-[3px] border-l-[3px] border-brand-mint rounded-bl-md"></div>
+<div class="absolute -bottom-1.5 -right-1.5 w-6 h-6 border-b-[3px] border-r-[3px] border-brand-mint rounded-br-md"></div>
+<!-- Ambient Pulse Glow Behind Paper -->
+<div class="absolute inset-0 bg-brand-mint/10 rounded-2xl filter blur-xl animate-pulse"></div>
+<!-- Compact Document Paper Sheet -->
+<div class="relative w-[190px] h-[190px] bg-white rounded-xl shadow-paper border border-[#D5E7DE] overflow-hidden p-3.5 flex flex-col justify-between">
+<!-- Document Content Simulation -->
+<div class="space-y-2">
+<!-- Document Header -->
+<div class="flex items-center justify-between pb-1 border-b border-[#E8F1EC]">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-brand-mint text-[14px]">local_hospital</span>
+<span class="h-2 w-16 bg-[#B5D7CB] rounded-full"></span>
+</div>
+<span class="h-2 w-7 bg-[#E0ECE6] rounded-full"></span>
+</div>
+<!-- Document Text Simulation Lines -->
+<div class="space-y-1.5 pt-1">
+<div class="h-2 w-full bg-[#EBF3EF] rounded-full"></div>
+<div class="flex gap-1.5">
+<div class="h-2 w-1/3 bg-[#D4E8DE] rounded-full"></div>
+<div class="h-2 w-2/3 bg-[#EBF3EF] rounded-full"></div>
+</div>
+<div class="h-2 w-4/5 bg-[#EBF3EF] rounded-full"></div>
+</div>
+<!-- Target Hidden Info Sensitive Boxes (Simulated Masked Areas) -->
+<div class="grid grid-cols-2 gap-1.5 pt-1.5">
+<div class="h-5 bg-[#E6F8EF] border border-dashed border-brand-mint/50 rounded flex items-center px-1.5 gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-brand-mint"></span>
+<div class="h-1.5 w-10 bg-brand-mint/40 rounded"></div>
+</div>
+<div class="h-5 bg-[#E6F8EF] border border-dashed border-brand-mint/50 rounded flex items-center px-1.5 gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-brand-mint"></span>
+<div class="h-1.5 w-10 bg-brand-mint/40 rounded"></div>
+</div>
+</div>
+</div>
+<!-- Document Bottom Area: Barcode & Seal -->
+<div class="flex items-end justify-between pt-1">
+<!-- Simulated Barcode -->
+<div class="flex items-end gap-[2px] h-6 px-1 py-0.5 bg-[#F7FAF8] rounded border border-[#E5EFE9]">
+<div class="w-[2px] h-full bg-[#829990]"></div>
+<div class="w-[1px] h-full bg-[#829990]"></div>
+<div class="w-[3px] h-full bg-[#829990]"></div>
+<div class="w-[1px] h-full bg-[#829990]"></div>
+<div class="w-[2px] h-full bg-[#829990]"></div>
+<div class="w-[3px] h-full bg-[#829990]"></div>
+<div class="w-[1px] h-full bg-[#829990]"></div>
+<div class="w-[2px] h-full bg-[#829990]"></div>
+</div>
+<!-- Small Clinic Seal / Badge -->
+<div class="w-6 h-6 rounded-full border border-dashed border-brand-mint/60 flex items-center justify-center text-brand-mint">
+<span class="material-symbols-outlined text-[13px]">verified</span>
+</div>
+</div>
+<!-- Scanning Beam Gradient Layer (Light Curtain) -->
+<div class="absolute left-0 right-0 h-16 pointer-events-none bg-gradient-to-b from-brand-mint/0 via-brand-mint/25 to-brand-mint/0 animate-scan-trail"></div>
+<!-- Sharp Emerald Laser Line -->
+<div class="absolute left-0 right-0 h-[2.5px] bg-[#2E9C7C] shadow-laser pointer-events-none animate-scan-laser -translate-y-1/2"></div>
+</div>
+<!-- Security Shield Floating Badge -->
+<div class="absolute -bottom-2 -right-2 w-10 h-10 bg-brand-pine text-white rounded-xl shadow-btn flex items-center justify-center border-2 border-white">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">security</span>
+</div>
+</div>
+<!-- Text Group (Clean Hierarchy & Comfortable Line Heights) -->
+<div class="flex flex-col items-center w-full px-2">
+<!-- Status Badge -->
+<div class="inline-flex items-center gap-2 px-3.5 py-1.5 bg-brand-mintSubtle border border-brand-mint/20 rounded-full mb-3">
+<span class="w-2 h-2 rounded-full bg-brand-mint animate-pulse"></span>
+<span class="text-brand-mint font-bold text-[14px] tracking-tight">안심 자동 가림 중</span>
+</div>
+<!-- Main Headline -->
+<h2 class="text-[25px] font-bold text-brand-textPrimary tracking-tight leading-tight">
+        가릴 정보를 찾고 있어요
+      </h2>
+<!-- Description Body -->
+<p class="text-[17px] text-brand-lightPine mt-3 leading-[1.6] font-medium">주민등록번호, 이름, 바코드를<br>
+        자동으로 안전하게 가립니다</p>
+<!-- Sub Waiting Notice -->
+<p class="text-brand-mint font-semibold text-[15px] mt-2.5">
+        잠시만 기다려 주세요 (약 2~3초 소요)
+      </p>
+</div>
+</div>
+</main>
+<!-- END: MainContent -->
+<!-- BEGIN: BottomAssuranceCard -->
+<footer class="w-full pb-4 pt-1">
+<div class="w-full bg-[#E6F8EF] border border-[#C9F2E2] rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
+<div class="w-10 h-10 rounded-xl bg-white flex items-center justify-center flex-shrink-0 text-brand-mint shadow-sm">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">verified_user</span>
+</div>
+<div class="flex flex-col text-left">
+<h3 class="text-[15px] font-bold text-brand-pine leading-snug">안심하고 이용하세요</h3>
+<p class="text-[13.5px] font-medium text-brand-lightPine mt-0.5 leading-[1.45]">가려진 정보만 안전하게 처리되며,<br>
+        원본 사진은 외부에 절대 저장되지 않아요</p>
+</div>
+</div>
+</footer>
+<!-- END: BottomAssuranceCard -->
+</div>
+
+
+</body></html>
