@@ -26,6 +26,14 @@ export const colors = {
   success: '#0B6B43',
   successBg: '#7ED9B7',
 
+  /** 카드 안쪽의 옅은 민트 상자 (날짜·장소 묶음, 보조 정보) */
+  surface: '#E6F4EE',
+  /** 브랜드 초록 (밝은 배경 위 아이콘·단계 표시. 흰 글자 배경으로 쓰지 않는다) */
+  brand: '#2E9C7C',
+  /** 카카오톡 공유 버튼 */
+  kakao: '#FEE500',
+  onKakao: '#191919',
+
   /** 이전 코드 호환 (upload 화면 등) */
   warning: '#B3261E',
 } as const;

@@ -1,9 +1,12 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Image, PixelRatio, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Image, PixelRatio, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { AppText as Text } from '../components/AppText';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
+import { Badge } from '../components/Badge';
+import { StatusHero } from '../components/Blocks';
 import { Button } from '../components/Button';
+import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { MaskLayer } from '../features/redaction/MaskLayer';
 import { canFinalizePages, getImageSession, retryPageOcr, retryPageBarcodes, isPageProcessing, needsManualReview,
@@ -136,9 +139,18 @@ export default function Redact() {
     }
   };
   if (reading) return <View style={styles.fill}><View style={styles.overlay}>
+    <Badge label="안심 자동 가림 중" icon="security" tone="primary"/>
+    <StatusHero icon="verified-user" shape="square" title="가릴 정보를 찾고 있어요"
+      message={'주민등록번호, 이름, 바코드를\n찾아서 가릴게요'}/>
     <ActivityIndicator size="large" color={colors.primary}/>
-    <Text style={styles.loadingTitle}>가릴 정보를 찾고 있어요</Text>
-    <Text style={styles.description}>{pages.filter(page => !isPageProcessing(page)).length}/{pages.length}장 확인 · 휴대폰 안에서 처리해요</Text>
+    <Text style={styles.description}>{pages.filter(page => !isPageProcessing(page)).length}/{pages.length}장 확인 중</Text>
+    <View style={styles.safeCard}>
+      <Icon name="verified-user" size={24}/>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.safeTitle}>안심하고 이용하세요</Text>
+        <Text style={styles.description}>휴대폰 안에서 처리해요. 가리기 전 사진은 밖으로 나가지 않아요.</Text>
+      </View>
+    </View>
   </View></View>;
   const kinds = foundKinds(pages);
   const autoCount = pages.reduce((sum, page) => sum + page.masks.filter(mask => mask.kind !== 'stroke' && mask.source === 'automatic').length, 0);
@@ -149,36 +161,47 @@ export default function Redact() {
     <Screen scrollEnabled={!blacking}>
       <Text style={styles.title}>개인정보와 코드를{'\n'}가릴게요</Text>
       <Text style={styles.description}>분홍 점선 안에 가릴 정보가 들어갔는지 확인해 주세요.{'\n'}빠진 곳은 직접 가릴 수 있어요.</Text>
-      <View style={styles.summary}><Text style={styles.summaryText}>
-        {autoCount ? `${pages.length}장에서 ${autoCount}곳을 찾았어요\n(${kinds.slice(0, 4).join(', ')})` : '자동으로 찾은 곳이 없어요.\n사진을 직접 확인해 주세요.'}
-      </Text></View>
+      <View style={styles.summary}>
+        <View style={styles.summaryIcon}><Icon name="visibility" size={28} color={colors.caution}/></View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.summaryText}>{autoCount ? `${pages.length}장에서 ${autoCount}곳을 찾았어요` : '자동으로 찾은 곳이 없어요'}</Text>
+          <Text style={styles.summarySub}>{autoCount ? `(${kinds.slice(0, 4).join(' · ')})` : '사진을 직접 확인해 주세요.'}</Text>
+        </View>
+      </View>
       {notice ? <View style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
       {pages.map((page, index) => {
         const height = cardWidth * page.source.height / page.source.width;
         const message = ocrMessage(page);
         return <View key={page.id} style={styles.pageCard}>
-          <Text style={styles.pageLabel}>{index + 1}장 / {pages.length}장</Text>
+          <View style={styles.pageHead}>
+            <Text style={styles.pageLabel}>{index + 1}장 / {pages.length}장</Text>
+            {!message && !barcodeMessage(page) ? <Badge label={page.manualReviewConfirmed ? '직접 확인 완료' : '자동 감지 완료'} icon="verified" tone="success"/> : null}
+          </View>
           <View ref={node => { if (node) pageRefs.current.set(page.id, node); else pageRefs.current.delete(page.id); }}
             collapsable={false} style={{ width: cardWidth, height }}>
             <CaptureSourceImage key={`${page.id}:${page.source.uri}`} pageId={page.id}
               uri={page.source.uri} onReadyChange={setImageReady}/>
             <MaskLayer masks={page.masks} width={cardWidth} height={height} variant={blacking ? 'black' : 'highlight'}/>
           </View>
+          <View style={styles.checkHint}>
+            <Icon name="touch-app" size={22} color={colors.brand}/>
+            <Text style={styles.checkHintText}>가려진 위치가 맞는지 확인해 주세요</Text>
+          </View>
           {message ? <Text style={styles.noticeText}>{message}</Text> : null}
           {barcodeMessage(page) ? <Text style={styles.noticeText}>{barcodeMessage(page)}</Text> : null}
           {['failed', 'empty'].includes(page.ocrStatus) ? <Button label="글씨 다시 읽기" variant="secondary" disabled={blacking} onPress={() => retryPageOcr(page.id)}/> : null}
           {page.barcodeStatus === 'failed' ? <Button label="QR·바코드 다시 찾기" variant="secondary" disabled={blacking} onPress={() => retryPageBarcodes(page.id)}/> : null}
-          <Pressable accessibilityRole="button" disabled={blacking} onPress={() => router.push({ pathname: '/redact-edit', params: { pageId: page.id } })} style={styles.moreButton}>
-            <Text style={styles.moreText}>{needsManualReview(page) ? '직접 확인하고 가리기' : '＋ 이 장에서 가릴 곳 더 고르기'}</Text>
-          </Pressable>
+          <Button label={needsManualReview(page) ? '직접 확인하고 가리기' : pages.length > 1 ? '이 장에서 가릴 곳 더 고르기' : '이 사진에서 가릴 곳 더 고르기'}
+            icon="add-box" variant="secondary" disabled={blacking}
+            onPress={() => router.push({ pathname: '/redact-edit', params: { pageId: page.id } })}/>
         </View>;
       })}
       <Text style={styles.hint}>QR·바코드는 내용과 관계없이 가려요.{'\n'}빠진 개인정보나 코드는 직접 가려 주세요.</Text>
-      <Button label="검게 가리기" disabled={blacking || !imagesReady || !canFinalizePages(pages)} onPress={() => void blackOut()}/>
+      <Button label="검게 가리기" icon="shield" size="large" disabled={blacking || !imagesReady || !canFinalizePages(pages)} onPress={() => void blackOut()}/>
     </Screen>
     {blacking ? <View style={styles.overlay}>
       <ActivityIndicator size="large" color={colors.primary}/>
-      <Text style={styles.loadingTitle}>검게 가리고 있어요</Text>
+      <StatusHero icon="shield" shape="square" title="검게 가리고 있어요"/>
       <Text style={styles.description}>가린 사진을 만들고 있어요</Text>
     </View> : null}
   </View>;
@@ -197,23 +220,20 @@ const styles = StyleSheet.create({
         gap: spacing.md,
         padding: spacing.lg,
     },
-    loadingTitle: { color: colors.text, fontSize: fontSize.title, fontWeight: '800', textAlign: 'center' },
-    title: { color: colors.text, fontSize: 28, lineHeight: 38, fontWeight: '800' },
+    title: { color: colors.text, fontSize: 26, lineHeight: 36, fontWeight: '800' },
     description: { color: colors.textSub, fontSize: fontSize.body, lineHeight: 24, textAlign: 'left' },
-    summary: { backgroundColor: '#FFF8D6', borderRadius: radius.card, padding: spacing.md, borderWidth: 1, borderColor: '#F2D46B' },
-    summaryText: { color: colors.text, fontSize: fontSize.body, lineHeight: 24, fontWeight: '700' },
+    summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.cautionBg, borderRadius: 20, padding: spacing.md, borderWidth: 1, borderColor: colors.cautionBorder },
+    summaryIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
+    summaryText: { color: colors.text, fontSize: fontSize.heading, lineHeight: 28, fontWeight: '800' },
+    summarySub: { color: colors.caution, fontSize: fontSize.body, lineHeight: 26, fontWeight: '700' },
+    pageHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs, paddingHorizontal: 4 },
+    checkHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+    checkHintText: { color: colors.textSub, fontSize: fontSize.caption, lineHeight: 22 },
+    safeCard: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, alignSelf: 'stretch', padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.card },
+    safeTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: '800' },
     notice: { backgroundColor: colors.cautionBg, borderRadius: radius.card, padding: spacing.md },
     noticeText: { color: colors.caution, fontSize: fontSize.caption, lineHeight: 20 },
-    pageCard: { backgroundColor: colors.card, borderRadius: radius.card, padding: spacing.sm, gap: spacing.sm },
+    pageCard: { backgroundColor: colors.card, borderRadius: 20, padding: spacing.sm, paddingTop: spacing.md, gap: spacing.sm },
     pageLabel: { color: colors.text, fontSize: fontSize.body, fontWeight: '800' },
-    moreButton: {
-        minHeight: minTouchSize,
-        borderRadius: radius.button,
-        borderWidth: 1,
-        borderColor: colors.border,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    moreText: { color: colors.primary, fontSize: fontSize.body, fontWeight: '700' },
     hint: { color: colors.textSub, fontSize: fontSize.caption, textAlign: 'center' },
 });

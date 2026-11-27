@@ -3,14 +3,16 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { AppText as Text } from './AppText';
 
 import { addMonths, daysInMonth, toDateKey, WEEKDAYS, weekdayOf } from '../features/schedule/dateUtils';
-import { colors, radius, typo } from '../theme';
+import { colors, radius, shadow, typo } from '../theme';
+import { Icon } from './Icon';
 
 const MIN_YEAR = 2000;
 const MAX_YEAR = 2100;
 
 /**
- * 한 달 달력. 날짜를 누르면 선택되고, 일정이 있는 날은 아래에 점이 찍힌다.
- * 달 이동: 오른쪽 위 ‹ › 로 한 달씩, 왼쪽 "2026년 11월 ▾"을 누르면 그 자리에서 연도·달 고르기가 펼쳐진다.
+ * 한 달 달력 (시안 UI-07). 날짜를 누르면 선택되고, 일정이 있는 날은 칸이 민트색이 되며 ‘진료·검사’ 라벨이 붙는다.
+ * 오늘은 골랐을 때도 ‘오늘’, 그 밖의 고른 날은 ‘선택’ 라벨로도 알려 준다(색에만 기대지 않는다).
+ * 달 이동: "2026년 11월" 바로 옆의 ‹ 오늘 › 로, 왼쪽 "2026년 11월 ▾"을 누르면 그 자리에서 연도·달 고르기가 펼쳐진다.
  * 캘린더 탭(일정 보기)과 일정 직접 입력(날짜 고르기)에서 함께 쓴다.
  */
 export function MonthCalendar({
@@ -20,7 +22,9 @@ export function MonthCalendar({
   selectedKey,
   onSelect,
   counts = {},
+  labels = {},
   today,
+  onToday,
 }: {
   year: number;
   month: number;
@@ -29,7 +33,11 @@ export function MonthCalendar({
   onSelect: (key: string) => void;
   /** 날짜 키 → 그날 일정 수 */
   counts?: Readonly<Record<string, number>>;
+  /** 날짜 키 → 칸 안에 보여 줄 일정 종류 (예: 진료, 검사) */
+  labels?: Readonly<Record<string, string>>;
   today: string;
+  /** ‘오늘’을 눌렀을 때. 없으면 이번 달로만 이동한다 */
+  onToday?: () => void;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const [listMode, setListMode] = useState(false);
@@ -61,18 +69,26 @@ export function MonthCalendar({
           accessibilityState={{ expanded: picking }}
           accessibilityLabel={`${year}년 ${month}월. 눌러서 연도와 달을 바로 고르기`}
           onPress={togglePicker}
-          style={({ pressed }) => [styles.titleButton, picking && styles.titleButtonOn, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.headTitleButton, picking && styles.titleButtonOn, pressed && styles.pressed]}
         >
           <Text style={styles.title}>
             {year}년 {month}월
           </Text>
-          <Text style={styles.caret}>{picking ? '▴' : '▾'}</Text>
+          <Icon name={picking ? 'expand-less' : 'expand-more'} size={20} />
         </Pressable>
 
         {/* 연·월 고르기가 펼쳐져 있는 동안에는 한 달씩 넘기는 화살표를 숨겨 헷갈리지 않게 한다. */}
         {picking ? null : (
           <View style={styles.arrows}>
             <RoundArrow glyph="‹" a11y="이전 달" onPress={() => onChangeMonth(addMonths(year, month, -1))} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="오늘로 이동"
+              onPress={onToday ?? (() => onChangeMonth({ year: ty, month: tm }))}
+              style={({ pressed }) => [styles.todayButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.todayText}>오늘</Text>
+            </Pressable>
             <RoundArrow glyph="›" a11y="다음 달" onPress={() => onChangeMonth(addMonths(year, month, 1))} />
           </View>
         )}
@@ -130,7 +146,7 @@ export function MonthCalendar({
         <>
           <View style={styles.week}>
             {WEEKDAYS.map((w, i) => (
-              <Text key={w} style={[styles.weekday, i === 0 && styles.sunday]}>
+              <Text key={w} style={[styles.weekday, i === 0 && styles.sunday, i === 6 && styles.saturday]}>
                 {w}
               </Text>
             ))}
@@ -144,6 +160,7 @@ export function MonthCalendar({
                 const count = counts[key] ?? 0;
                 const selected = key === selectedKey;
                 const isToday = key === today;
+                const label = labels[key] ?? (count > 0 ? '일정' : isToday ? '오늘' : selected ? '선택' : null);
                 return (
                   <Pressable
                     key={di}
@@ -153,10 +170,11 @@ export function MonthCalendar({
                     onPress={() => onSelect(key)}
                     style={styles.cell}
                   >
-                    <View style={[styles.day, isToday && styles.dayToday, selected && styles.daySelected]}>
-                      <Text style={[styles.dayText, di === 0 && styles.sunday, selected && styles.dayTextSelected]}>{day}</Text>
+                    <View style={[styles.day, isToday && styles.dayToday, count > 0 && styles.dayEvent, selected && styles.daySelected]}>
+                      <Text style={[styles.dayText, di === 0 && styles.sunday, di === 6 && styles.saturday,
+                        (count > 0 || isToday) && styles.dayTextStrong, selected && styles.dayTextSelected]}>{day}</Text>
+                      {label ? <Text numberOfLines={1} style={[styles.dayLabel, selected && styles.dayTextSelected]}>{label}</Text> : null}
                     </View>
-                    <View style={[styles.dot, count > 0 && styles.dotOn]} />
                   </Pressable>
                 );
               })}
@@ -175,23 +193,27 @@ function RoundArrow({ glyph, a11y, onPress }: { glyph: string; a11y: string; onP
       accessibilityRole="button"
       accessibilityLabel={a11y}
       onPress={onPress}
+      hitSlop={{ left: 4, right: 4 }}
       style={({ pressed }) => [styles.arrow, pressed && styles.pressed]}
     >
-      <Text style={styles.arrowText}>{glyph}</Text>
+      <Icon name={glyph === '‹' ? 'chevron-left' : 'chevron-right'} size={28} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { gap: 4, padding: 14, borderRadius: radius.card, backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.border },
-  header: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingBottom: 6 },
+  box: { gap: 4, padding: 16, borderRadius: 20, backgroundColor: colors.card, ...shadow.card },
+  header: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: 4, paddingBottom: 6 },
   titleButton: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 12, borderRadius: radius.button },
+  // 휴대폰 폭(카드 안쪽 약 310)에서도 ‘2026년 11월 ‹ 오늘 ›’이 한 줄에 들어가도록 줄인 머리글 버튼
+  headTitleButton: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 48, paddingHorizontal: 4, borderRadius: radius.button },
   titleButtonOn: { backgroundColor: colors.primarySoft },
-  title: { fontSize: typo.title.fontSize + 2, lineHeight: typo.title.lineHeight, fontWeight: '700', color: colors.text },
+  title: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight, fontWeight: '700', color: colors.text },
   caret: { fontSize: 16, color: colors.primary },
-  arrows: { flexDirection: 'row', gap: 8 },
-  arrow: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  arrowText: { fontSize: 30, lineHeight: 34, fontWeight: '700', color: colors.primary },
+  arrows: { flexDirection: 'row', gap: 4 },
+  arrow: { width: 40, height: 48, borderRadius: radius.button, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  todayButton: { height: 48, paddingHorizontal: 10, borderRadius: radius.button, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  todayText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.primary },
   pressed: { opacity: 0.8 },
 
   panel: { gap: 14, paddingTop: 4, paddingBottom: 4 },
@@ -207,12 +229,14 @@ const styles = StyleSheet.create({
   week: { flexDirection: 'row' },
   weekday: { flex: 1, textAlign: 'center', paddingVertical: 4, fontSize: typo.small.fontSize, fontWeight: '700', color: colors.textSub },
   sunday: { color: colors.danger },
-  cell: { flex: 1, alignItems: 'center', minHeight: 54, paddingTop: 2 },
-  day: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  dayToday: { borderWidth: 2, borderColor: colors.primary },
-  daySelected: { backgroundColor: colors.primary },
-  dayText: { fontSize: typo.body.fontSize, fontWeight: '600', color: colors.text },
+  saturday: { color: colors.success },
+  cell: { flex: 1, alignItems: 'center', minHeight: 60, paddingVertical: 3 },
+  day: { width: '92%', maxWidth: 52, minHeight: 54, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  dayToday: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border },
+  dayEvent: { backgroundColor: colors.primarySoft },
+  daySelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  dayText: { fontSize: typo.body.fontSize, lineHeight: 24, fontWeight: '500', color: colors.text },
+  dayTextStrong: { fontWeight: '700' },
   dayTextSelected: { color: colors.onPrimary, fontWeight: '700' },
-  dot: { width: 7, height: 7, borderRadius: 4, marginTop: 3 },
-  dotOn: { backgroundColor: colors.primary },
+  dayLabel: { fontSize: typo.small.fontSize, lineHeight: 20, fontWeight: '700', color: colors.primary },
 });

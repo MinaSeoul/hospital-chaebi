@@ -1,31 +1,37 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import * as Speech from 'expo-speech';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
 import { API_MOCK_MODE } from '../../api/plans';
+import { Badge } from '../../components/Badge';
+import { IconRow, InfoBox, SectionHeader } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { Icon } from '../../components/Icon';
 import { PageTitle } from '../../components/PageTitle';
 import { Screen } from '../../components/Screen';
-import { SectionTitle } from '../../components/SectionTitle';
-import { distanceText } from '../../features/plan/viewModel';
+import { daysUntil, ddayText } from '../../features/plan/viewModel';
+import { MustKeepBox } from '../../features/plan/MustKeepBox';
 import { todayKey } from '../../features/schedule/dateUtils';
 import { DEFAULT_MOCK_ID, DEMO_MOCK_ID, GUIDE_MOCK_ID } from '../../mocks';
 import { addPlan, archivePlan } from '../../features/schedule/scheduleStore';
 import { openSchedule } from '../../features/schedule/openSchedule';
 import { ScheduleRow } from '../../features/schedule/ScheduleRow';
 import { useSchedules, type ScheduleItem } from '../../features/schedule/useSchedules';
-import { colors, radius, spacing, typo } from '../../theme';
+import { colors, radius, shadow, spacing, typo } from '../../theme';
 import { listRecoveryRecords } from '../../api/recoveryStore';
 
+const HELP_TEXT = '병원에서 받은 안내문을 찍으면, 날짜와 시간, 장소와 준비사항을 찾아서 일정으로 정리해 드려요. '
+  + '아래의 안내문 촬영하기를 눌러 보세요. 안내문이 없으면 일정 직접 입력하기를 눌러 날짜와 병원을 적을 수 있어요.';
+
 /**
- * 홈: 다음 병원 가는 날을 크게 보여 주고, 새 일정(안내문 찍기·직접 입력)을 바로 추가할 수 있다.
- * 위에서 아래로: 인사 → 다음 일정 → 새 일정 추가 → 다가오는 일정 → (일정이 없으면) 지난 일정
+ * 홈 (시안 UI-01): 다음 진료까지 남은 날 → 가장 가까운 일정 → 꼭 지켜 주세요 → 등록 버튼 → 그 다음 병원 일정
  */
 export default function Home() {
   const [hasRecovery, setHasRecovery] = useState(false);
-  const { items, pendingGuides, hydrated } = useSchedules();
+  const { items, hydrated } = useSchedules();
   const today = todayKey();
 
   const upcoming = items.filter((i) => i.dateKey && i.dateKey >= today);
@@ -40,42 +46,47 @@ export default function Home() {
     return () => { active = false; };
   }, []));
 
+  const days = next ? daysUntil(next.dateKey, new Date()) : null;
+  const title = next && days !== null
+    ? days === 0
+      ? <>오늘 <Text style={styles.highlight}>병원 가는 날</Text>이에요</>
+      : <>다음 진료까지{'\n'}<Text style={styles.highlight}>{days}일</Text> 남았어요</>
+    : '안녕하세요!';
+
   return (
     <Screen>
-      <PageTitle
-        title="안녕하세요"
-        subtitle={next ? '다음 병원 일정을 알려 드릴게요.' : '병원 일정을 한곳에 모아 드려요.'}
-      />
+      <PageTitle title={title} />
 
       {next ? (
-        <NextCard item={next} />
+        <>
+          <NextCard item={next} />
+          {next.important ? <MustKeepBox items={[{ key: 'important', text: next.important }]} /> : null}
+        </>
       ) : hydrated ? (
         <Card style={styles.empty}>
-          <Text style={styles.emptyTitle}>{items.length ? '다가오는 병원 일정이 없어요' : '등록한 일정이 없어요'}</Text>
-          <Text style={styles.emptyBody}>안내문을 찍거나 직접 입력해서{'\n'}병원 일정을 등록해 보세요.</Text>
+          <View style={styles.emptyIcon}><Icon name="calendar-today" size={44} /></View>
+          <Text style={styles.emptyTitle}>{items.length ? '다가오는 진료 일정이 없어요' : '등록한 일정이 없어요'}</Text>
+          <Text style={styles.emptyBody}>안내문을 촬영하면{'\n'}일정을 바로 등록해 드려요</Text>
         </Card>
       ) : null}
 
-      <Button label="안내문 촬영하기" size="large" onPress={() => router.push('/upload')} />
-      <Button label="일정 직접 입력하기" size="large" variant="secondary" onPress={() => router.push('/add')} />
+      <View style={styles.actions}>
+        <Button label="안내문 촬영하기" icon="photo-camera" size="large" onPress={() => router.push('/upload')} />
+        <Button label="일정 직접 입력하기" icon="edit-calendar" size="large" variant="secondary" onPress={() => router.push('/add')} />
+      </View>
 
-      {pendingGuides.length > 0 && <Card style={styles.recovery}>
-        <Text style={styles.recoveryTitle}>연결할 일정을 골라 주세요</Text>
-        <Text style={styles.emptyBody}>어느 일정에 챙길지 정하지 않은 안내문이 {pendingGuides.length}개 있어요.</Text>
-        <Button label="연결할 일정 고르기" variant="secondary"
-          onPress={() => router.push({ pathname: '/guide-link', params: { planId: pendingGuides[0] } })} />
-      </Card>}
       {hasRecovery ? (
-        <Card style={styles.recovery}>
-          <Text style={styles.recoveryTitle}>처리가 끝나지 않은 안내문이 있어요</Text>
-          <Text style={styles.emptyBody}>자동으로 다시 보내지 않아요. 현재 상태를 먼저 확인해 주세요.</Text>
-          <Button label="처리 상태 확인" variant="secondary" onPress={() => router.push('/redact-complete')} />
-        </Card>
+        <InfoBox tone="caution" icon="sync-problem" title="처리가 끝나지 않은 안내문이 있어요"
+          message="자동으로 다시 보내지 않아요. 현재 상태를 먼저 확인해 주세요.">
+          <Button label="처리 상태 확인" variant="outline" onPress={() => router.push('/redact-complete')} />
+        </InfoBox>
       ) : null}
+
+      {!next && hydrated ? <VoiceHelpCard /> : null}
 
       {more.length > 0 ? (
         <>
-          <SectionTitle>다가오는 일정</SectionTitle>
+          <SectionHeader title="그 다음 병원 일정" right={`총 ${more.length}건`} />
           {more.map((item) => (
             <ScheduleRow key={item.key} item={item} onPress={() => openSchedule(item)} />
           ))}
@@ -84,7 +95,7 @@ export default function Home() {
 
       {upcoming.length === 0 && past.length > 0 ? (
         <>
-          <SectionTitle>지난 일정</SectionTitle>
+          <SectionHeader title="지난 일정" right={`총 ${Math.min(past.length, 3)}건`} />
           {past.slice(0, 3).map((item) => (
             <ScheduleRow key={item.key} item={item} onPress={() => openSchedule(item)} />
           ))}
@@ -93,15 +104,11 @@ export default function Home() {
 
       {undated.length > 0 ? (
         <>
-          <SectionTitle>날짜를 확인해 주세요</SectionTitle>
+          <SectionHeader title="날짜를 확인해 주세요" right={`총 ${undated.length}건`} />
           {undated.map((item) => (
             <ScheduleRow key={item.key} item={item} onPress={() => openSchedule(item)} />
           ))}
         </>
-      ) : null}
-
-      {items.length > 0 ? (
-        <Button label="달력에서 전체 보기" variant="outline" size="large" onPress={() => router.push('/calendar')} />
       ) : null}
 
       {showDev ? (
@@ -120,53 +127,97 @@ export default function Home() {
   );
 }
 
+/** 시안의 ‘가장 가까운 일정’ 카드: 칩 → 병원 → 일정 이름 → 민트 상자(날짜·시간, 장소) */
 function NextCard({ item }: { item: ScheduleItem }) {
-  const distance = distanceText(item.dateKey, new Date());
-  const place = [item.hospital, item.place].filter(Boolean).join(' · ');
+  const dday = ddayText(item.dateKey, new Date());
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`다음 병원 가는 날, ${item.dateText ?? ''}, ${item.timeText ?? '시간 확인 필요'}, ${item.title}. 눌러서 자세히 보기`}
+      accessibilityLabel={`가장 가까운 일정, ${item.hospital ?? ''} ${item.title}, ${item.dateText ?? ''} ${item.timeText ?? '시간 확인 필요'}${item.place ? `, ${item.place}` : ''}. 눌러서 자세히 보기`}
       onPress={() => openSchedule(item)}
       style={({ pressed }) => [styles.next, pressed && styles.pressed]}
     >
       <View style={styles.nextTop}>
-        <Text style={styles.nextLabel}>가장 가까운 병원 일정</Text>
-        {distance ? (
-          <View style={styles.distance}>
-            <Text style={styles.distanceText}>{distance}</Text>
-          </View>
-        ) : null}
+        <View style={styles.nextChips}>
+          <Badge label="가장 가까운 일정" tone="primary" />
+          {dday ? <Badge label={dday} tone="neutral" /> : null}
+        </View>
+        <Icon name="chevron-right" size={28} color={colors.textSub} />
       </View>
-      <Text style={styles.nextDate}>{item.dateText}</Text>
-      <Text style={styles.nextTime}>{item.timeText ?? '시간을 확인해 주세요'}</Text>
-      <View style={styles.nextPlace}>
-        <Text style={styles.nextTitle}>{item.title}</Text>
-        {place ? <Text style={styles.nextSub}>{place}</Text> : null}
+      {item.hospital ? <Text style={styles.nextHospital}>{item.hospital}</Text> : null}
+      <Text style={styles.nextTitle}>{item.title}</Text>
+      <View style={styles.nextBox}>
+        <IconRow icon="event" size="heading" tone="primary" strong>
+          {[item.dateText, item.timeText ?? '시간을 확인해 주세요'].filter(Boolean).join(' ')}
+        </IconRow>
+        {item.place ? <IconRow icon="place">{item.place}</IconRow> : null}
       </View>
-      <Text style={styles.nextMore}>자세히 보기 ›</Text>
     </Pressable>
   );
 }
 
+/** 시안의 ‘사용이 어려우신가요? 음성 설명 듣기’ 카드 */
+function VoiceHelpCard() {
+  const [speaking, setSpeaking] = useState(false);
+  useEffect(() => () => { void Speech.stop(); }, []);
+  const toggle = () => {
+    if (speaking) {
+      void Speech.stop();
+      setSpeaking(false);
+      return;
+    }
+    setSpeaking(true);
+    Speech.speak(HELP_TEXT, { language: 'ko-KR', rate: 0.9, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false) });
+  };
+  return (
+    <Card style={styles.help}>
+      <View style={styles.helpIcon}><Icon name="volume-up" size={28} /></View>
+      <View style={styles.pendingBody}>
+        <Text style={styles.helpTitle}>사용이 어려우신가요?</Text>
+        <Text style={styles.pendingSub}>음성 설명 듣기</Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={speaking ? '음성 설명 멈추기' : '음성 설명 듣기'}
+        onPress={toggle}
+        style={({ pressed }) => [styles.helpButton, pressed && styles.pressed]}
+      >
+        <Text style={styles.pendingActionText}>{speaking ? '멈추기' : '듣기'}</Text>
+        <Icon name={speaking ? 'stop' : 'chevron-right'} size={22} />
+      </Pressable>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
-  recovery: { gap: spacing.sm },
-  recoveryTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
-  empty: { gap: 6, alignItems: 'center', paddingVertical: spacing.lg },
-  emptyTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
-  emptyBody: { textAlign: 'center', fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
-  next: { gap: 6, padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.card },
+  highlight: { fontWeight: '800', color: colors.brand },
+  actions: { gap: spacing.sm },
   pressed: { opacity: 0.9 },
-  nextTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  nextLabel: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.primary },
-  distance: { paddingHorizontal: 12, paddingVertical: 3, borderRadius: radius.chip, backgroundColor: colors.card },
-  distanceText: { fontSize: typo.small.fontSize, fontWeight: '700', color: colors.primary },
-  nextDate: { fontSize: 30, lineHeight: 40, fontWeight: '700', color: colors.primary },
-  nextTime: { fontSize: typo.title.fontSize + 2, lineHeight: 32, fontWeight: '700', color: colors.primary },
-  nextPlace: { gap: 2, marginTop: 6, padding: 14, borderRadius: radius.button, backgroundColor: colors.background },
-  nextTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.primary },
-  nextSub: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.primary },
-  nextMore: { marginTop: 4, textAlign: 'right', fontSize: typo.small.fontSize, fontWeight: '700', color: colors.primary },
+  empty: { gap: spacing.sm, alignItems: 'center', paddingVertical: spacing.xl },
+  emptyIcon: { width: 88, height: 88, borderRadius: 20, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs },
+  emptyTitle: { textAlign: 'center', fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight, fontWeight: '700', color: colors.text },
+  emptyBody: { textAlign: 'center', fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
+
+  next: { gap: 6, padding: spacing.lg, borderRadius: 20, backgroundColor: colors.card, ...shadow.card },
+  nextTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  nextChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flexShrink: 1 },
+  nextHospital: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
+  nextTitle: { fontSize: 26, lineHeight: 36, fontWeight: '700', color: colors.text },
+  nextBox: { gap: spacing.sm, marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.surface },
+
+  pending: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: 20, backgroundColor: colors.surface },
+  pendingIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
+  pendingBody: { flex: 1, gap: 2 },
+  pendingTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
+  pendingSub: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
+  pendingAction: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingLeft: 14, paddingRight: 8, borderRadius: radius.button, backgroundColor: colors.card },
+  pendingActionText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.primary },
+
+  help: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
+  helpIcon: { width: 56, height: 56, borderRadius: 16, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  helpTitle: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.text },
+  helpButton: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingLeft: 16, paddingRight: 8, borderRadius: radius.card, backgroundColor: colors.surface },
+
   dev: { gap: spacing.sm, marginTop: spacing.md },
   devTitle: { paddingHorizontal: 4, fontSize: typo.small.fontSize, fontWeight: '700', color: colors.textSub },
 });

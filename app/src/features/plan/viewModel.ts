@@ -452,6 +452,29 @@ export function toPlanView(plan: VisitPlan): PlanView {
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /** 기기의 오늘 날짜(시각 제외) 기준으로 몇 일 뒤인지 말로 바꾼다. 지난 날짜면 null. */
+/** 시안의 D-day 표기. 오늘은 'D-DAY', 지난 일정은 null */
+export function ddayText(dateKey: string | null, today: Date): string | null {
+  if (!dateKey) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!m) return null;
+  const target = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const base = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const days = Math.round((target - base) / MS_PER_DAY);
+  if (days < 0) return null;
+  return days === 0 ? 'D-DAY' : `D-${days}`;
+}
+
+/** 오늘부터 남은 날 수. 지난 일정이나 날짜가 없으면 null */
+export function daysUntil(dateKey: string | null, today: Date): number | null {
+  if (!dateKey) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!m) return null;
+  const target = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const base = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const days = Math.round((target - base) / MS_PER_DAY);
+  return days < 0 ? null : days;
+}
+
 export function distanceText(dateKey: string | null, today: Date): string | null {
   if (!dateKey) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);

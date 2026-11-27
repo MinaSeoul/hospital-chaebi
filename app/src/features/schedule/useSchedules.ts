@@ -5,6 +5,7 @@ import { applyDateEdits } from '../plan/planEdits';
 import { loadPlan, useDateEdits } from '../plan/planStore';
 import { formatDate, formatTime, toPlanView } from '../plan/viewModel';
 import { dateLabel } from './dateUtils';
+import { scheduleCategory } from '../plan/scheduleCategory';
 import { useScheduleStore } from './scheduleStore';
 
 /** 홈·캘린더에 보여 주는 일정 한 건. 안내문에서 온 일정과 직접 입력한 일정을 같은 모양으로 다룬다. */
@@ -22,6 +23,10 @@ export interface ScheduleItem {
   place: string | null;
   hospital: string | null;
   sourceLabel: '안내문' | '직접 입력';
+  /** 달력 칸에 쓰는 두 글자 종류 (진료·검사·입원·퇴원·수술·치료·일정) */
+  kindLabel: string;
+  /** 꼭 지켜야 하는 준비사항 한 가지 (홈 카드에 강조). 없으면 null */
+  important: string | null;
   /** 안내문에서 확인이 필요한 항목 수 */
   reviewCount: number;
   sortKey: string;
@@ -84,6 +89,8 @@ export function useSchedules() {
           place: e.details.find((d) => d.label === '장소')?.text ?? null,
           hospital: view.hospital,
           sourceLabel: '안내문',
+          kindLabel: scheduleCategory(e.title, e.kindLabel),
+          important: e.instructions.find((i) => i.important)?.text ?? null,
           reviewCount: e.reviewCount,
           sortKey: `${e.dateKey ?? '9999-99-99'} ${e.startTime ?? '99:99'}`,
         });
@@ -104,6 +111,8 @@ export function useSchedules() {
         place: m.place,
         hospital: null,
         sourceLabel: '직접 입력',
+        kindLabel: scheduleCategory(m.title),
+        important: null,
         reviewCount: 0,
         sortKey: `${m.dateKey} ${m.time ?? '99:99'}`,
       });

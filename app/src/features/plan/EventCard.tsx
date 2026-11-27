@@ -1,130 +1,118 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
-import { Badge } from '../../components/Badge';
-import { Card } from '../../components/Card';
-import { colors, fontSize, lineHeight, radius, spacing } from '../../theme';
+import { Badge, ReviewBadge } from '../../components/Badge';
+import { IconRow } from '../../components/Blocks';
+import { Icon } from '../../components/Icon';
+import { colors, radius, shadow, spacing, typo } from '../../theme';
 import { useChecklist } from '../checklist/checklistStore';
 import type { EventView } from './viewModel';
 
 /**
- * 일정표의 일정 카드. 눌러서 상세 안내로 이동한다.
+ * 일정표의 일정 카드 (시안 ui_12_4, ui_05_2). 눌러서 상세 안내로 이동한다.
  *
- * 구성: 종류·연도 → 날짜와 시간(가장 크게) → 검사명 → 진료과·장소 → 준비사항 진행
- * 확인 필요 표시는 카드 오른쪽 위에 작은 배지 하나만 둔다.
+ * 구성: 순서·병원 → 날짜와 시간(가장 크게) + 확인 필요 → 일정 이름 → 📍 장소 → 꼭 지킬 준비 → 출처 안내문 → 준비사항 진행
  */
 export function EventCard({
   planId,
   event,
   onPress,
+  hospital,
+  order,
+  sources = [],
+  onReview,
 }: {
   planId: string;
   event: EventView;
   onPress: () => void;
+  hospital?: string | null;
+  /** 같은 날 여러 일정이면 ‘N번째 순서’ */
+  order?: number;
+  /** ‘안내문 1 · 1장째’ */
+  sources?: string[];
+  onReview?: () => void;
 }) {
   const { isDone } = useChecklist(planId);
   const total = event.instructions.length;
   const done = event.instructions.filter((i) => isDone(i.id)).length;
 
   const times = event.times.map((t) => t.text).filter((t): t is string => !!t);
-  const headline = [event.dateText, ...times].filter(Boolean).join('  ');
+  const headline = [event.dateText, times[0]].filter(Boolean).join(' ');
   const incomplete = !event.dateText || times.length === 0;
-
-  const place = event.details
-    .map((d) => d.text)
-    .filter((t): t is string => !!t)
-    .join(' · ');
-
-  const showTitle = event.title !== event.kindLabel;
+  const place = event.details.find((d) => d.label === '장소')?.text ?? null;
+  const others = event.details.filter((d) => d.label !== '장소' && d.text).map((d) => d.text).join(' · ');
+  const important = event.instructions.find((i) => i.important);
 
   const a11y = [
-    event.kindLabel,
-    event.title,
-    event.dateText ?? '날짜 확인 필요',
-    times[0] ?? '시간 확인 필요',
-    '자세히 보기',
-  ].join(', ');
+    hospital, event.title, event.dateText ?? '날짜 확인 필요', times[0] ?? '시간 확인 필요', place,
+    event.reviewCount > 0 ? '확인 필요' : null, '자세히 보기',
+  ].filter(Boolean).join(', ');
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={a11y}
       onPress={onPress}
-      style={({ pressed }) => [styles.pressable, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
-      <Card>
-        <View style={styles.top}>
-          <Text style={styles.kind}>
-            {event.kindLabel}
-            {event.yearText ? `  ·  ${event.yearText}` : ''}
-          </Text>
-          {event.reviewCount > 0 ? <Badge label={`확인 필요 ${event.reviewCount}`} tone="caution" /> : null}
+      <View style={styles.top}>
+        {order ? <Badge label={`${order}번째 순서`} tone="neutral" /> : <Text style={styles.hospital}>{hospital ?? event.kindLabel}</Text>}
+        {event.reviewCount > 0 ? <ReviewBadge count={event.reviewCount} onPress={onReview} /> : null}
+      </View>
+
+      <Text style={[styles.headline, incomplete && styles.incomplete]}>
+        {headline || '날짜와 시간을 확인해 주세요'}
+      </Text>
+      {event.title !== event.kindLabel || !order ? <Text style={styles.title}>{event.title}</Text> : null}
+
+      <View style={styles.rows}>
+        {times.length > 1 ? event.times.slice(1).map((t, i) => (
+          <IconRow key={i} icon="schedule" tone={t.review.needsReview ? 'caution' : 'default'}>{t.label} {t.text ?? '확인 필요'}</IconRow>
+        )) : null}
+        {place ? <IconRow icon="place">{place}</IconRow> : null}
+        {others ? <IconRow icon="medical-services" tone="sub">{others}</IconRow> : null}
+      </View>
+
+      {important ? (
+        <View style={styles.important}>
+          <Icon name="no-meals" size={22} color={colors.caution} />
+          <Text style={styles.importantText}>{important.text}</Text>
         </View>
+      ) : null}
 
-        <Text style={[styles.headline, incomplete && styles.incomplete]}>
-          {headline || '날짜와 시간을 확인해 주세요'}
-          {headline && incomplete ? '  (일부 확인 필요)' : ''}
-        </Text>
-
-        {showTitle ? <Text style={styles.title}>{event.title}</Text> : null}
-        {place ? <Text style={styles.place}>{place}</Text> : null}
-
-        {total > 0 ? (
-          <View style={styles.footer}>
+      <View style={styles.footer}>
+        <View style={styles.footerText}>
+          {sources.map((s) => <IconRow key={s} icon="receipt-long" tone="sub">{s}</IconRow>)}
+          {total > 0 ? (
             <Text style={styles.progress}>
               {done === total ? '준비사항을 모두 확인했어요' : `준비사항 ${total}개 중 ${done}개 확인`}
             </Text>
-            <Text style={styles.chevron}>›</Text>
-          </View>
-        ) : (
-          <Text style={styles.chevronAlone}>자세히 보기 ›</Text>
-        )}
-      </Card>
+          ) : null}
+        </View>
+        <Icon name="chevron-right" size={28} color={colors.textSub} />
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  pressable: { borderRadius: radius.card },
+  card: { gap: 6, padding: 20, borderRadius: 20, backgroundColor: colors.card, ...shadow.card },
   pressed: { opacity: 0.92 },
-  top: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.xs,
-  },
-  kind: { fontSize: fontSize.caption, lineHeight: lineHeight.caption, fontWeight: '700', color: colors.primary },
-  headline: {
-    marginTop: spacing.xs,
-    fontSize: fontSize.title,
-    lineHeight: lineHeight.title,
-    fontWeight: '700',
-    color: colors.text,
-  },
+  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs },
+  hospital: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.success },
+  headline: { fontSize: 24, lineHeight: 34, fontWeight: '700', color: colors.text },
   incomplete: { color: colors.caution },
-  title: {
-    marginTop: 4,
-    fontSize: fontSize.bodyLarge,
-    lineHeight: lineHeight.bodyLarge,
-    fontWeight: '600',
-    color: colors.text,
+  title: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '600', color: colors.text },
+  rows: { gap: 4 },
+  important: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs, marginTop: 4,
+    padding: spacing.sm, borderRadius: radius.button, borderWidth: 1, borderColor: colors.cautionBorder, backgroundColor: colors.cautionBg,
   },
-  place: {
-    marginTop: 2,
-    fontSize: fontSize.body,
-    lineHeight: lineHeight.body,
-    color: colors.textSub,
-  },
+  importantText: { flex: 1, fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.caution },
   footer: {
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs, paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border,
   },
-  progress: { flex: 1, fontSize: fontSize.caption, lineHeight: lineHeight.caption, color: colors.textSub },
-  chevronAlone: { marginTop: spacing.sm, alignSelf: 'flex-end', fontSize: fontSize.body, fontWeight: '700', color: colors.primary },
-  chevron: { fontSize: fontSize.title, lineHeight: lineHeight.title, color: colors.textSub },
+  footerText: { flex: 1, gap: 2 },
+  progress: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.textSub },
 });

@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
 import { Button } from '../../components/Button';
+import { Icon } from '../../components/Icon';
 import { Card } from '../../components/Card';
 import { Notice } from '../../components/Notice';
 import { fetchSpeechFile, SERVER_TTS_ENABLED, TtsUnavailableError, type TtsVoice } from '../../api/speech';
@@ -197,12 +198,28 @@ export function PlanReader({ view, scope, inline = false }: { view: PlanView; sc
     setActive(-1);
   };
 
-  if (inline) return <Card>
-    <Button label={playing ? '읽기 중지' : '일정과 준비사항 읽어주기'}
-      variant="secondary" disabled={!content.lines.length} onPress={playing ? stop : start} />
-    {playing && <Text style={styles.line}>{content.lines[active]}</Text>}
+  // 시안 ui_06_1·06_2: 일정 카드 안의 딥그린 ‘읽어주기’ 막대
+  // 글자가 버튼에 밀려 줄바꿈되지 않도록: 아이콘·제목 한 줄 → 설명 → 전체 너비 버튼
+  if (inline) return <View style={styles.bar}>
+    <View style={styles.barRow}>
+      <Icon name={playing ? 'graphic-eq' : 'volume-up'} size={28} color={colors.primarySoft} />
+      <Text style={styles.barTitle}>{playing ? '음성으로 크게 읽어주는 중' : '일정과 준비사항 음성 안내'}</Text>
+    </View>
+    <Text style={styles.barSub}>{playing ? '‘읽기 중지’로 멈출 수 있어요' : '큰 소리로 읽어 드려요'}</Text>
+    <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={playing ? '읽기 중지' : '일정과 준비사항 읽어주기'}
+        accessibilityState={{ disabled: !content.lines.length }}
+        disabled={!content.lines.length}
+        onPress={playing ? stop : start}
+        style={({ pressed }) => [styles.barButton, pressed && { opacity: 0.85 }]}
+      >
+        <Icon name={playing ? 'stop' : 'play-arrow'} size={24} color={colors.primary} />
+        <Text style={styles.barButtonText}>{playing ? '읽기 중지' : '읽기'}</Text>
+      </Pressable>
+    {playing && content.lines[active] ? <Text style={styles.barLine}>“{content.lines[active]}”</Text> : null}
     {failed && <Notice title="소리를 내지 못했어요" message="휴대폰의 음성 설정을 확인해 주세요." />}
-  </Card>;
+  </View>;
 
   return (
     <Screen
@@ -295,6 +312,13 @@ export function PlanReader({ view, scope, inline = false }: { view: PlanView; sc
 }
 
 const styles = StyleSheet.create({
+  bar: { gap: 8, padding: 16, borderRadius: radius.card, backgroundColor: colors.primary },
+  barRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  barTitle: { flexShrink: 1, fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.onPrimary },
+  barSub: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.primarySoft },
+  barButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 52, marginTop: 4, paddingHorizontal: 14, borderRadius: radius.button, backgroundColor: colors.card },
+  barButtonText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.primary },
+  barLine: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '600', color: colors.onPrimary },
   line: {
     paddingVertical: 6,
     paddingHorizontal: 6,

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { AppText as Text } from '../components/AppText';
 import { Button } from '../components/Button';
+import { InfoBox } from '../components/Blocks';
 import { Screen } from '../components/Screen';
 import { RedactionCanvas } from '../features/redaction/RedactionCanvas';
 import { confirmManualReview, setPageMasks, useImageSession } from '../features/redaction/imageSession';
@@ -23,15 +24,14 @@ export default function RedactEdit() {
         return null;
     return (<Screen scrollEnabled={!drawing}>
       <Stack.Screen options={{ title: `${index + 1}장째 더 가리기` }}/>
-      <Text style={styles.title}>가릴 곳을 그어 주세요</Text>
-      <Text style={styles.description}>
-        {'가릴 글자 위를 손가락으로 꾹 누른 채 그어 주세요.\n잘못 가린 곳은 살짝 누르면 지워져요.'}
-      </Text>
+      <Text accessibilityRole="header" style={styles.title}>가릴 곳을 그어 주세요</Text>
+      <InfoBox tone="info" icon="draw" title="가리고 싶은 곳을 손가락으로 문질러 주세요"
+        message="잘못 가린 곳은 살짝 누르면 지워져요."/>
       <RedactionCanvas image={page.source} masks={page.masks} onChange={(masks) => setPageMasks(page.id, masks)} onDrawingChange={setDrawing}/>
-      <Button label="확인 완료" disabled={drawing} onPress={() => { confirmManualReview(page.id); router.back(); }}/>
+      <Button label="가림 완료하고 돌아가기" icon="check-circle" size="large" disabled={drawing} onPress={() => { confirmManualReview(page.id); router.back(); }}/>
     </Screen>);
 }
 const styles = StyleSheet.create({
-    title: { color: colors.text, fontSize: 28, lineHeight: 38, fontWeight: '800' },
+    title: { color: colors.text, fontSize: 26, lineHeight: 36, fontWeight: '800' },
     description: { color: colors.textSub, fontSize: fontSize.body, lineHeight: 24 },
 });

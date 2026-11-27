@@ -10,6 +10,7 @@ export default function RootLayout() {
     const [fontsLoaded, fontError] = useFonts({
         Pretendard: require('../../assets/fonts/Pretendard-Regular.otf'),
         PretendardBold: require('../../assets/fonts/Pretendard-Bold.otf'),
+        PretendardExtraBold: require('../../assets/fonts/Pretendard-ExtraBold.otf'),
     });
     const path = usePathname();
     const previous = useRef(path);

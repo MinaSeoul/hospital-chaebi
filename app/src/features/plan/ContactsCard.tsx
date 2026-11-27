@@ -2,6 +2,7 @@ import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
 import { Card } from '../../components/Card';
+import { Icon } from '../../components/Icon';
 import { colors, fontSize, lineHeight, radius, spacing } from '../../theme';
 import type { ContactView } from './viewModel';
 
@@ -21,35 +22,30 @@ async function dial(number: string) {
   }
 }
 
-/** 문의처. 전화번호는 눌러서 바로 전화 앱으로 연결한다. */
+/** 문의처 (시안 ui_05_2 콜센터 카드). 전화번호는 ‘전화 연결’로 바로 전화 앱을 연다. */
 export function ContactsCard({ contacts }: { contacts: ContactView[] }) {
   if (contacts.length === 0) return null;
   return (
-    <Card>
+    <Card style={styles.card}>
       {contacts.map((c, idx) => {
         const dialNumber = toDialNumber(c.value);
         return (
           <View key={`${c.label}-${idx}`} style={[styles.item, idx > 0 && styles.divider]}>
-            <Text style={styles.label}>{c.label}</Text>
+            <View style={styles.icon}><Icon name="call" size={26} /></View>
+            <View style={styles.body}>
+              <Text style={styles.label}>{c.label}</Text>
+              <Text selectable style={styles.value}>{c.value}</Text>
+              {c.review.needsReview ? <Text style={styles.review}>확인 필요 · {c.review.message}</Text> : null}
+            </View>
             {dialNumber ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${c.label} ${c.value} 전화 걸기`}
+                accessibilityLabel={`${c.label} ${c.value} 전화 연결`}
                 onPress={() => void dial(dialNumber)}
-                style={({ pressed }) => [styles.callRow, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.callButton, pressed && styles.pressed]}
               >
-                <Text style={styles.value}>{c.value}</Text>
-                <View style={styles.callChip}>
-                  <Text style={styles.callChipText}>전화 걸기</Text>
-                </View>
+                <Text style={styles.callText}>전화 연결</Text>
               </Pressable>
-            ) : (
-              <Text selectable style={styles.value}>
-                {c.value}
-              </Text>
-            )}
-            {c.review.needsReview ? (
-              <Text style={styles.review}>확인 필요 · {c.review.message}</Text>
             ) : null}
           </View>
         );
@@ -58,37 +54,33 @@ export function ContactsCard({ contacts }: { contacts: ContactView[] }) {
   );
 }
 
+/** 문의처 가운데 처음 나오는 전화번호 (확인 화면의 ‘병원에 전화하기’) */
+export function firstDialNumber(contacts: ContactView[]): { label: string; number: string; value: string } | null {
+  for (const c of contacts) {
+    const number = toDialNumber(c.value);
+    if (number) return { label: c.label, number, value: c.value };
+  }
+  return null;
+}
+
+export { dial };
+
 const styles = StyleSheet.create({
-  item: { gap: 2 },
+  card: { paddingVertical: spacing.md, paddingHorizontal: spacing.md },
+  item: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   divider: {
-    marginTop: spacing.md,
-    paddingTop: spacing.md,
+    marginTop: spacing.sm,
+    paddingTop: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
+  icon: { width: 52, height: 52, borderRadius: 14, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  body: { flex: 1, gap: 2 },
   label: { fontSize: fontSize.caption, lineHeight: lineHeight.caption, color: colors.textSub },
-  value: {
-    fontSize: fontSize.title,
-    lineHeight: lineHeight.title,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  callRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    minHeight: 52,
-    borderRadius: radius.button,
-  },
-  pressed: { backgroundColor: colors.primarySoft },
-  callChip: {
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.chip,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-  },
-  callChipText: { fontSize: fontSize.caption, fontWeight: '700', color: colors.primary },
+  value: { fontSize: fontSize.heading, lineHeight: lineHeight.heading, fontWeight: '700', color: colors.text },
+  callButton: { minHeight: 52, paddingHorizontal: spacing.md, borderRadius: radius.button, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.8 },
+  callText: { fontSize: fontSize.body, fontWeight: '700', color: colors.primary },
   review: {
     fontSize: fontSize.caption,
     lineHeight: lineHeight.caption,

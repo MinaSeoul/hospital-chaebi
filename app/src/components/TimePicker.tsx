@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from './AppText';
 
 import { colors, radius, typo } from '../theme';
+import { Icon } from './Icon';
 
 /** 시간 값 "HH:MM" 또는 시간을 모를 때 null */
 export type TimeValue = string | null;
@@ -33,7 +34,7 @@ export function TimePicker({ value, onChange }: { value: TimeValue; onChange: (v
   const { pm, hour12, minute } = split(value);
   return (
     <View style={styles.box}>
-      <View style={styles.row} accessibilityRole="radiogroup">
+      <View style={[styles.row, styles.segments]} accessibilityRole="radiogroup">
         <Segment label="오전" selected={!pm} onPress={() => onChange(join(false, hour12, minute))} />
         <Segment label="오후" selected={pm} onPress={() => onChange(join(true, hour12, minute))} />
       </View>
@@ -68,6 +69,7 @@ function Segment({ label, selected, onPress }: { label: string; selected: boolea
       onPress={onPress}
       style={({ pressed }) => [styles.segment, selected && styles.segmentOn, pressed && styles.pressed]}
     >
+      <Icon name={label === '오전' ? 'wb-sunny' : 'bedtime'} size={22} color={selected ? colors.onPrimary : colors.textSub} />
       <Text style={[styles.segmentText, selected && styles.segmentTextOn]}>{label}</Text>
     </Pressable>
   );
@@ -129,19 +131,19 @@ const styles = StyleSheet.create({
   box: { gap: 12 },
   row: { flexDirection: 'row', gap: 10 },
   unknown: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
+  segments: { gap: 4, padding: 4, borderRadius: radius.button + 2, backgroundColor: colors.surface },
   segment: {
     flex: 1,
+    flexDirection: 'row',
+    gap: 6,
     minHeight: 52,
     borderRadius: radius.button,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  segmentText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.text },
-  segmentTextOn: { color: colors.primary },
+  segmentOn: { backgroundColor: colors.primary },
+  segmentText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.textSub },
+  segmentTextOn: { color: colors.onPrimary },
   stepper: {
     flex: 1,
     flexDirection: 'row',
