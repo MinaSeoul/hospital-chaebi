@@ -24,7 +24,9 @@ sys.path.insert(0, str(ROOT))
 from dotenv import load_dotenv  # noqa: E402
 
 from server.services.plan_builder import build_plan  # noqa: E402
-from server.services.vision import DocumentInput, PageInput, interpret_document  # noqa: E402
+from server.services.vision import (  # noqa: E402
+    DocumentInput, PageInput, interpret_document, ocr_requires_page_review,
+)
 
 
 def load_document(index: int, image_path: str, ocr_path: str) -> DocumentInput:
@@ -32,7 +34,8 @@ def load_document(index: int, image_path: str, ocr_path: str) -> DocumentInput:
     document_id = (ocr_input or {}).get('document_id') or f'local_{index}'
     file_id = ((ocr_input or {}).get('image') or {}).get('file_id') or f'{document_id}_p01'
     return DocumentInput(document_id=document_id, pages=[
-        PageInput(file_id=file_id, page=1, image=Path(image_path).read_bytes(), ocr_input=ocr_input),
+        PageInput(file_id=file_id, page=1, image=Path(image_path).read_bytes(), ocr_input=ocr_input,
+                  needs_review=ocr_requires_page_review(ocr_input) if ocr_input else True),
     ])
 
 

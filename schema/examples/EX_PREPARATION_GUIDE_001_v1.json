@@ -1,0 +1,128 @@
+{
+  "schema_version": "1.0",
+  "document_id": "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d",
+  "document": {
+    "doc_type": "preparation_guide",
+    "source_type": "paper_photo",
+    "hospital": "가상병원",
+    "pages": [
+      {
+        "number": 1,
+        "masked_image_id": "guide_p01"
+      }
+    ],
+    "completeness": "unknown",
+    "group_id": null
+  },
+  "events": [],
+  "instructions": [
+    {
+      "confidence": null,
+      "status": "needs_review",
+      "evidence_ids": [
+        "e1"
+      ],
+      "needs_review": true,
+      "review_reason": "unclear_event_link",
+      "instruction_id": "i1",
+      "category": "bring",
+      "text": "예약 안내문을 가져오세요.",
+      "applies_to": null,
+      "condition": null,
+      "timing": null
+    },
+    {
+      "confidence": null,
+      "status": "needs_review",
+      "evidence_ids": [
+        "e2"
+      ],
+      "needs_review": true,
+      "review_reason": "unclear_event_link",
+      "instruction_id": "i2",
+      "category": "caution",
+      "text": "보호자 동행이 안내된 경우 보호자와 함께 오세요.",
+      "applies_to": null,
+      "condition": "보호자 동행이 안내된 경우",
+      "timing": null
+    },
+    {
+      "confidence": null,
+      "status": "needs_review",
+      "evidence_ids": [
+        "e3"
+      ],
+      "needs_review": true,
+      "review_reason": "unclear_event_link",
+      "instruction_id": "i3",
+      "category": "arrival",
+      "text": "검사 30분 전까지 접수해 주세요.",
+      "applies_to": null,
+      "condition": null,
+      "timing": null
+    }
+  ],
+  "contacts": [
+    {
+      "confidence": null,
+      "status": "extracted",
+      "evidence_ids": [
+        "e4"
+      ],
+      "needs_review": false,
+      "review_reason": null,
+      "label": "문의",
+      "value": "02-0000-0000"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "e1",
+      "page": 1,
+      "text": "예약 안내문을 가져오세요.",
+      "bbox": [
+        0.1,
+        0.3,
+        0.5,
+        0.35
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e2",
+      "page": 1,
+      "text": "보호자 동행이 안내된 경우 보호자와 함께 오세요.",
+      "bbox": [
+        0.1,
+        0.4,
+        0.5,
+        0.45
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e3",
+      "page": 1,
+      "text": "검사 30분 전까지 접수해 주세요.",
+      "bbox": [
+        0.1,
+        0.5,
+        0.5,
+        0.55
+      ],
+      "source": "printed"
+    },
+    {
+      "id": "e4",
+      "page": 1,
+      "text": "문의: 02-0000-0000",
+      "bbox": [
+        0.1,
+        0.6,
+        0.5,
+        0.65
+      ],
+      "source": "printed"
+    }
+  ]
+}

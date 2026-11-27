@@ -77,7 +77,9 @@ export default function ScheduleScreen() {
 
       {view.events.length === 0 ? (
         <Card>
-          <Text style={styles.empty}>안내문에서 찾은 일정이 없어요.</Text>
+          <Text style={styles.empty}>{view.unlinkedInstructions.length > 0
+            ? '날짜가 정해진 일정은 없어요. 아래 안내를 확인해 주세요.'
+            : '안내문에서 찾은 일정이 없어요.'}</Text>
         </Card>
       ) : (
         view.events.map((event) => (
@@ -92,7 +94,7 @@ export default function ScheduleScreen() {
 
       {view.unlinkedInstructions.length > 0 ? (
         <>
-          <SectionTitle>어느 일정의 안내인지 확인이 필요해요</SectionTitle>
+          <SectionTitle>일정과 별도로 확인할 안내</SectionTitle>
           <InstructionList items={view.unlinkedInstructions} />
         </>
       ) : null}
