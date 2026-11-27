@@ -1,3 +1,4 @@
+import { useFonts } from 'expo-font';
 import { useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 import { discardImageSession } from '../features/redaction/sessionFiles';
@@ -6,6 +7,10 @@ import { StatusBar } from 'expo-status-bar';
 import { NotificationRouter } from '../features/reminders/NotificationRouter';
 import { colors } from '../theme';
 export default function RootLayout() {
+    const [fontsLoaded, fontError] = useFonts({
+        Pretendard: require('../../assets/fonts/Pretendard-Regular.otf'),
+        PretendardBold: require('../../assets/fonts/Pretendard-Bold.otf'),
+    });
     const path = usePathname();
     const previous = useRef(path);
     useEffect(() => {
@@ -17,6 +22,7 @@ export default function RootLayout() {
         }
         previous.current = path;
     }, [path]);
+    if (!fontsLoaded && !fontError) return null;
     return (<>
       <StatusBar style="dark"/>
       <NotificationRouter />

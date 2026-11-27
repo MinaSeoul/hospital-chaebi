@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
 import { colors, typo } from '../../theme';
 
@@ -36,11 +37,15 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="calendar"
         options={{
-          title: '캘린더',
-          tabBarLabel: '캘린더',
+          title: '달력',
+          tabBarLabel: '달력',
           tabBarIcon: ({ focused }) => <TabIcon glyph="📅" focused={focused} />,
         }}
       />
+      <Tabs.Screen name="archive" options={{
+        title: '안내문 보관함', tabBarLabel: '보관함',
+        tabBarIcon: ({ focused }) => <TabIcon glyph="▤" focused={focused} />,
+      }} />
     </Tabs>
   );
 }

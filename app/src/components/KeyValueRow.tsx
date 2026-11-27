@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText as Text } from './AppText';
 
 import { colors, fontSize, lineHeight, spacing } from '../theme';
 
@@ -20,11 +21,11 @@ export function KeyValueRow({
     <View
       style={styles.row}
       accessible
-      accessibilityLabel={`${label}, ${missing ? '확인이 필요해요' : value}`}
+      accessibilityLabel={`${label}, ${missing ? '확인이 필요해요' : needsReview ? `${value} · 확인 필요` : value}`}
     >
       <Text style={styles.label}>{label}</Text>
       <Text style={[styles.value, (missing || needsReview) && styles.review]}>
-        {missing ? '확인이 필요해요' : value}
+        {missing ? '확인이 필요해요' : needsReview ? `${value} · 확인 필요` : value}
       </Text>
     </View>
   );

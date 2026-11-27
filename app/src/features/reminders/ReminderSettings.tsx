@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
 import { Card } from '../../components/Card';
 import { colors, radius, spacing, typo } from '../../theme';

@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, Text, View } from 'react-native';
+import { Alert, BackHandler, View } from 'react-native';
+import { AppText as Text } from '../../../../../components/AppText';
 
 import { Button } from '../../../../../components/Button';
 import { ScheduleDateField } from '../../../../../components/ScheduleDateField';

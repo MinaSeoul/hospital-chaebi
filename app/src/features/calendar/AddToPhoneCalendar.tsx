@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
 import { Button } from '../../components/Button';
 import { colors, radius, spacing, typo } from '../../theme';

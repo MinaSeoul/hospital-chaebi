@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
+import { AppText as Text } from './AppText';
 
-import { buttonHeight, colors, fontSize, minTouchSize, radius, spacing, typo } from '../theme';
+import { buttonHeight, colors, radius, spacing, typo } from '../theme';
 
 /**
  * 텍스트 라벨이 있는 큰 버튼. 눌리면 버튼 전체가 살짝 어두워진다.
@@ -57,7 +58,7 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: minTouchSize,
+    minHeight: buttonHeight,
     borderRadius: radius.button,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
@@ -70,6 +71,6 @@ const styles = StyleSheet.create({
   outline: { backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.border },
   pressed: { opacity: 0.85 },
   disabled: { backgroundColor: colors.border, borderColor: colors.border },
-  text: { fontSize: fontSize.body, fontWeight: '700' },
+  text: { fontSize: typo.heading.fontSize, fontWeight: '700' },
   textLarge: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight },
 });

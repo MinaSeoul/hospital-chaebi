@@ -1,4 +1,5 @@
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
 import { Card } from '../../components/Card';
 import { colors, fontSize, lineHeight, radius, spacing } from '../../theme';

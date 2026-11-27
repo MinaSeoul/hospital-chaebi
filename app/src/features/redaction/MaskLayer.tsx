@@ -41,10 +41,10 @@ const styles = StyleSheet.create({
     base: { position: 'absolute' },
     black: { backgroundColor: '#000000' },
     highlight: {
-        backgroundColor: 'rgba(255, 214, 0, 0.35)',
+        backgroundColor: 'rgba(236, 72, 153, 0.18)',
         borderWidth: 2,
         borderStyle: 'dashed',
-        borderColor: '#D98E00',
+        borderColor: '#A61B5B',
     },
     draft: { backgroundColor: 'rgba(0, 0, 0, 0.6)' },
 });

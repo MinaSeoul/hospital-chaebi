@@ -1,4 +1,5 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
 import { Button } from '../../components/Button';
 import { colors, radius, spacing, typo } from '../../theme';

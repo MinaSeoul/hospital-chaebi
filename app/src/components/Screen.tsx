@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, contentMaxWidth, spacing } from '../theme';
 
@@ -16,6 +16,7 @@ export function Screen({
   scrollEnabled?: boolean;
   footer?: ReactNode;
 }) {
+  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.root}>
@@ -25,7 +26,7 @@ export function Screen({
         scrollEnabled={scrollEnabled}
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: footer ? spacing.lg : spacing.xl + insets.bottom },
+          { paddingHorizontal: width < 380 ? spacing.md : spacing.lg, paddingBottom: footer ? spacing.lg : spacing.xl + insets.bottom },
         ]}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"

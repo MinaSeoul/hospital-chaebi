@@ -1,4 +1,5 @@
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
+import { AppText as Text } from './AppText';
 
 import { colors, radius, typo } from '../theme';
 
@@ -51,7 +52,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: radius.button,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    fontFamily: 'Pretendard',
+    borderColor: '#71877D',
     backgroundColor: colors.card,
     fontSize: typo.body.fontSize,
     color: colors.text,

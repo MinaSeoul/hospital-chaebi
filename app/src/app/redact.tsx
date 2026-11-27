@@ -1,6 +1,7 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Image, PixelRatio, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Image, PixelRatio, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AppText as Text } from '../components/AppText';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
@@ -147,7 +148,7 @@ export default function Redact() {
     <Stack.Screen options={{ gestureEnabled: !blacking, headerBackVisible: !blacking }}/>
     <Screen scrollEnabled={!blacking}>
       <Text style={styles.title}>개인정보와 코드를{'\n'}가릴게요</Text>
-      <Text style={styles.description}>노란 칸을 확인해 주세요.{'\n'}빠진 곳은 직접 가릴 수 있어요.</Text>
+      <Text style={styles.description}>분홍 점선 안에 가릴 정보가 들어갔는지 확인해 주세요.{'\n'}빠진 곳은 직접 가릴 수 있어요.</Text>
       <View style={styles.summary}><Text style={styles.summaryText}>
         {autoCount ? `${pages.length}장에서 ${autoCount}곳을 찾았어요\n(${kinds.slice(0, 4).join(', ')})` : '자동으로 찾은 곳이 없어요.\n사진을 직접 확인해 주세요.'}
       </Text></View>

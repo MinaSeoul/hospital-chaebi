@@ -1,6 +1,8 @@
+import { eventSourcePages } from '../../../features/plan/sourcePages';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../../components/AppText';
 
 import { Button } from '../../../components/Button';
 import { ListenButton } from '../../../components/ListenButton';
@@ -14,7 +16,9 @@ import { EventCard } from '../../../features/plan/EventCard';
 import { InstructionList } from '../../../features/plan/InstructionList';
 import { PlanLoadState } from '../../../features/plan/PlanLoadState';
 import { usePlanView } from '../../../features/plan/usePlanView';
-import { addPlan, removePlan } from '../../../features/schedule/scheduleStore';
+import { formatTime } from '../../../features/plan/viewModel';
+import { useSchedules } from '../../../features/schedule/useSchedules';
+import { archivePlan, savePlanSelection, useScheduleStore, removePlan } from '../../../features/schedule/scheduleStore';
 import { colors, fontSize, lineHeight } from '../../../theme';
 
 /**
@@ -22,17 +26,30 @@ import { colors, fontSize, lineHeight } from '../../../theme';
  * 일정을 누르면 해당 일정의 상세 안내(준비사항 체크리스트)로 이동한다.
  */
 export default function ScheduleScreen() {
-  const { planId } = useLocalSearchParams<{ planId: string }>();
+  const { planId, analyzed } = useLocalSearchParams<{ planId: string; analyzed?: string }>();
   const router = useRouter();
-  const { status, view, errorMessage, retry } = usePlanView(planId);
+  const { status, view, plan, errorMessage, retry } = usePlanView(planId);
   const [confirming, setConfirming] = useState(false);
 
-  // 결과를 불러오면 홈·캘린더에 일정이 보이도록 내 일정에 넣는다. (이미 있으면 그대로)
+  const store = useScheduleStore();
+  const [excluded, setExcluded] = useState<string[]>([]);
+  const { items } = useSchedules();
+  const [mergeChoices, setMergeChoices] = useState<Record<string, string | null>>({});
+  const saved = store.planIds.includes(planId);
   useEffect(() => {
-    if (status === 'ready' && planId) addPlan(planId);
-  }, [status, planId]);
+    setExcluded([]);
+    setMergeChoices({});
+  }, [planId]);
+  useEffect(() => {
+    if (view?.planId !== planId || view.outOfScope) return;
+    archivePlan(planId);
+    if (analyzed === '1' && !view.events.length && view.unlinkedInstructions.length) {
+      router.replace({ pathname: '/guide-link', params: { planId } });
+    }
+  }, [planId, analyzed, view, router]);
 
-  if (status !== 'ready' || !view) {
+
+  if (status !== 'ready' || !view || !store.hydrated) {
     return (
       <PlanLoadState
         status={status === 'error' ? 'error' : 'loading'}
@@ -42,20 +59,39 @@ export default function ScheduleScreen() {
     );
   }
 
+  const events = view.events.filter(event => !saved || !store.selections[planId] || store.selections[planId].includes(event.id));
+  const selected = events.filter(event => !excluded.includes(event.id));
+  const reviewing = store.hydrated && !saved && !view.outOfScope && events.length > 0;
+  const matches = new Map(events.map(event => {
+    const place = event.details.find(field => field.label === '장소')?.text;
+    const candidates = items.filter(item => item.kind === 'document' && item.planId !== planId &&
+      !!view.hospital && item.hospital === view.hospital && !!place && item.place === place &&
+      !!event.dateKey && event.dateKey === item.dateKey && !!event.startTime && formatTime(event.startTime) === item.timeText &&
+      event.title !== event.kindLabel && event.title === item.title && !event.reviewCount && !item.reviewCount);
+    return [event.id, candidates.length === 1 ? candidates[0] : null];
+  }));
+  const merges = selected.flatMap(event => {
+    const target = matches.get(event.id);
+    return target && mergeChoices[event.id] === target.key ? [{ planId, eventId: event.id, targetKey: target.key }] : [];
+  });
   return (
-    <Screen>
+    <Screen footer={reviewing ? <Button label={`일정 ${selected.length}개 저장하기`} disabled={!selected.length}
+      onPress={() => savePlanSelection(planId, selected.map(event => event.id), merges)} /> : undefined}>
       <Stack.Screen
         options={{
-          headerRight: () => <ListenButton onPress={() => router.push(`/result/${view.planId}/read?scope=all`)} />,
+          title: reviewing ? '등록 전 확인' : '방문 일정표',
+          headerRight: () => !reviewing && <ListenButton onPress={() => router.push(`/result/${view.planId}/read?scope=all`)} />,
         }}
       />
       <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.hospital}>
           {view.hospital ?? '병원 이름을 확인해 주세요'}
         </Text>
-        <Text style={styles.count}>일정 {view.events.length}건</Text>
+        <Text style={styles.count}>일정 {events.length}건</Text>
       </View>
 
+      {reviewing && <Text style={styles.empty}>저장할 일정을 고르고 날짜와 시간이 맞는지 확인해 주세요.</Text>}
+      {plan?.document.completeness === 'missing_pages' && <Notice title="일부 장 누락 · 확인 필요" message="읽은 장에서 찾은 일정이에요. 빠진 안내는 원문에서 확인해 주세요." />}
       {view.outOfScope ? (
         <Notice
           title="병원 안내문이 아닌 것 같아요"
@@ -80,19 +116,36 @@ export default function ScheduleScreen() {
           <Text style={styles.empty}>안내문에서 찾은 일정이 없어요.</Text>
         </Card>
       ) : (
-        view.events.map((event) => (
+        events.map((event) => (
+          <View key={event.id} style={{ gap: 8 }}>
           <EventCard
             key={event.id}
             planId={view.planId}
             event={event}
             onPress={() => router.push(`/result/${view.planId}/event/${event.id}`)}
           />
+          {plan && plan.events.filter(raw => raw.event_id === event.id).flatMap(raw => eventSourcePages(plan, raw)).map(label =>
+            <Text key={label} style={styles.count}>{label}</Text>)}
+          {event.reviewCount > 0 && <Button label="확인 필요 · 원문 보기" variant="outline"
+            onPress={() => router.push(`/result/${planId}/event/${event.id}/confirm`)} />}
+          {reviewing && matches.get(event.id) && !excluded.includes(event.id) && <Card>
+            <Text style={styles.hospital}>이미 등록한 일정과 같아 보여요</Text>
+            <Text style={styles.empty}>{matches.get(event.id)?.dateText} {matches.get(event.id)?.timeText} · {event.title}</Text>
+            <Button label={mergeChoices[event.id] ? '✓ 같은 일정으로 합치기' : '같은 일정이에요 · 합치기'}
+              variant="secondary" onPress={() => setMergeChoices(values => ({ ...values, [event.id]: matches.get(event.id)!.key }))} />
+            <Button label={mergeChoices[event.id] === null ? '✓ 따로 저장하기' : '다른 일정이에요'}
+              variant="outline" onPress={() => setMergeChoices(values => ({ ...values, [event.id]: null }))} />
+          </Card>}
+          {reviewing && <Button label="일정 고치기" variant="outline" onPress={() => router.push(`/result/${planId}/event/${event.id}/edit`)} />}
+          {reviewing && <Button label={excluded.includes(event.id) ? '선택 안 됨 · 저장할 일정에 넣기' : '✓ 선택됨 · 저장할 일정에서 빼기'} variant="secondary"
+            onPress={() => setExcluded(ids => ids.includes(event.id) ? ids.filter(id => id !== event.id) : [...ids, event.id])} />}
+          </View>
         ))
       )}
 
       {view.unlinkedInstructions.length > 0 ? (
         <>
-          <SectionTitle>어느 일정의 안내인지 확인이 필요해요</SectionTitle>
+          <SectionTitle>{store.guideLinks[planId] ? '일정에 연결한 준비사항' : '어느 일정의 안내인지 확인이 필요해요'}</SectionTitle>
           <InstructionList items={view.unlinkedInstructions} />
         </>
       ) : null}
@@ -104,7 +157,12 @@ export default function ScheduleScreen() {
         </>
       ) : null}
 
-      {confirming ? (
+      {view.outOfScope && <>
+        <Button label="안내문 다시 찍기" onPress={() => router.replace('/upload')} />
+        <Button label="일정 직접 입력하기" variant="secondary" onPress={() => router.push({ pathname: '/add', params: { hospital: view.hospital ?? '' } })} />
+      </>}
+      {view.unlinkedInstructions.length > 0 && <Button label={store.guideLinks[planId] ? "연결할 일정 바꾸기" : "연결할 일정 고르기"} onPress={() => router.push({ pathname: '/guide-link', params: { planId } })} />}
+      {saved && (confirming ? (
         <View style={styles.confirm} accessibilityLiveRegion="polite">
           <Text style={styles.confirmText}>이 안내문의 일정을 내 일정에서 뺄까요?</Text>
           <Button
@@ -118,7 +176,7 @@ export default function ScheduleScreen() {
         </View>
       ) : (
         <Button label="내 일정에서 빼기" variant="outline" onPress={() => setConfirming(true)} />
-      )}
+      ))}
     </Screen>
   );
 }

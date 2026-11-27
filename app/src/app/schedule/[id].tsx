@@ -1,6 +1,8 @@
+import { LinkedGuides } from '../../features/plan/LinkedGuides';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -52,6 +54,7 @@ export default function ScheduleDetailScreen() {
         {item.memo ? <Row label="메모" value={item.memo} /> : null}
       </Card>
 
+      <LinkedGuides scheduleKey={`m:${item.id}`} />
       <ShareSchedule
         draft={manualShareDraft(item)}
         onEdit={() => router.push({ pathname: '/add', params: { id: item.id } })}

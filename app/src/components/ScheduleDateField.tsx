@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { AppText as Text } from './AppText';
 import { MonthCalendar } from './MonthCalendar';
 import { SectionTitle } from './SectionTitle';
 import { dateLabel, parseDateKey, todayKey } from '../features/schedule/dateUtils';

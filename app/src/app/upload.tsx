@@ -1,12 +1,13 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../components/AppText';
 import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
 import { deleteWorkingCopy } from '../features/redaction/fileCleanup';
 import { cleanupFiles } from '../features/redaction/workFiles';
 import { documentCapture, CaptureError } from '../features/documentCapture';
-import { getImageSession, getSessionGeneration, MAX_PAGES, addImages, setPendingImage, useImageSession } from '../features/redaction/imageSession';
+import { setContinuation, documentPageGroups, getImageSession, getSessionGeneration, MAX_PAGES, addImages, setPendingImage, useImageSession } from '../features/redaction/imageSession';
 import { pickDocumentImage } from '../features/redaction/pickImage';
 import { discardPendingImage, discardPage, sweepInactiveFiles } from '../features/redaction/sessionFiles';
 import { colors, fontSize, lineHeight, radius, spacing } from '../theme';
@@ -104,6 +105,24 @@ export default function Upload() {
           </Pressable>) : null}
       </View>
 
+      {pages.length > 1 && <View style={styles.securityCard}>
+        <Text style={styles.securityTitle}>같은 안내문의 다음 장인가요?</Text>
+        <Text style={styles.description}>앞 사진에 이어지는 장이면 눌러서 묶어 주세요.</Text>
+        {pages.slice(1).map((page, i) => (
+          <Pressable key={page.id} accessibilityRole="checkbox"
+            accessibilityState={{ checked: !!page.continuesPrevious }}
+            onPress={() => setContinuation(page.id, !page.continuesPrevious)}
+            style={styles.groupOption}>
+            <Image source={{ uri: page.source.uri }} style={styles.mini} />
+            <Text style={[styles.description, { flex: 1 }]}>{i + 2}장째 · {page.continuesPrevious ? '앞 장과 같은 안내문' : '별도 안내문'}</Text>
+            <Text style={styles.securityTitle}>{page.continuesPrevious ? '☑' : '□'}</Text>
+          </Pressable>
+        ))}
+        <Text accessibilityLiveRegion="polite" style={styles.description}>
+          {documentPageGroups(pages).map((group, i) => `안내문 ${i + 1} · 사진 ${group.map(index => index + 1).join(', ')}번`).join('\n')}
+        </Text>
+      </View>}
+
       <Text style={styles.question}>
         {allTaken ? `안내문 ${pages.length}장을\n모두 찍으셨나요?` : '다른 안내문이\n더 있으신가요?'}
       </Text>
@@ -120,6 +139,8 @@ export default function Upload() {
     </Screen>);
 }
 const styles = StyleSheet.create({
+    groupOption: { minHeight: 64, padding: 8, backgroundColor: colors.card, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+    mini: { width: 40, height: 50 },
     hero: { paddingTop: spacing.lg, gap: spacing.sm },
     title: { color: colors.text, fontSize: 28, lineHeight: 38, fontWeight: '800' },
     description: { color: colors.textSub, fontSize: fontSize.body, lineHeight: lineHeight.body },

@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, Text, View } from 'react-native';
+import { Alert, BackHandler, View } from 'react-native';
+import { AppText as Text } from '../components/AppText';
 
 import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
@@ -15,7 +16,7 @@ import { CALENDAR_EDIT_NOTE, showReminderResult } from '../features/schedule/edi
 import { colors, spacing, typo } from '../theme';
 
 export default function AddScheduleScreen() {
-  const { date, id } = useLocalSearchParams<{ date?: string; id?: string }>();
+  const { date, id, guide, hospital } = useLocalSearchParams<{ date?: string; id?: string; guide?: string; hospital?: string }>();
   const { manual, hydrated } = useScheduleStore();
   const item = manual.find(value => value.id === id);
   if (id && !hydrated) return <Screen><Text>일정을 불러오고 있어요.</Text></Screen>;
@@ -23,12 +24,12 @@ export default function AddScheduleScreen() {
     <Text>이 일정을 찾을 수 없어요.</Text>
     <Button label="돌아가기" onPress={() => router.back()} />
   </Screen>;
-  return <ScheduleForm key={id ?? 'new'} item={item} initialDate={date && validDate(date) ? date : todayKey()} />;
+  return <ScheduleForm key={id ?? 'new'} item={item} guide={guide} hospital={hospital} initialDate={date && validDate(date) ? date : guide || hospital !== undefined ? '' : todayKey()} />;
 }
 
-function ScheduleForm({ item, initialDate }: { item?: ManualSchedule; initialDate: string }) {
-  const [title, setTitle] = useState(item?.title ?? '');
-  const [place, setPlace] = useState(item?.place ?? '');
+function ScheduleForm({ item, initialDate, guide, hospital }: { guide?: string; hospital?: string; item?: ManualSchedule; initialDate: string }) {
+  const [title, setTitle] = useState(item?.title ?? (guide ? '병원 방문' : ''));
+  const [place, setPlace] = useState(item?.place ?? hospital ?? '');
   const [memo, setMemo] = useState(item?.memo ?? '');
   const [dateKey, setDateKey] = useState(item?.dateKey ?? initialDate);
   const [time, setTime] = useState<TimeValue>(item?.time ?? null);
@@ -41,7 +42,7 @@ function ScheduleForm({ item, initialDate }: { item?: ManualSchedule; initialDat
   }, [saving]);
 
   const save = async () => {
-    if (saveLock.current || !title.trim()) return;
+    if (saveLock.current || !title.trim() || !validDate(dateKey)) return;
     saveLock.current = true;
     setSaving(true);
     const input = { title, place: place.trim() || null, memo: memo.trim() || null, dateKey, time };
@@ -51,7 +52,8 @@ function ScheduleForm({ item, initialDate }: { item?: ManualSchedule; initialDat
         router.back();
         showReminderResult(result);
       } else {
-        addManual({ ...input, title: title.trim() });
+        const newId = addManual({ ...input, title: title.trim() }, guide);
+        if (guide) { router.replace(`/schedule/${newId}`); return; }
         router.navigate({ pathname: '/calendar', params: { date: dateKey } });
       }
     } catch (error) {
@@ -63,7 +65,7 @@ function ScheduleForm({ item, initialDate }: { item?: ManualSchedule; initialDat
 
   return <Screen footer={<>
     <Button label={saving ? '저장하고 있어요' : item ? '수정한 일정 저장' : '일정 저장'}
-      size="large" disabled={saving || !title.trim()} onPress={() => void save()} />
+      size="large" disabled={saving || !title.trim() || !validDate(dateKey)} onPress={() => void save()} />
     <Button label="취소" variant="outline" size="large" disabled={saving} onPress={() => router.back()} />
   </>}>
     <Stack.Screen options={{ title: item ? '일정 수정' : '일정 직접 입력', gestureEnabled: !saving, headerBackVisible: !saving }} />

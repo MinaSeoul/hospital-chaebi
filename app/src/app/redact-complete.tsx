@@ -1,12 +1,16 @@
 import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Image, StyleSheet, Text, View } from 'react-native';
-import { API_MOCK_MODE, MOCK_PLAN_ID, PlanApiError, createPlan, createPlanFromDocuments, getDocumentOcr, getOperation, sendDocument, type DocumentOcrResult } from '../api/plans';
+import { ActivityIndicator, Alert, AppState, BackHandler, Image, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../components/AppText';
+import { API_MOCK_MODE, MOCK_PLAN_ID, PlanApiError, createPlan, createPlanFromDocuments, getDocumentOcr, getOperation, sendDocumentResult, type DocumentOcrResult } from '../api/plans';
 import { listRecoveryRecords, removeRecoveryRecord, saveRecoveryRecord } from '../api/recoveryStore';
 import { MAX_USER_RETRIES, RECOVERY_MAX_AGE_MS, isOperationErrorDetail, mayUserRetry, pollOperation, recoveryMessage, type RecoveryRecord } from '../api/requestRecovery';
 import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
-import { getImageSession, getRedactedFiles, useImageSession } from '../features/redaction/imageSession';
+import { documentPageGroups, replacePage, getImageSession, getRedactedFiles, useImageSession } from '../features/redaction/imageSession';
+import { documentCapture } from '../features/documentCapture';
+import { deleteWorkingCopy } from '../features/redaction/fileCleanup';
+import { discardPreviews, discardImageSession } from '../features/redaction/sessionFiles';
 import { folderSaveTarget, isFolderSaveEnabled, saveRedactedToFolder } from '../features/redaction/saveToFolder';
 import { colors, fontSize, radius, spacing } from '../theme';
 const MAX_PARALLEL = 1;
@@ -61,13 +65,12 @@ export default function RedactComplete() {
         step: 'documents' | 'plan' | 'ocr';
     } | null>(null);
     const documentIds = useRef<(string | null)[]>([]);
-    const uploadedFiles = useRef<string[]>([]);
     const savedToFolder = useRef(false);
     const openResult = async (planId: string) => {
         if (recovery) await removeRecoveryRecord(recovery.id);
         leaving.current = true;
         router.dismissAll();
-        router.push(`/result/${planId}`);
+        router.push({ pathname: `/result/${planId}`, params: { analyzed: '1' } });
     };
     const send = async (target: SendTarget = 'plan', resumeRecord?: RecoveryRecord) => {
         if (sendingRef.current || !ready) return;
@@ -81,6 +84,7 @@ export default function RedactComplete() {
         try {
             const snapshot = getImageSession().pages;
             const files = snapshot.length ? getRedactedFiles(snapshot) : (activeRecovery?.fileUris ?? []);
+            const groups = activeRecovery?.pageGroups ?? (activeRecovery ? files.map((_, i) => [i]) : documentPageGroups(snapshot));
             if (isFolderSaveEnabled && !savedToFolder.current) {
                 await saveRedactedToFolder(snapshot);
                 savedToFolder.current = true;
@@ -96,19 +100,14 @@ export default function RedactComplete() {
                     kind: 'ocr', startedAt: now, expiresAt: now + RECOVERY_MAX_AGE_MS,
                     operationId: null, resultId: null, state: null, errorCode: null,
                     persistingAutoRetries: 0, userRetries: 0, consecutiveGetFailures: 0,
-                    fileUris: [...files], documentIds: Array(files.length).fill(null),
+                    fileUris: [...files], pageGroups: groups, documentIds: Array(groups.length).fill(null),
                 };
                 await saveRecoveryRecord(activeRecovery);
                 setRecovery(activeRecovery);
             }
-            const total = files.length;
-            if (activeRecovery.documentIds?.length === total) {
-                documentIds.current = [...activeRecovery.documentIds];
-                uploadedFiles.current = [...files];
-            } else if (files.length !== uploadedFiles.current.length || files.some((uri, index) => uri !== uploadedFiles.current[index])) {
-                documentIds.current = Array<string | null>(total).fill(null);
-                uploadedFiles.current = [...files];
-            }
+            const total = groups.length;
+            documentIds.current = activeRecovery.documentIds?.length === total
+                ? [...activeRecovery.documentIds] : Array<string | null>(total).fill(null);
             const queue = documentIds.current.flatMap((id, index) => id ? [] : [index]);
             const failedPages: number[] = [];
             const errors: unknown[] = [];
@@ -123,10 +122,22 @@ export default function RedactComplete() {
                             await saveRecoveryRecord(activeRecovery);
                             if (mounted.current) setRecovery(activeRecovery);
                         }
-                        documentIds.current[index] = await sendDocument([{ uri: files[index], name: `page-${index + 1}.jpg`, type: 'image/jpeg' }]);
-                        activeRecovery = { ...activeRecovery!, activePage: null, operationId: null, state: null, errorCode: null };
+                        const result = await sendDocumentResult(groups[index].map(page => ({ uri: files[page], name: `page-${page + 1}.jpg`, type: 'image/jpeg' })));
+                        documentIds.current[index] = result.document_id;
+                        const unread = result.processing_status === 'partial' ? result.pages
+                            .filter(page => page.processing_status === 'failed' || page.error)
+                            .map(page => groups[index][page.page - 1]).filter(Number.isInteger) : [];
+                        activeRecovery = { ...activeRecovery!, unreadPages: [...(activeRecovery!.unreadPages ?? []), ...unread],
+                            activePage: null, documentIds: [...documentIds.current], operationId: null, state: null, errorCode: null };
+                        await saveRecoveryRecord(activeRecovery);
                     } catch (error) {
-                        failedPages.push(index);
+                        const detail = error instanceof PlanApiError ? error.detail : null;
+                        const reported = detail && typeof detail === 'object' && 'failed_pages' in detail && Array.isArray(detail.failed_pages)
+                            ? detail.failed_pages.flatMap(item => {
+                                const page = groups[index][item?.page - 1];
+                                return Number.isInteger(page) ? [page] : [];
+                            }) : [];
+                        failedPages.push(...(reported.length ? reported : groups[index]));
                         errors.push(error);
                         break;
                     }
@@ -160,6 +171,7 @@ export default function RedactComplete() {
                 if (mounted.current) setOcrResults(results);
                 return;
             }
+            if (activeRecovery.unreadPages?.length && !activeRecovery.acceptedPartial) return;
             setProgress({ done: total, total, step: 'plan' });
             if (activeRecovery.kind === 'ocr') {
                 const planStartedAt = Date.now();
@@ -244,7 +256,16 @@ export default function RedactComplete() {
             setRecovery(updated);
             if (status.state === 'completed' && status.result_id) {
                 if (updated.kind === 'plan') await openResult(status.result_id);
-                else void send('plan', { ...updated, operationId: null, state: null });
+                else {
+                    const ids = [...(updated.documentIds ?? [])];
+                    const index = updated.activePage ?? ids.findIndex(id => !id);
+                    if (index >= 0) ids[index] = status.result_id;
+                    const next = { ...updated, documentIds: ids, activePage: null, operationId: null, state: null };
+                    await saveRecoveryRecord(next);
+                    setRecovery(next);
+                    sendingRef.current = false;
+                    await send('plan', next);
+                }
                 return;
             }
             const message = recoveryMessage(updated.errorCode ?? '', status.state);
@@ -271,7 +292,7 @@ export default function RedactComplete() {
         const updated = { ...recovery, userRetries: recovery.userRetries + 1 };
         await saveRecoveryRecord(updated);
         setRecovery(updated);
-        void send(updated.kind === 'ocr' ? 'plan' : 'plan', updated);
+        void send('plan', updated);
     };
     const cancel = async () => {
         if (recovery) {
@@ -292,7 +313,8 @@ export default function RedactComplete() {
             message: partial ? `${failedPages.map(i => i + 1).join(', ')}장째를 보내지 못했어요. ${reason}` : reason,
             notReady: errors.some(error => error instanceof PlanApiError && error.code === 'server_not_ready'),
             failedPages,
-            canRetry: !errors.some(error => error instanceof PlanApiError && (error.status === 410 || error.status === 422)),
+            canRetry: !(first instanceof PlanApiError) || ['network', 'timeout'].includes(first.code),
+
         });
         setProgress(null);
     };
@@ -304,9 +326,49 @@ export default function RedactComplete() {
         <Text style={styles.loadingTitle}>
           {progress?.step === 'plan' ? '안내문을 정리하고 있어요' : progress?.step === 'ocr' ? '저장된 OCR 결과를 확인하고 있어요' : '안내문을 보내고 있어요'}
         </Text>
-        {progress?.step === 'documents' ? (<Text style={styles.progressText}>{progress.done}/{progress.total}장 보내는 중</Text>) : null}
+        {progress?.step === 'documents' ? (<Text style={styles.progressText}>{progress.done}/{progress.total}개 안내문 보내는 중</Text>) : null}
       </View>
     </Screen>);
+    const startOver = async (path: '/add' | '/upload') => {
+        leaving.current = true;
+        if (recovery) await removeRecoveryRecord(recovery.id);
+        await discardImageSession();
+        router.dismissAll();
+        router.push(path);
+    };
+    const retake = async (index: number) => {
+        const page = getImageSession().pages[index];
+        if (!page || sendingRef.current) return;
+        sendingRef.current = true;
+        try {
+            const scan = await documentCapture.capture(1);
+            const image = scan.pages[0];
+            if (!image) {
+                if (scan.status !== 'cancelled') Alert.alert('사진을 준비하지 못했어요', '다시 찍어 주세요.');
+                return;
+            }
+            if (!mounted.current || !replacePage(page.id, image)) {
+                await deleteWorkingCopy(image.uri);
+                return;
+            }
+            leaving.current = true;
+            if (recovery) await removeRecoveryRecord(recovery.id);
+            await Promise.all([discardPreviews(), deleteWorkingCopy(page.source.uri), deleteWorkingCopy(page.previewUri)]);
+            router.replace('/redact');
+        } catch {
+            Alert.alert('사진을 다시 찍지 못했어요', '카메라와 사진을 확인해 주세요.');
+        } finally {
+            sendingRef.current = false;
+        }
+    };
+    const unread = recovery?.unreadPages ?? [];
+    if (recovery && unread.length && !recovery.acceptedPartial && !failure) return <Screen>
+      <Text accessibilityRole="header" style={styles.loadingTitle}>{visiblePreviews.length}장 중 {unread.length}장을 읽지 못했어요</Text>
+      <Text style={styles.consentLine}>{unread.map(i => i + 1).join(', ')}번째 사진을 확인해 주세요. 읽은 장의 일정만 먼저 확인할 수 있어요.</Text>
+      {unread.map(i => pages[i] && <Button key={i} label={`${i + 1}장째만 다시 찍기`} variant="secondary" onPress={() => void retake(i)} />)}
+      <Button label="읽은 장으로 계속하기" onPress={() => void send('plan', { ...recovery, acceptedPartial: true })} />
+      <Button label="안내문 다시 찍기" variant="secondary" onPress={() => void startOver('/upload')} />
+    </Screen>;
     return (<Screen>
       <Stack.Screen options={{ gestureEnabled: true, headerBackVisible: true }}/>
       {visiblePreviews.map((uri, index) => (<View key={uri} style={styles.previewCard}>
@@ -323,13 +385,16 @@ export default function RedactComplete() {
         <Text style={styles.consentLine}>가린 사진·결과는 서버에 저장되며, 자동 삭제는 아직 보장되지 않아요.</Text>
       </View>
 
-      {failure ? (<View style={styles.failure} accessibilityRole="alert">
-          <Text style={styles.failureTitle}>{failure.notReady ? '서버가 아직 준비 중이에요' : '보내지 못했어요'}</Text>
+      {(failure || recovery?.operationId) ? (<View style={styles.failure} accessibilityRole="alert">
+          <Text style={styles.failureTitle}>{failure?.notReady ? '서버가 아직 준비 중이에요' : '보내지 못했어요'}</Text>
           <Text style={styles.failureText}>
-            {failure.notReady ? '안내문 분석 기능이 곧 열려요. 지금은 예시 결과로 화면을 먼저 볼 수 있어요.' : failure.message}
+            {failure?.notReady ? '안내문 분석 기능이 곧 열려요. 지금은 예시 결과로 화면을 먼저 볼 수 있어요.' : failure?.message ?? '현재 처리 상태를 확인해 주세요.'}
           </Text>
           {__DEV__ && savedToFolder.current ? (<Text style={styles.devInfo}>개발용 폴더 저장은 완료됐어요 (data/redacted). 서버 전송 단계만 실패했어요.</Text>) : null}
-          {failure.notReady ? (<Button label="예시 결과 먼저 보기" variant="secondary" onPress={() => void openResult(MOCK_PLAN_ID)}/>) : null}
+          {failure?.failedPages.map(i => pages[i] && <Button key={i} label={`${i + 1}장째 다시 찍기`} variant="secondary" onPress={() => void retake(i)} />)}
+          <Button label="안내문 다시 찍기" variant="secondary" onPress={() => void startOver('/upload')} />
+          <Button label="일정 직접 입력하기" variant="outline" onPress={() => void startOver('/add')} />
+          {failure?.notReady ? (<Button label="예시 결과 먼저 보기" variant="secondary" onPress={() => void openResult(MOCK_PLAN_ID)}/>) : null}
           {recovery?.operationId ? (<Button label="처리 상태 확인" variant="secondary" onPress={() => void checkRecoveryStatus()}/>) : null}
           {recovery && mayUserRetry(recovery) ? (<Button label="이어서 처리" onPress={() => void continueRecovery()}/>) : null}
           {recovery?.state === 'retryable' && recovery.userRetries >= MAX_USER_RETRIES ? (
@@ -369,7 +434,7 @@ export default function RedactComplete() {
           <Button label="취소" variant="secondary" onPress={() => void cancel()}/>
         </View>
         <View style={styles.flex}>
-          <Button label={failure && !failure.canRetry ? '담당자 확인 필요' : !failure ? '보내기' : failure.failedPages.length && failure.failedPages.length < previews.length ? `${failure.failedPages.length}장 다시 보내기` : '다시 보내기'} disabled={failure?.canRetry === false} onPress={() => void send(failure ? sendTarget.current : 'plan')}/>
+          {(!failure || failure.canRetry) && !recovery?.operationId && <Button label={!failure ? '가린 사진 보내기' : failure.failedPages.length && failure.failedPages.length < previews.length ? `${failure.failedPages.length}장 다시 보내기` : '다시 보내기'} disabled={failure?.canRetry === false} onPress={() => void send(failure ? sendTarget.current : 'plan')}/>}
         </View>
       </View>
     </Screen>);

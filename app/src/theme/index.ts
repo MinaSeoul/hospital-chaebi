@@ -1,32 +1,22 @@
-/**
- * 공통 디자인 토큰.
- *
- * 방향: 밝고 차분한 톤, 흰 카드 + 연한 회색 배경, 하나의 강조색.
- * 누구나 편하게 읽는 일반적인 모바일 앱 수준의 글자 크기를 쓰고(본문 16),
- * 대비는 WCAG AA(일반 텍스트 4.5:1) 이상을 유지한다.
- *   text/bg 15.0 · textSub/card 7.1 · onPrimary/primary 5.4 · caution/cautionBg 6.3
- *   danger/dangerBg 5.9 · success/successBg 5.9
- * 화면과 컴포넌트는 숫자·색을 직접 쓰지 말고 이 값을 참조한다.
- */
 export const colors = {
   /** 화면 배경 */
-  background: '#F2F4F6',
+  background: '#F2FFF9',
   /** 카드 배경 */
   card: '#FFFFFF',
-  text: '#191F28',
-  textSub: '#3F4B5C',
+  text: '#182722',
+  textSub: '#455C53',
   /** 구분선 */
-  border: '#E5E8EB',
+  border: '#C4D7CE',
 
   /** 강조색 (버튼, 링크, 선택 상태) */
-  primary: '#1B64DA',
-  primarySoft: '#E8F1FE',
+  primary: '#1F4B3E',
+  primarySoft: '#C9F2E2',
   onPrimary: '#FFFFFF',
 
   /** 확인이 필요한 항목 (AI가 불확실하게 추출한 값) */
-  caution: '#8A4B00',
-  cautionBg: '#FFF4E5',
-  cautionBorder: '#FFD8A8',
+  caution: '#A61B5B',
+  cautionBg: '#FDF0F5',
+  cautionBorder: '#DCB5C7',
 
   /** 꼭 지켜야 하는 준비사항·주의사항 */
   danger: '#B3261E',
@@ -34,7 +24,7 @@ export const colors = {
 
   /** 완료 */
   success: '#0B6B43',
-  successBg: '#E6F6EE',
+  successBg: '#7ED9B7',
 
   /** 이전 코드 호환 (upload 화면 등) */
   warning: '#B3261E',
@@ -42,9 +32,9 @@ export const colors = {
 
 export const fontSize = {
   /** 라벨·보조 설명 */
-  caption: 15,
+  caption: 16,
   /** 본문 */
-  body: 17,
+  body: 18,
   /** 핵심 값(장소, 항목 제목) */
   bodyLarge: 18,
   /** 섹션 제목 */
@@ -68,7 +58,7 @@ export const lineHeight = {
  */
 export const typo = {
   /** 화면 맨 위 결론 문장 */
-  display: { fontSize: 28, lineHeight: 38 },
+  display: { fontSize: 30, lineHeight: 40 },
   /** 날짜·시간 같은 핵심 값 */
   title: { fontSize: 22, lineHeight: 31 },
   /** 카드 제목, 버튼 */

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, } from 'react-native';
+import { Image, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions,  } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 import { colors, contentMaxWidth, fontSize, minTouchSize, radius, spacing } from '../../theme';
 import type { BrushStroke, LocalImage, RedactionMask } from './types';
 import { MaskLayer } from './MaskLayer';

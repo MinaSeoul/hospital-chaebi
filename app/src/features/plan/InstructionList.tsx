@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
 import { Card } from '../../components/Card';
 import { EvidenceToggle } from '../../components/EvidenceToggle';
@@ -38,7 +39,7 @@ export function InstructionList({
             ) : null}
             <View style={styles.body}>
               <Text style={[styles.category, item.important && styles.categoryImportant]}>
-                {item.categoryLabel}
+                {item.categoryLabel}{checked ? ' · 완료' : ''}
               </Text>
               <Text
                 style={[
@@ -98,7 +99,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.primary,
   },
-  categoryImportant: { color: colors.danger },
+  categoryImportant: { color: colors.caution },
   text: { fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.text },
   // 금식·복약·주의사항은 18px로 키운다. 나머지 안내는 기본 크기.
   textImportant: { fontSize: fontSize.heading, lineHeight: lineHeight.heading, fontWeight: '600' },

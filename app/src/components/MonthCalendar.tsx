@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppText as Text } from './AppText';
 
 import { addMonths, daysInMonth, toDateKey, WEEKDAYS, weekdayOf } from '../features/schedule/dateUtils';
 import { colors, radius, typo } from '../theme';
@@ -30,6 +31,9 @@ export function MonthCalendar({
   counts?: Readonly<Record<string, number>>;
   today: string;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const [listMode, setListMode] = useState(false);
+  const compact = width < 420 || fontScale > 1.3;
   const [picking, setPicking] = useState(false);
   const [pickYear, setPickYear] = useState(year);
   const [ty, tm] = today.split('-').map(Number);
@@ -74,7 +78,18 @@ export function MonthCalendar({
         )}
       </View>
 
-      {picking ? (
+      {compact && !picking && <Pressable accessibilityRole="button" accessibilityState={{ expanded: listMode }}
+        onPress={() => setListMode(!listMode)} style={styles.titleButton}>
+        <Text style={styles.monthText}>{listMode ? '월 달력으로 보기' : '큰 날짜 목록에서 고르기'}</Text>
+      </Pressable>}
+      {compact && listMode && !picking ? Array.from({ length: total }, (_, i) => {
+        const key = toDateKey(year, month, i + 1);
+        const selected = key === selectedKey;
+        return <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected }}
+          onPress={() => onSelect(key)} style={[styles.titleButton, selected && styles.titleButtonOn]}>
+          <Text style={styles.monthText}>{selected ? '✓ ' : ''}{month}월 {i + 1}일 {WEEKDAYS[weekdayOf(year, month, i + 1)]}요일{counts[key] ? ` · 일정 ${counts[key]}건` : ''}</Text>
+        </Pressable>;
+      }) : picking ? (
         <View style={styles.panel}>
           <View style={styles.yearRow}>
             <RoundArrow glyph="‹" a11y="이전 해" onPress={() => setPickYear((y) => Math.max(MIN_YEAR, y - 1))} />
@@ -169,7 +184,7 @@ function RoundArrow({ glyph, a11y, onPress }: { glyph: string; a11y: string; onP
 
 const styles = StyleSheet.create({
   box: { gap: 4, padding: 14, borderRadius: radius.card, backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.border },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingBottom: 6 },
+  header: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingBottom: 6 },
   titleButton: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 12, borderRadius: radius.button },
   titleButtonOn: { backgroundColor: colors.primarySoft },
   title: { fontSize: typo.title.fontSize + 2, lineHeight: typo.title.lineHeight, fontWeight: '700', color: colors.text },

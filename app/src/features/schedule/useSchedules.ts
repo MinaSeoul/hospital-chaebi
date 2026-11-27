@@ -58,8 +58,8 @@ export function useSchedules() {
   const edits = useDateEdits();
 
   useEffect(() => {
-    store.planIds.forEach(ensurePlan);
-  }, [store.planIds]);
+    store.archiveIds.forEach(ensurePlan);
+  }, [store.archiveIds]);
 
   const items = useMemo<ScheduleItem[]>(() => {
     const out: ScheduleItem[] = [];
@@ -69,6 +69,8 @@ export function useSchedules() {
       if (!raw || raw === 'error') continue;
       const view = toPlanView(applyDateEdits(raw, edits));
       for (const e of view.events) {
+        if (store.selections[planId] && !store.selections[planId].includes(e.id)) continue;
+        if (store.mergedEvents.some(m => m.planId === planId && m.eventId === e.id)) continue;
         out.push({
           key: `d:${planId}:${e.id}`,
           kind: 'document',
@@ -110,7 +112,11 @@ export function useSchedules() {
     return out.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
     // cacheVersion: 안내문 결과를 새로 불러오면 목록을 다시 만든다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.planIds, store.manual, cacheVersion, edits]);
+  }, [store.planIds, store.mergedEvents, store.selections, store.manual, cacheVersion, edits]);
 
-  return { items, hydrated: store.hydrated, loading: inflight.size > 0 };
+  const pendingGuides = store.archiveIds.filter(id => {
+    const plan = planCache.get(id);
+    return plan && plan !== 'error' && !store.guideLinks[id] && toPlanView(plan).unlinkedInstructions.length > 0;
+  });
+  return { items, pendingGuides, hydrated: store.hydrated, loading: inflight.size > 0 };
 }

@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
 import { API_MOCK_MODE } from '../../api/plans';
 import { Button } from '../../components/Button';
@@ -10,8 +11,8 @@ import { Screen } from '../../components/Screen';
 import { SectionTitle } from '../../components/SectionTitle';
 import { distanceText } from '../../features/plan/viewModel';
 import { todayKey } from '../../features/schedule/dateUtils';
-import { DEFAULT_MOCK_ID, DEMO_MOCK_ID } from '../../mocks';
-import { addPlan } from '../../features/schedule/scheduleStore';
+import { DEFAULT_MOCK_ID, DEMO_MOCK_ID, GUIDE_MOCK_ID } from '../../mocks';
+import { addPlan, archivePlan } from '../../features/schedule/scheduleStore';
 import { openSchedule } from '../../features/schedule/openSchedule';
 import { ScheduleRow } from '../../features/schedule/ScheduleRow';
 import { useSchedules, type ScheduleItem } from '../../features/schedule/useSchedules';
@@ -24,7 +25,7 @@ import { listRecoveryRecords } from '../../api/recoveryStore';
  */
 export default function Home() {
   const [hasRecovery, setHasRecovery] = useState(false);
-  const { items, hydrated } = useSchedules();
+  const { items, pendingGuides, hydrated } = useSchedules();
   const today = todayKey();
 
   const upcoming = items.filter((i) => i.dateKey && i.dateKey >= today);
@@ -50,16 +51,20 @@ export default function Home() {
         <NextCard item={next} />
       ) : hydrated ? (
         <Card style={styles.empty}>
-          <Text style={styles.emptyTitle}>아직 일정이 없어요</Text>
-          <Text style={styles.emptyBody}>안내문을 찍거나 직접 입력해서{'\n'}첫 일정을 넣어 보세요.</Text>
+          <Text style={styles.emptyTitle}>{items.length ? '다가오는 병원 일정이 없어요' : '등록한 일정이 없어요'}</Text>
+          <Text style={styles.emptyBody}>안내문을 찍거나 직접 입력해서{'\n'}병원 일정을 등록해 보세요.</Text>
         </Card>
       ) : null}
 
-      <View style={styles.addRow}>
-        <AddButton glyph="📷" label="안내문 찍기" hint="병원 안내문을 찍어 일정을 만들어요" onPress={() => router.push('/upload')} />
-        <AddButton glyph="✏️" label="직접 입력" hint="날짜와 시간을 직접 입력해 일정을 만들어요" onPress={() => router.push('/add')} />
-      </View>
+      <Button label="안내문 촬영하기" size="large" onPress={() => router.push('/upload')} />
+      <Button label="일정 직접 입력하기" size="large" variant="secondary" onPress={() => router.push('/add')} />
 
+      {pendingGuides.length > 0 && <Card style={styles.recovery}>
+        <Text style={styles.recoveryTitle}>연결할 일정을 골라 주세요</Text>
+        <Text style={styles.emptyBody}>어느 일정에 챙길지 정하지 않은 안내문이 {pendingGuides.length}개 있어요.</Text>
+        <Button label="연결할 일정 고르기" variant="secondary"
+          onPress={() => router.push({ pathname: '/guide-link', params: { planId: pendingGuides[0] } })} />
+      </Card>}
       {hasRecovery ? (
         <Card style={styles.recovery}>
           <Text style={styles.recoveryTitle}>처리가 끝나지 않은 안내문이 있어요</Text>
@@ -96,12 +101,17 @@ export default function Home() {
       ) : null}
 
       {items.length > 0 ? (
-        <Button label="캘린더에서 전체 보기" variant="outline" size="large" onPress={() => router.push('/calendar')} />
+        <Button label="달력에서 전체 보기" variant="outline" size="large" onPress={() => router.push('/calendar')} />
       ) : null}
 
       {showDev ? (
         <View style={styles.dev}>
           <Text style={styles.devTitle}>개발용 (목 데이터 모드에서만 보여요)</Text>
+          <Button label="예시 준비 안내문 연결하기" variant="outline" onPress={() => {
+            archivePlan(GUIDE_MOCK_ID);
+            router.push({ pathname: '/guide-link', params: { planId: GUIDE_MOCK_ID } });
+          }} />
+          <Button label="예시 등록 전 확인" variant="secondary" onPress={() => router.push(`/result/${DEFAULT_MOCK_ID}`)} />
           <Button label="11월 28일 시연 일정 불러오기" variant="secondary" onPress={() => addPlan(DEMO_MOCK_ID)} />
           <Button label="예시 일정(2023년) 불러오기" variant="outline" onPress={() => addPlan(DEFAULT_MOCK_ID)} />
         </View>
@@ -121,7 +131,7 @@ function NextCard({ item }: { item: ScheduleItem }) {
       style={({ pressed }) => [styles.next, pressed && styles.pressed]}
     >
       <View style={styles.nextTop}>
-        <Text style={styles.nextLabel}>다음 병원 가는 날</Text>
+        <Text style={styles.nextLabel}>가장 가까운 병원 일정</Text>
         {distance ? (
           <View style={styles.distance}>
             <Text style={styles.distanceText}>{distance}</Text>
@@ -139,53 +149,24 @@ function NextCard({ item }: { item: ScheduleItem }) {
   );
 }
 
-function AddButton({ glyph, label, hint, onPress }: { glyph: string; label: string; hint: string; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      onPress={onPress}
-      style={({ pressed }) => [styles.add, pressed && styles.pressed]}
-    >
-      <Text style={styles.addGlyph}>{glyph}</Text>
-      <Text style={styles.addLabel}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   recovery: { gap: spacing.sm },
   recoveryTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
   empty: { gap: 6, alignItems: 'center', paddingVertical: spacing.lg },
   emptyTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
   emptyBody: { textAlign: 'center', fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
-  next: { gap: 6, padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.primary },
+  next: { gap: 6, padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.card },
   pressed: { opacity: 0.9 },
   nextTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  nextLabel: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.onPrimary },
+  nextLabel: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.primary },
   distance: { paddingHorizontal: 12, paddingVertical: 3, borderRadius: radius.chip, backgroundColor: colors.card },
   distanceText: { fontSize: typo.small.fontSize, fontWeight: '700', color: colors.primary },
-  nextDate: { fontSize: 30, lineHeight: 40, fontWeight: '700', color: colors.onPrimary },
-  nextTime: { fontSize: typo.title.fontSize + 2, lineHeight: 32, fontWeight: '700', color: colors.onPrimary },
-  nextPlace: { gap: 2, marginTop: 6, padding: 14, borderRadius: radius.button, backgroundColor: 'rgba(255,255,255,0.16)' },
-  nextTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.onPrimary },
-  nextSub: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.onPrimary },
-  nextMore: { marginTop: 4, textAlign: 'right', fontSize: typo.small.fontSize, fontWeight: '700', color: colors.onPrimary },
-  addRow: { flexDirection: 'row', gap: spacing.sm },
-  add: {
-    flex: 1,
-    minHeight: 104,
-    gap: 6,
-    borderRadius: radius.card,
-    borderWidth: 1.5,
-    borderColor: colors.primarySoft,
-    backgroundColor: colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addGlyph: { fontSize: 32 },
-  addLabel: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.primary },
+  nextDate: { fontSize: 30, lineHeight: 40, fontWeight: '700', color: colors.primary },
+  nextTime: { fontSize: typo.title.fontSize + 2, lineHeight: 32, fontWeight: '700', color: colors.primary },
+  nextPlace: { gap: 2, marginTop: 6, padding: 14, borderRadius: radius.button, backgroundColor: colors.background },
+  nextTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.primary },
+  nextSub: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.primary },
+  nextMore: { marginTop: 4, textAlign: 'right', fontSize: typo.small.fontSize, fontWeight: '700', color: colors.primary },
   dev: { gap: spacing.sm, marginTop: spacing.md },
   devTitle: { paddingHorizontal: 4, fontSize: typo.small.fontSize, fontWeight: '700', color: colors.textSub },
 });

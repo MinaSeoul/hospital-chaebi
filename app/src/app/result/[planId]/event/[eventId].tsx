@@ -1,5 +1,8 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { useScheduleStore } from '../../../../features/schedule/scheduleStore';
+import { LinkedGuides } from '../../../../features/plan/LinkedGuides';
+import { router, useLocalSearchParams } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../../../components/AppText';
 
 import { Button } from '../../../../components/Button';
 import { Card } from '../../../../components/Card';
@@ -7,14 +10,14 @@ import { AddToPhoneCalendar } from '../../../../features/calendar/AddToPhoneCale
 import { draftFromEvent } from '../../../../features/calendar/phoneEventDraft';
 import { ShareSchedule } from '../../../../features/share/ShareSchedule';
 import { eventShareDraft } from '../../../../features/share/scheduleShareMessage';
-import { ListenButton } from '../../../../components/ListenButton';
+import { PlanReader } from '../../../../features/plan/PlanReader';
 import { Notice } from '../../../../components/Notice';
 import { Screen } from '../../../../components/Screen';
 import { SectionTitle } from '../../../../components/SectionTitle';
 import { useChecklist } from '../../../../features/checklist/checklistStore';
 import { useDateEdits } from '../../../../features/plan/planStore';
+import { toPlanView } from '../../../../features/plan/viewModel';
 import { editKey } from '../../../../features/plan/planEdits';
-import { CandidatePicker } from '../../../../features/plan/CandidatePicker';
 import { DateConfirm } from '../../../../features/plan/DateConfirm';
 import { ContactsCard } from '../../../../features/plan/ContactsCard';
 import { EventHero } from '../../../../features/plan/EventHero';
@@ -30,8 +33,10 @@ import { colors, fontSize, lineHeight } from '../../../../theme';
  */
 export default function EventDetailScreen() {
   const { planId, eventId } = useLocalSearchParams<{ planId: string; eventId: string }>();
-  const { status, view, errorMessage, retry } = usePlanView(planId);
+  const { status, plan, view, errorMessage, retry } = usePlanView(planId);
   const { isDone, toggleDone } = useChecklist(planId ?? '');
+  const store = useScheduleStore();
+  const registered = !store.mergedEvents.some(m => m.planId === planId && m.eventId === eventId) && store.planIds.includes(planId) && (!store.selections[planId] || store.selections[planId].includes(eventId));
   const edits = useDateEdits();
 
   if (status !== 'ready' || !view) {
@@ -55,25 +60,19 @@ export default function EventDetailScreen() {
     );
   }
 
+  const original = plan && edits[editKey(view.planId, event.id)] ? toPlanView(plan).events.find(e => e.id === event.id) : null;
   const phoneDraft = draftFromEvent(event, view.hospital, view.contacts);
   const important = event.instructions.filter((i) => i.important);
   const normal = event.instructions.filter((i) => !i.important);
   const doneCount = event.instructions.filter((i) => isDone(i.id)).length;
 
   return (
-    <Screen footer={<AddToPhoneCalendar result={phoneDraft} />}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <ListenButton onPress={() => router.push(`/result/${planId}/read?scope=event:${event.id}`)} />
-          ),
-        }}
-      />
+    <Screen footer={registered && <AddToPhoneCalendar result={phoneDraft} />}>
       <EventHero event={event} hospital={view.hospital} />
+      <PlanReader view={view} scope={`event:${event.id}`} inline />
 
-      {event.candidateGroups.length > 0 ? (
-        <CandidatePicker planId={view.planId} eventId={event.id} groups={event.candidateGroups} />
-      ) : null}
+      {event.reviewCount > 0 && <Button label="확인 필요 · 안내문에서 확인하기" variant="secondary"
+        onPress={() => router.push(`/result/${planId}/event/${eventId}/confirm`)} />}
 
       {!event.dateKey || event.dateReview.needsReview || edits[editKey(view.planId, event.id)]?.dateKey !== undefined ? (
         <DateConfirm
@@ -85,22 +84,6 @@ export default function EventDetailScreen() {
           confirmed={edits[editKey(view.planId, event.id)]?.dateKey !== undefined}
         />
       ) : null}
-
-      <ShareSchedule
-        draft={eventShareDraft(event, view.hospital)}
-        onEdit={() => router.push(`/result/${planId}/event/${event.id}/edit`)}
-      />
-      <Button label="일정 수정" variant="outline" size="large"
-        onPress={() => router.push(`/result/${planId}/event/${event.id}/edit`)} />
-      {edits[editKey(view.planId, event.id)] ? (
-        <Text style={styles.body}>직접 수정한 일정이에요. 원문 보기에는 처음 받은 안내가 표시돼요.</Text>
-      ) : null}
-
-      <ReminderSettings
-        storeKey={`d:${planId}:${event.id}`}
-        result={phoneDraft}
-        route={`/result/${planId}/event/${event.id}`}
-      />
 
       {event.reviewCount > 0 ? (
         <Notice
@@ -138,6 +121,26 @@ export default function EventDetailScreen() {
           ) : null}
         </>
       )}
+
+      <LinkedGuides scheduleKey={`d:${planId}:${event.id}`} />
+      <ShareSchedule
+        draft={eventShareDraft(event, view.hospital)}
+        onEdit={() => router.push(`/result/${planId}/event/${event.id}/confirm`)}
+      />
+      <Button label="일정 수정" variant="outline" size="large"
+        onPress={() => router.push(`/result/${planId}/event/${event.id}/edit`)} />
+      {original && <Card>
+        <Text style={styles.group}>내가 확인하거나 고친 값이에요</Text>
+        <Text style={styles.body}>원래 읽은 값 · {[original.dateText ?? '날짜 없음',
+          ...original.times.map(t => [t.label, t.text ?? '시간 없음'].join(' ')),
+          ...original.details.filter(d => d.label === '장소').map(d => d.text)].filter(Boolean).join(' · ')}</Text>
+      </Card>}
+
+      {registered && <ReminderSettings
+        storeKey={`d:${planId}:${event.id}`}
+        result={phoneDraft}
+        route={`/result/${planId}/event/${event.id}`}
+      />}
 
       {view.contacts.length > 0 ? (
         <>
