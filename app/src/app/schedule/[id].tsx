@@ -7,6 +7,8 @@ import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { AddToPhoneCalendar } from '../../features/calendar/AddToPhoneCalendar';
 import { draftFromManual } from '../../features/calendar/phoneEventDraft';
+import { ShareSchedule } from '../../features/share/ShareSchedule';
+import { manualShareDraft } from '../../features/share/scheduleShareMessage';
 import { ReminderSettings } from '../../features/reminders/ReminderSettings';
 import { Screen } from '../../components/Screen';
 import { formatDate, formatTime } from '../../features/plan/viewModel';
@@ -50,6 +52,10 @@ export default function ScheduleDetailScreen() {
         {item.memo ? <Row label="메모" value={item.memo} /> : null}
       </Card>
 
+      <ShareSchedule
+        draft={manualShareDraft(item)}
+        onEdit={() => router.push({ pathname: '/add', params: { id: item.id } })}
+      />
       <Button label="일정 수정" variant="outline" size="large"
         onPress={() => router.push({ pathname: '/add', params: { id: item.id } })} />
 

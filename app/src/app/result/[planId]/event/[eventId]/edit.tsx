@@ -37,6 +37,8 @@ function EventForm({ planId, event }: { planId: string; event: VisitEvent }) {
   const [times, setTimes] = useState<TimeEdit[]>(() => initial.times.length
     ? initial.times.map((time, index) => ({ index, start: time.start, end: time.end }))
     : [{ index: 0, start: null, end: null }]);
+  const [confirmedDate, setConfirmedDate] = useState(false);
+  const [confirmedTimeIndices, setConfirmedTimeIndices] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
   const saveLock = useRef(false);
   useEffect(() => {
@@ -46,10 +48,11 @@ function EventForm({ planId, event }: { planId: string; event: VisitEvent }) {
   }, [saving]);
 
   const patch: EventEdit = {};
-  if (dateKey && dateKey !== initial.fields.date?.value) patch.dateKey = dateKey;
+  if (dateKey && (confirmedDate || dateKey !== initial.fields.date?.value)) patch.dateKey = dateKey;
   if ((location.trim() || null) !== (initial.fields.location?.value ?? null)) patch.location = location.trim() || null;
   const changedTimes = times.filter(time => time.start !== (initial.times[time.index]?.start ?? null)
-    || time.end !== (initial.times[time.index]?.end ?? null));
+    || time.end !== (initial.times[time.index]?.end ?? null)
+    || confirmedTimeIndices.includes(time.index));
   if (changedTimes.length) patch.times = changedTimes;
   const changed = Object.keys(patch).length > 0;
 
@@ -78,6 +81,10 @@ function EventForm({ planId, event }: { planId: string; event: VisitEvent }) {
     <View collapsable={false} pointerEvents={saving ? 'none' : 'auto'} style={{ gap: spacing.md }}>
       <Text style={{ ...typo.body, color: colors.text }}>직접 확인한 날짜·시간·장소를 입력해 주세요. 원문과 준비사항은 그대로 보관돼요.</Text>
       <ScheduleDateField value={dateKey} onChange={setDateKey} />
+      {dateKey && (initial.fields.date?.needs_review || initial.fields.date?.candidates?.length) ? (
+        <Button label={confirmedDate ? '날짜 확인했어요' : '이 날짜가 맞아요'}
+          variant="outline" disabled={confirmedDate || saving} onPress={() => setConfirmedDate(true)} />
+      ) : null}
       {times.map(time => <View key={time.index} style={{ gap: spacing.sm }}>
         <SectionTitle>{TIME_LABEL[initial.times[time.index]?.kind ?? 'appointment'] ?? '시간'}</SectionTitle>
         <TimePicker value={time.start} onChange={start => setTimes(items => items.map(item => item.index === time.index ? { ...item, start } : item))} />
@@ -85,6 +92,13 @@ function EventForm({ planId, event }: { planId: string; event: VisitEvent }) {
           <Text style={{ ...typo.body, color: colors.text }}>종료 시간</Text>
           <TimePicker value={time.end} onChange={end => setTimes(items => items.map(item => item.index === time.index ? { ...item, end } : item))} />
         </> : null}
+        {initial.times[time.index]?.needs_review || initial.times[time.index]?.candidates?.length ? (
+          <Button
+            label={confirmedTimeIndices.includes(time.index) ? '시간 확인했어요' : (time.start ? '이 시간이 맞아요' : '시간 미정으로 확인')}
+            variant="outline" disabled={confirmedTimeIndices.includes(time.index) || saving}
+            onPress={() => setConfirmedTimeIndices(indices => [...indices, time.index])}
+          />
+        ) : null}
       </View>)}
       <TextField label="장소" value={location} onChangeText={setLocation} placeholder="예: 본관 2층 검사실" />
       <Text style={{ ...typo.small, color: colors.textSub }}>{CALENDAR_EDIT_NOTE}</Text>

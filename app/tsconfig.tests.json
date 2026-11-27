@@ -17,6 +17,7 @@
     "src/features/redaction/__tests__/*.test.ts",
     "src/utils/__tests__/*.test.ts",
     "src/features/plan/__tests__/*.test.ts",
+    "src/features/share/__tests__/*.test.ts",
     "src/api/__tests__/*.test.ts"
   ],
   "exclude": [
