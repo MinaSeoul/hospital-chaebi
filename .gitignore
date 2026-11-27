@@ -245,3 +245,6 @@ web-build/
 *.mobileprovision
 /app/ios/
 /app/android/
+
+# macOS
+.DS_Store
