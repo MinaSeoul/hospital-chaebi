@@ -5,12 +5,15 @@ import os
 from io import BytesIO
 from pathlib import Path
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from unittest import TestCase
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError, ServiceRequestError
 from fastapi.testclient import TestClient
+import httpx2
+from openai import APIConnectionError, APITimeoutError, BadRequestError, InternalServerError, RateLimitError
 from openai.types.chat import ChatCompletion
 from PIL import Image
 
@@ -19,6 +22,7 @@ from server.services.blob import load_document
 from server.services.plan_inputs import load_document_input, DocumentNotReady, InputsUnavailable
 from server.services.plan_repository import claim_plan_request, PlanRequestInProgress
 from server.services.operations import OperationError
+from server.services.vision import DocumentInput, PageInput, VisionFailed, interpret_document
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -149,12 +153,219 @@ class OfflineIntegrationTests(TestCase):
         value = schema['components']['schemas'][body['$ref'].split('/')[-1]]['properties']['files']
         self.assertEqual(value['items']['format'], 'binary')
 
-    def test_failed_vision_attempt_is_not_automatically_repeated(self):
+    def connection_error(self):
+        return APIConnectionError(request=httpx2.Request('POST', 'https://example.invalid/'))
+
+    def test_content_failure_is_not_retried(self):
+        # 잘린 응답처럼 다시 불러도 같을 실패는 한 번에 끝낸다.
         document = self.upload()
         self.completion.return_value.choices[0].finish_reason = 'length'
-        self.assertEqual(self.plan(document['document_id']).status_code, 502)
+        first = self.plan(document['document_id'])
+        self.assertEqual(first.status_code, 502)
+        self.assertEqual(first.json()['detail']['state'], 'uncertain')
+        self.assertEqual(first.json()['detail']['failed_documents'][0]['code'], 'vision_unreadable')
+        self.assertIn('다시 찍어', first.json()['message'])
         self.assertEqual(self.plan(document['document_id']).status_code, 422)
         self.assertEqual(self.completion.call_count, 1)
+
+    def test_transient_vision_failure_is_retried_at_most_three_times(self):
+        document = self.upload()
+        self.completion.side_effect = self.connection_error()
+        responses = [self.plan(document['document_id']) for _ in range(4)]
+        self.assertEqual([r.status_code for r in responses], [502, 502, 502, 422])
+        self.assertEqual([r.json()['detail']['state'] for r in responses[:3]], ['retryable', 'retryable', 'uncertain'])
+        self.assertEqual(responses[0].json()['detail']['failed_documents'],
+                         [{'position': 1, 'document_id': document['document_id'], 'code': 'vision_unavailable'}])
+        self.assertEqual(self.completion.call_count, 3)
+
+    def test_invalid_json_is_not_retried(self):
+        # 형식이 깨진 응답도 다시 불러도 같을 실패라 한 번에 끝낸다.
+        document = self.upload()
+        self.completion.return_value.choices[0].message.content = '{not json'
+        first = self.plan(document['document_id'])
+        self.assertEqual(first.status_code, 502)
+        self.assertEqual((first.json()['detail']['state'], first.json()['detail']['retryable']), ('uncertain', False))
+        self.assertEqual(first.json()['detail']['failed_documents'][0]['code'], 'vision_unreadable')
+        self.assertEqual(self.plan(document['document_id']).status_code, 422)
+        self.assertEqual(self.completion.call_count, 1)
+
+    def test_vision_timeout_is_retried_at_most_three_times(self):
+        document = self.upload()
+        self.completion.side_effect = APITimeoutError(request=httpx2.Request('POST', 'https://example.invalid/'))
+        responses = [self.plan(document['document_id']) for _ in range(4)]
+        self.assertEqual([r.status_code for r in responses], [504, 504, 504, 422])
+        self.assertEqual([r.json()['detail']['state'] for r in responses[:3]], ['retryable', 'retryable', 'uncertain'])
+        self.assertEqual(responses[0].json()['detail']['failed_documents'][0]['code'], 'vision_timeout')
+        self.assertEqual(self.completion.call_count, 3)
+
+    def test_vision_status_errors_are_classified_by_retryability(self):
+        # 429·5xx는 일시적 실패(다시 부를 수 있음), 그 밖의 4xx는 다시 불러도 같은 실패.
+        request = httpx2.Request('POST', 'https://example.invalid/')
+        cases = [(RateLimitError, 429, True), (InternalServerError, 500, True), (BadRequestError, 400, False)]
+        document = DocumentInput(document_id='synthetic-doc', pages=[
+            PageInput(file_id='synthetic-file', page=1, image=b'\xff\xd8synthetic', ocr_input=None)])
+        for error_type, status, retryable in cases:
+            with self.subTest(status=status):
+                client = MagicMock()
+                client.chat.completions.create.side_effect = error_type(
+                    'synthetic', response=httpx2.Response(status, request=request), body=None)
+                with self.assertRaises(VisionFailed) as raised:
+                    interpret_document(document, client)
+                self.assertEqual(raised.exception.retryable, retryable)
+                self.assertEqual(client.chat.completions.create.call_count, 1)
+
+    def test_document_without_text_or_image_is_not_sent_to_vision(self):
+        # OCR 글자도 이미지도 없으면 결과가 뻔하므로 호출 자체를 하지 않는다(비용 0).
+        client = MagicMock()
+        empty = DocumentInput(document_id='synthetic-doc', pages=[
+            PageInput(file_id='synthetic-file', page=1, image=None, ocr_input=None)])
+        with self.assertRaises(VisionFailed) as raised:
+            interpret_document(empty, client)
+        self.assertFalse(raised.exception.retryable)
+        client.chat.completions.create.assert_not_called()
+
+    def wait_for_state(self, operation_id, state):
+        for _ in range(100):
+            status = self.client.get(f'/api/operations/{operation_id}', headers=self.headers).json()
+            if status['state'] == state:
+                return status
+            time.sleep(0.02)
+        self.fail(f'operation never reached {state}: {status}')
+
+    def test_retry_while_interpretation_is_still_running_does_not_call_again(self):
+        # 시간 안에 끝나지 않은 호출이 돌고 있는 동안 다시 보내도 Vision을 또 부르지 않는다.
+        document = self.upload()
+        release = threading.Event()
+        answer = self.completion.return_value
+        def slow(*_args, **_kwargs):
+            release.wait(5)
+            return answer
+        self.completion.side_effect = slow
+        with patch('server.routers.plans.REQUEST_BUDGET_SECONDS', 0.2):
+            first = self.plan(document['document_id'])
+            self.assertEqual(first.status_code, 504)
+            detail = first.json()['detail']
+            self.assertEqual((detail['state'], detail['retryable']), ('calling', False))
+            self.assertEqual(detail['failed_documents'][0]['code'], 'vision_running')
+            again = self.plan(document['document_id'])
+            self.assertEqual(again.status_code, 409)
+            self.assertEqual(again.json()['error_code'], 'analysis_in_progress')
+            self.assertEqual(self.completion.call_count, 1)
+            release.set()  # 뒤에서 돌던 호출이 끝나 해석을 저장하고 다시 시도를 연다
+            self.wait_for_state(detail['operation_id'], 'retryable')
+        self.assertEqual(self.plan(document['document_id']).status_code, 200)
+        self.assertEqual(self.completion.call_count, 1)  # 저장된 해석을 씀
+
+    def test_retry_while_finished_interpretation_is_still_being_saved_does_not_call_again(self):
+        # 분석은 끝났지만 저장이 늦어지는 동안 다시 보내도 같은 문서를 다시 분석하지 않는다.
+        document = self.upload()
+        saving, release = threading.Event(), threading.Event()
+        from server.services.vision_cache import save_cached_result as real_save
+        def slow_save(*args):
+            saving.set()
+            release.wait(5)
+            return real_save(*args)
+        results = {}
+        with patch('server.routers.plans.save_cached_result', side_effect=slow_save):
+            worker = threading.Thread(target=lambda: results.setdefault('first', self.plan(document['document_id'])))
+            worker.start()
+            self.assertTrue(saving.wait(5))
+            again = self.plan(document['document_id'])
+            self.assertEqual(again.status_code, 409)
+            self.assertEqual(again.json()['error_code'], 'analysis_in_progress')
+            release.set()
+            worker.join(5)
+        self.assertEqual(results['first'].status_code, 200)
+        self.assertEqual(self.completion.call_count, 1)
+
+    def test_running_call_whose_save_is_slow_is_reopened_only_after_saving(self):
+        # 시간 안에 끝나지 않은 호출이 끝난 뒤 저장이 늦어져도, 저장이 끝나기 전에는 다시 열지 않는다.
+        document = self.upload()
+        call_release, save_release, saving = threading.Event(), threading.Event(), threading.Event()
+        answer = self.completion.return_value
+        self.completion.side_effect = lambda *a, **k: (call_release.wait(5), answer)[1]
+        from server.services.vision_cache import save_cached_result as real_save
+        def slow_save(*args):
+            saving.set()
+            save_release.wait(5)
+            return real_save(*args)
+        with patch('server.routers.plans.REQUEST_BUDGET_SECONDS', 0.2), \
+                patch('server.routers.plans.save_cached_result', side_effect=slow_save):
+            first = self.plan(document['document_id'])
+            self.assertEqual(first.json()['detail']['state'], 'calling')
+            call_release.set()  # 분석은 끝났지만 저장이 늦어지는 중
+            self.assertTrue(saving.wait(5))
+            self.assertEqual(self.plan(document['document_id']).status_code, 409)
+            self.assertEqual(self.completion.call_count, 1)
+            save_release.set()
+            self.wait_for_state(first.json()['detail']['operation_id'], 'retryable')
+        self.assertEqual(self.plan(document['document_id']).status_code, 200)
+        self.assertEqual(self.completion.call_count, 1)
+
+    def test_unsaved_interpretation_is_not_reopened_for_another_paid_call(self):
+        # 해석은 성공했는데 저장을 못 했으면, 다시 열어 같은 문서에 또 비용을 쓰지 않는다.
+        first, second = self.upload(), self.second_document()
+        calls, lock = [], threading.Lock()
+        good = self.completion.return_value
+        def answer(*_args, **_kwargs):
+            with lock:
+                calls.append(1)
+                if len(calls) == 2:
+                    raise self.connection_error()
+                return good
+        self.completion.side_effect = answer
+        ids = [first['document_id'], second['document_id']]
+        with patch('server.services.plan_builder.validate_hospital_merge'), \
+                patch('server.routers.plans.save_cached_result', return_value=False):
+            response = self.client.post('/api/plans', headers=self.headers, json={'document_ids': ids})
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual((response.json()['detail']['state'], response.json()['detail']['retryable']), ('uncertain', False))
+        self.assertEqual(len(calls), 2)
+
+    def second_document(self):
+        # 같은 크기에 픽셀 하나만 다른 사진 → 다른 문서 ID
+        image = Image.open(ROOT/'eval/fixtures/appointment_sample.png').convert('RGB')
+        image.putpixel((0, 0), (1, 2, 3))
+        output = BytesIO()
+        image.save(output, format='PNG')
+        response = self.client.post('/api/documents', headers=self.headers,
+                                    files=[('files', ('other.png', output.getvalue(), 'image/png'))])
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def test_retry_reinterprets_only_the_failed_document(self):
+        first, second = self.upload(), self.second_document()
+        self.assertNotEqual(first['document_id'], second['document_id'])
+        good = self.completion.return_value
+        calls, lock = [], threading.Lock()
+        def answer(*_args, **_kwargs):
+            with lock:
+                calls.append(1)
+                if len(calls) == 2:  # 첫 시도에서 두 문서 중 하나만 일시적으로 실패
+                    raise self.connection_error()
+                return good
+        self.completion.side_effect = answer
+        ids = [first['document_id'], second['document_id']]
+        with patch('server.services.plan_builder.validate_hospital_merge'):
+            failed = self.client.post('/api/plans', headers=self.headers, json={'document_ids': ids})
+            self.assertEqual(failed.status_code, 502)
+            detail = failed.json()['detail']
+            self.assertEqual(detail['state'], 'retryable')
+            self.assertEqual(len(detail['failed_documents']), 1)
+            self.assertIn('나머지만', failed.json()['message'])
+            retried = self.client.post('/api/plans', headers=self.headers, json={'document_ids': ids})
+        self.assertEqual(retried.status_code, 200)
+        self.assertEqual(len(calls), 3)  # 첫 시도 2번 + 다시 시도는 실패한 문서 1번만
+
+    def test_saved_interpretation_is_reused_for_a_new_document_set(self):
+        first, second = self.upload(), self.second_document()
+        self.assertEqual(self.plan(first['document_id']).status_code, 200)
+        self.assertEqual(self.completion.call_count, 1)
+        with patch('server.services.plan_builder.validate_hospital_merge'):
+            response = self.client.post('/api/plans', headers=self.headers,
+                                        json={'document_ids': [first['document_id'], second['document_id']]})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.completion.call_count, 2)  # 첫 문서는 저장된 해석을 다시 씀
 
     def test_missing_image_prevents_vision(self):
         document = self.upload()

@@ -214,7 +214,7 @@ python tools/backfill_upload_retention_tags.py
 python tools/backfill_upload_retention_tags.py --apply
 ```
 
-Azure 수명 주기 규칙 활성화는 별도 운영 작업입니다. 태그 기반 규칙은 `uploads/`와 `retention_class == payload_7d`를 함께 필터로 사용하고, 삭제 시점은 보관 기간(30일)에 맞춰야 합니다. 태그 이름의 `7d`는 처음 정한 기간에서 온 이름이며, 기존 Blob 태그와 맞추기 위해 이름은 바꾸지 않습니다.
+Azure 수명 주기 규칙 활성화는 별도 운영 작업입니다. 진료 정보가 들어 있어 삭제 대상에 넣어야 하는 경로는 `uploads/<document_id>/`(가림 이미지·OCR 결과), `uploads/page-checkpoints/`(OCR 재시도용 성공 페이지), `uploads/staged-results/`(OCR 저장 복구용 사본), `results/plans/`(일정 결과), `results/staged-results/`(저장 복구용 사본), `results/vision-results/`(문서별 Vision 해석 결과)입니다. `results/`의 경로와 `uploads/staged-results/`에는 보관 태그가 없으므로 경로 기준 규칙이 필요합니다. 태그 기반 규칙은 `uploads/`와 `retention_class == payload_7d`를 함께 필터로 사용하고, 삭제 시점은 보관 기간(30일)에 맞춰야 합니다. 태그 이름의 `7d`는 처음 정한 기간에서 온 이름이며, 기존 Blob 태그와 맞추기 위해 이름은 바꾸지 않습니다.
 
 단순 결과 파일 유실은 만료 전 체크포인트에서 복구됩니다. 개인정보 삭제 요청에는 결과뿐 아니라 체크포인트/이미지도 삭제하고 만료 tombstone을 남기는 별도의 삭제 절차가 필요합니다. 현재 삭제 API/정리 worker는 제공하지 않습니다. 상태 기록, intent, 인덱스, 결과, 체크포인트가 모두 지워지면 과거 호출을 식별할 수 없어 중복 비용을 막을 수 없습니다. 운영자가 uncertain을 풀 때 공급자 처리/과금 내역을 확인하고 결정해야 하며 claim만 삭제해서는 안 됩니다.
 
