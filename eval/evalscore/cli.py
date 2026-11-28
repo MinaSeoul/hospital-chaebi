@@ -1,5 +1,6 @@
 """명령줄 실행: 정답 시트와 비교군별 예측 폴더를 채점해 결과표를 쓴다."""
 import argparse
+import csv
 import datetime
 import hashlib
 import json
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from .aggregate import summarize
 from .evaluate import evaluate_doc
+from .exclusions import ExclusionError, apply_exclusions, load_exclusions
 from .plans import load_plans
 from .report import summary_markdown, write_outputs
 from .truth import build_truth
@@ -48,6 +50,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument('--include-unconfirmed', action='store_true', help='확인 상태가 확정이 아닌 문서도 채점')
     parser.add_argument('--confirmed-status', action='append', metavar='값',
                         help='확정으로 보는 확인 상태 값. 여러 번 지정. 기본: 확정, 확인')
+    parser.add_argument('--exclude-cases', type=Path, metavar='CSV',
+                        help='정답이 불확실해 채점에서 뺄 칸 목록 (문서ID, 일정ID, 필드, 사유). 모든 비교군에 같이 적용')
     parser.add_argument('--allow-problems', action='store_true', help='정답 시트에 문제가 있어도 그 문서만 빼고 채점')
     return parser
 
@@ -83,13 +87,22 @@ def main(argv=None) -> int:
         print('채점할 문서가 없습니다. 확인 상태·용도 조건을 확인하세요.')
         return 2
 
-    results, summaries, variant_info = {}, [], {}
+    exclusions = []
+    if args.exclude_cases:
+        try:
+            exclusions = load_exclusions(args.exclude_cases)
+        except ExclusionError as error:
+            print(f'제외 목록에 고칠 곳이 있습니다:\n{error}')
+            return 2
+
+    results, variant_info = {}, {}
     for name, folder in args.variant:
         plans = load_plans(folder)
         results[name] = [evaluate_doc(name, doc, plans.get(doc_id)) for doc_id, doc in sorted(selected.items())]
-        summaries.append(summarize(name, results[name]))
         variant_info[name] = {'folder': str(folder), **_dir_fingerprint(folder),
                               'extra_plans_not_in_truth': len([d for d in plans if d not in selected])}
+    removed, unused = apply_exclusions(results, exclusions)
+    summaries = [summarize(name, results[name]) for name, _ in args.variant]
 
     meta = {
         '채점 문서': len(selected),
@@ -97,12 +110,26 @@ def main(argv=None) -> int:
         '비교군': ', '.join(n for n, _ in args.variant),
         '용도': ', '.join(args.usage) if args.usage else '전체',
     }
+    if exclusions:
+        first = args.variant[0][0]
+        meta['제외한 칸'] = f"{sum(1 for r in removed if r['variant'] == first)}칸 (사유와 목록: excluded_cases.csv)"
     written = write_outputs(args.out, summaries, results, meta)
+    if exclusions:
+        columns = ['variant', 'doc_id', 'truth_event_id', 'field', 'outcome_before', 'reason']
+        with open(args.out / 'excluded_cases.csv', 'w', encoding='utf-8-sig', newline='') as handle:
+            writer = csv.DictWriter(handle, fieldnames=columns)
+            writer.writeheader()
+            writer.writerows(removed)
+        written = {**written, 'excluded_cases': str(args.out / 'excluded_cases.csv')}
+        if unused:
+            print(f'적용되지 않은 제외 항목 {len(unused)}건: ' + ', '.join(f'{e.doc_id}/{e.event_id or "*"}/{e.field or "*"}' for e in unused))
     manifest = {
         'created_at': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
         'python': platform.python_version(),
         'events_csv': {'path': str(args.events), 'sha256': _sha256(args.events)},
         'docs_csv': {'path': str(args.docs), 'sha256': _sha256(args.docs)} if args.docs else None,
+        'exclude_cases': ({'path': str(args.exclude_cases), 'sha256': _sha256(args.exclude_cases),
+                           'entries': len(exclusions), 'unused': len(unused)} if exclusions else None),
         'usage': args.usage, 'include_unconfirmed': args.include_unconfirmed, 'confirmed_statuses': list(confirmed_values),
         'documents': len(selected), 'excluded': excluded, 'variants': variant_info, 'written': written,
     }
