@@ -65,7 +65,7 @@ python eval/score.py --events data/eval/events.csv --docs data/eval/docs.csv `
 
 - `--execute` 없이는 어떤 호출도 하지 않는다.
 - 문서 하나가 실패해도 나머지는 계속하고, **같은 실행에서 실패한 호출을 자동으로 다시 보내지 않는다** (응답 여부를 알 수 없는 시간 초과의 중복 과금 방지).
-- 비용 단가는 가정값이다(Layout 20원, Vision 17원은 팀 11/23 시험 수치 기준, 토큰 단가는 `run_vision.py`의 기본값). 실제 구독 단가를 확인해 `--price-input`, `--price-output`, `--est-*`로 맞춘다.
+- 비용 단가는 가정값이다(Layout 20원은 팀 11/23 시험 수치에서 뺀 값으로 실측하지 않았고, Vision은 11/28 DEV 8건 실측 평균 약 51원, 토큰 단가는 `run_vision.py`의 기본값). 실제 구독 단가를 확인해 `--price-input`, `--price-output`, `--est-*`로 맞춘다.
 - 평가 정답이나 비교군 출력은 git에 올리지 않는다(`data/`는 제외).
 
 ## 시험

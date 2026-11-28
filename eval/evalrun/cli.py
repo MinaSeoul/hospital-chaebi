@@ -39,8 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--max-cost-krw', type=float, help='추정 비용이 이 금액을 넘으면 실행하지 않고, 실행 중 넘으면 멈춘다')
     p.add_argument('--layer', help='C용 검증·최적화 레이어: 모듈경로:함수 (plan, context) -> plan')
     p.add_argument('--est-layout-krw', type=float, default=20.0,
-                   help='Layout 1장 추정(가정): 11/23 시험 2장 약 75원에서 Vision 17원을 뺀 값')
-    p.add_argument('--est-vision-krw', type=float, default=17.0, help='Vision 1장 추정(가정): 팀 문서의 장당 약 17원')
+                   help='Layout 1장 추정(가정): 11/23 시험 2장 약 75원에서 Vision 17원을 뺀 값. 실측하지 않음')
+    p.add_argument('--est-vision-krw', type=float, default=50.0,
+                   help='Vision 1장 추정(가정): 11/28 DEV 8건 실측 평균 약 51원 (토큰 단가 가정 기준)')
     p.add_argument('--price-input', type=float, default=2.0, help='입력 100만 토큰당 USD (가정, 실제 단가 확인 필요)')
     p.add_argument('--price-output', type=float, default=10.0, help='출력 100만 토큰당 USD (가정, 실제 단가 확인 필요)')
     p.add_argument('--exchange-rate', type=float, default=1450.0)
