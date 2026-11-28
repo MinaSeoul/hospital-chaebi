@@ -23,13 +23,12 @@ def _csv_rows(path: Path) -> list[dict]:
         return [{(k or '').strip(): v for k, v in row.items()} for row in csv.DictReader(handle)]
 
 
-def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description='가림 이미지 → OCR → Vision → B0/B/C 출력. 기본은 점검만(호출 없음).')
+def add_selection_args(p: argparse.ArgumentParser) -> None:
+    """실행할 문서를 고르고 호출을 통제하는 공통 옵션 (B0/B/C 실행기와 A 실행기가 함께 쓴다)."""
     p.add_argument('--id-map', type=Path, default=Path('data/eval/id_map.csv'), help='문서ID↔가림본 경로 대응표')
     p.add_argument('--masked-root', type=Path, default=Path('data/eval/masked'), help='가림본 폴더')
     p.add_argument('--docs', type=Path, default=Path('data/eval/docs.csv'), help='평가시트 ① 문서별 CSV (용도 확인용)')
     p.add_argument('--out', type=Path, default=Path('data/eval/runs'), help='결과 폴더')
-    p.add_argument('--ocr-dir', type=Path, help='OCR 입력 폴더 ({문서ID}.ocr-input.json). 기본: <out>/ocr')
     p.add_argument('--ids', action='append', help='실행할 문서ID (쉼표로 여러 개, 여러 번 지정 가능)')
     p.add_argument('--ids-file', type=Path, help='문서ID 목록 파일 (한 줄에 하나)')
     p.add_argument('--usage', action='append', help='실행할 용도 값. 기본: dev')
@@ -37,14 +36,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--max-docs', type=int, help='앞에서부터 이 개수까지만')
     p.add_argument('--execute', action='store_true', help='실제로 Azure를 호출한다 (비용 발생)')
     p.add_argument('--max-cost-krw', type=float, help='추정 비용이 이 금액을 넘으면 실행하지 않고, 실행 중 넘으면 멈춘다')
+    p.add_argument('--price-input', type=float, default=2.0, help='입력 100만 토큰당 USD (가정, 실제 단가 확인 필요)')
+    p.add_argument('--price-output', type=float, default=10.0, help='출력 100만 토큰당 USD (가정, 실제 단가 확인 필요)')
+    p.add_argument('--exchange-rate', type=float, default=1450.0)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description='가림 이미지 → OCR → Vision → B0/B/C 출력. 기본은 점검만(호출 없음).')
+    add_selection_args(p)
+    p.add_argument('--ocr-dir', type=Path, help='OCR 입력 폴더 ({문서ID}.ocr-input.json). 기본: <out>/ocr')
     p.add_argument('--layer', help='C용 검증·최적화 레이어: 모듈경로:함수 (plan, context) -> plan')
     p.add_argument('--est-layout-krw', type=float, default=20.0,
                    help='Layout 1장 추정(가정): 11/23 시험 2장 약 75원에서 Vision 17원을 뺀 값. 실측하지 않음')
     p.add_argument('--est-vision-krw', type=float, default=50.0,
                    help='Vision 1장 추정(가정): 11/28 DEV 8건 실측 평균 약 51원 (토큰 단가 가정 기준)')
-    p.add_argument('--price-input', type=float, default=2.0, help='입력 100만 토큰당 USD (가정, 실제 단가 확인 필요)')
-    p.add_argument('--price-output', type=float, default=10.0, help='출력 100만 토큰당 USD (가정, 실제 단가 확인 필요)')
-    p.add_argument('--exchange-rate', type=float, default=1450.0)
     return p
 
 

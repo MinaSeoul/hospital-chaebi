@@ -7,7 +7,7 @@
 | B0 | Vision 원 출력(검증 전). 값은 바꾸지 않고 `status`만 `needs_review`로 옮김 | 없음 |
 | B | `server/services/plan_builder.build_plan`(현재 `main`의 서버 검증) | 없음 |
 | C | B에 검증·최적화 레이어를 적용 (`--layer 모듈:함수`, 레이어가 없으면 C는 만들지 않음) | 없음 |
-| A | 상용 멀티모달 단독. **모델 미확정이라 아직 없음** | - |
+| A | 상용 멀티모달 단독. 가린 이미지만 보내고 OCR·근거 ID·서버 검증을 쓰지 않음 (`eval/run_variant_a.py`). **모델이 확정되기 전에는 호출하지 않음** | 별도 1회 |
 
 ## 실행 (저장소 루트에서)
 
@@ -30,6 +30,23 @@ python eval/score.py --events data/eval/events.csv --docs data/eval/docs.csv `
   --variant B0=data/eval/runs/B0 --variant B=data/eval/runs/B --out data/eval/results/dev `
   --usage 학습
 ```
+
+## 비교군 A 실행 (`eval/run_variant_a.py`)
+
+A는 "범용 AI 단독" 기준선이다. 같은 가림 이미지를 모델에 그대로 보내고 같은 출력 항목(일정, 시각, 준비사항, 문의처)을 받는다. 우리 파이프라인의 OCR 줄 목록, 근거 ID, 도메인 규칙, 서버 검증은 쓰지 않는다. 확인 필요 표시는 요구하지 않으므로 값이 있으면 채점기가 확정으로 본다.
+
+```powershell
+# 점검만 (호출 없음)
+python eval/run_variant_a.py --usage 학습 --ids-file data/eval/dev_candidates_30_2026-11-28.txt
+# 실제 호출 (모델 확정 후, 비용 발생)
+python eval/run_variant_a.py --usage 학습 --ids-file ... --deployment <배포이름> --execute --max-cost-krw 1500
+```
+
+- **`--deployment`를 지정하지 않으면 `--execute`를 거절한다.** A 모델은 팀에서 확정한 뒤 지정한다. 접속 값은 `A_AZURE_OPENAI_ENDPOINT/KEY`가 있으면 그것을, 없으면 `AZURE_OPENAI_ENDPOINT/KEY`(server/.env)를 쓰고 값은 출력하거나 기록하지 않는다.
+- B0/B와 같은 안전 장치(점검 기본, 비용 한도, `test` 용도 잠금, 저장된 결과 재사용, 실패해도 계속, 자동 재호출 없음)를 쓴다. 저장된 결과는 이미지·모델·상세도·프롬프트·스키마가 같을 때만 다시 쓴다.
+- 출력: `A/{문서ID}.plan.json`(채점기 입력), `A_raw/`(모델 원 출력과 사용량), `manifests/runA-*.json`(모델 이름, 프롬프트·스키마 해시, OCR 미사용 표시). 프롬프트와 스키마(`variant_a.py`)는 한 번 정하면 바꾸지 않는다.
+- 채점은 `--variant A=data/eval/runs/A`를 더해서 한다.
+- 공정성 메모: A에는 OCR이 없고 B에는 있다. 같은 이미지·모델 버전·출력 항목을 쓰도록 `--detail`을 B와 맞춘다. A가 B와 같은 모델이면 "OCR·검증의 효과", 다른 모델이면 "모델 차이"가 섞이므로 보고서에 어느 쪽인지 적는다.
 
 ## 입력
 
@@ -71,7 +88,7 @@ python eval/score.py --events data/eval/events.csv --docs data/eval/docs.csv `
 ## 시험
 
 ```powershell
-python -B -X utf8 -m unittest eval.test_run_variants
+python -B -X utf8 -m unittest eval.test_run_variants eval.test_run_variant_a
 ```
 
 서버의 실제 `build_plan`과 가짜 OCR·Vision 응답으로 돌려서, B0는 틀린 값을 그대로 확정으로 두고 B는 근거와 다른 값을 걸러내는지까지 확인한다. 외부 통신은 없다.
