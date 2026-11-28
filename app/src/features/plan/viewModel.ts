@@ -170,6 +170,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   medication: '복약',
   bring: '준비물',
   caution: '주의사항',
+  care: '생활 안내',
 };
 
 const IMPORTANT_CATEGORIES = new Set(['fasting', 'medication', 'caution']);
@@ -377,6 +378,10 @@ function toEventView(
 
   const dateField = fields.date;
   const formatted = dateField ? formatDate(dateField.value) : null;
+  const dateReview = formatted && dateField ? toReview(dateField) : toReview({
+    needs_review: true,
+    review_reason: dateField?.review_reason || (dateField?.value ? 'invalid_format' : 'incomplete'),
+  });
 
   const details: FieldView[] = [];
   for (const key of DETAIL_ORDER) {
@@ -391,7 +396,7 @@ function toEventView(
     .map((i) => toInstructionView(i, byId));
 
   const reviewCount =
-    (dateField?.needs_review ? 1 : 0) +
+    (dateReview.needsReview ? 1 : 0) +
     (examName?.review.needsReview ? 1 : 0) +
     details.filter((d) => d.review.needsReview).length +
     times.filter((t) => t.review.needsReview).length +
@@ -406,7 +411,7 @@ function toEventView(
     endTime: start && formatTime(start.end) ? start.end : null,
     dateText: formatted?.dateText ?? null,
     yearText: formatted?.yearText ?? null,
-    dateReview: dateField ? toReview(dateField) : { needsReview: false, message: null },
+    dateReview,
     dateEvidence: dateField ? toEvidence(dateField.evidence_ids, byId) : [],
     times,
     details,

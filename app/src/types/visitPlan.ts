@@ -76,7 +76,7 @@ export interface VisitEvent {
 }
 
 export type InstructionCategory = Loose<
-  'arrival' | 'fasting' | 'medication' | 'bring' | 'caution'
+  'arrival' | 'fasting' | 'medication' | 'bring' | 'caution' | 'care'
 >;
 
 /** 다른 일정의 시각을 기준으로 한 상대 시점 (예: 검사 시작 240분 전) */

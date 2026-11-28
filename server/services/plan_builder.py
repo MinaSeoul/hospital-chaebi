@@ -17,7 +17,14 @@ from datetime import date
 
 from ..schemas.visit_plan import VisitPlan
 from .vision import CANDIDATE_MARKS, REVIEW_REASONS, EvidenceItem, VisionResult
-from .evidence_validation import dates_for_quote, instruction_supported, times_in
+from .evidence_validation import (
+    dates_for_quote, is_clock_range, times_in, time_range_supported,
+)
+from .instruction_validation import InstructionQuote, coalesced_instruction_quotes, validate_instruction_quotes
+from .event_validation import context_date_sources, context_only_event, estimated_clock, selected_exam_supported
+from .evidence_text import (
+    exam_context_groups, instruction_headers, instruction_sources, name_supported, overlapping_text, same_image,
+)
 
 
 SCHEMA_VERSION = '1.0'
@@ -124,9 +131,94 @@ class _Checker:
                 return True
         return False
 
-    def exact_text(self, ids: list[str], text: str) -> bool:
-        texts = [self.evidence[i].text for i in ids if self.evidence[i].kind != 'selection_mark']
-        return instruction_supported(texts, text)
+    def instruction_context(self, raw: dict, events: list[dict]) -> tuple[set[str], bool]:
+        """Only a verified target-exam label can be excluded from the body quote."""
+        ids = self.ids(raw.get('evidence_ids'))
+        scope = raw.get('applies_to') or []
+        explicit = 'context_evidence_ids' in raw
+        declared = raw.get('context_evidence_ids')
+        if explicit and (not isinstance(declared, list)
+                or any(not isinstance(key, str) or key not in ids for key in declared)
+                or len(set(declared)) != len(declared)):
+            return set(), False
+        if declared == []:
+            return set(), True
+        targets = {}
+        seen = set()
+        for event in events:
+            key = event.get('event_id')
+            if key not in scope:
+                continue
+            if key in seen:
+                return set(), not explicit
+            seen.add(key)
+            field = (event.get('fields') or {}).get('exam_name') or {}
+            checked = _check_field(self, field, 'exam_name')
+            if not checked or not checked[0] or checked[1]['needs_review']:
+                continue
+            targets[key] = exam_context_groups(self.evidence, self.ids(field.get('evidence_ids')),
+                                               checked[0], REVIEW_THRESHOLD)
+        groups = [group for target in targets.values() for group in target]
+        context = set(declared) if explicit else set().union(*(group for group in groups if group <= set(ids)))
+        if not context:
+            return set(), True
+        body = [self.evidence[key] for key in ids if key not in context
+                and self.evidence[key].kind != 'selection_mark']
+        covered = set().union(*(group for group in groups if group <= context))
+        valid = (context == covered and set(targets) == set(scope)
+                 and all(any(group <= context for group in targets[key]) for key in scope)
+                 and bool(body) and all(any(same_image(self.evidence[key], item) for item in body) for key in context))
+        # Older responses have no role field; uncertain context stays in the full quote.
+        return (context, True) if valid else (set(), not explicit)
+
+    def _instruction_quotes(self, instructions: list[dict], events: list[dict]):
+        order = {key: index for index, key in enumerate(self.evidence)}
+        quotes, body_quotes, valid_roles = [], [], []
+        for raw in instructions:
+            ids = self.ids(raw.get('evidence_ids'))
+            context, valid = self.instruction_context(raw, events)
+            sources = [(order[key], text) for key, text in instruction_sources(
+                self.evidence, ids, REVIEW_THRESHOLD, raw.get('text'))]
+            scope = raw.get('applies_to')
+            complete_ids = all(key in self.evidence for key in raw.get('evidence_ids') or [])
+            quote = InstructionQuote(
+                text=(raw.get('text') or '').strip(), sources=tuple(sources),
+                condition=raw.get('condition') or None,
+                scope=tuple(sorted(set(scope))) if scope is not None else None,
+                allow_split=raw.get('status') == 'extracted' and not raw.get('review_reason') and complete_ids and valid,
+                headers=frozenset(order[key] for key in instruction_headers(self.evidence, ids)),
+            )
+            quotes.append(quote)
+            context_order = {order[key] for key in context}
+            body_quotes.append(InstructionQuote(
+                text=quote.text, sources=tuple(pair for pair in quote.sources if pair[0] not in context_order),
+                condition=quote.condition, scope=quote.scope, allow_split=quote.allow_split, headers=quote.headers,
+            ))
+            valid_roles.append(valid)
+        return quotes, body_quotes, valid_roles
+
+    def coalesce_instructions(self, instructions: list[dict], events: list[dict]) -> list[dict]:
+        quotes, _, _ = self._instruction_quotes(instructions, events)
+        replacements, removed = {}, set()
+        for indices, text in coalesced_instruction_quotes(quotes):
+            items = [instructions[i] for i in indices]
+            ids = {tuple(sorted(item.get('evidence_ids') or [])) for item in items}
+            categories = {item.get('category') or 'other' for item in items} - {'other'}
+            if len(ids) != 1 or len(categories) > 1:
+                continue
+            conditions = list(dict.fromkeys(item['condition'] for item in items if item.get('condition')))
+            merged = {**items[0], 'text': text, 'condition': ' / '.join(conditions) or None,
+                      'category': next(iter(categories), 'other')}
+            replacements[min(indices)] = merged
+            removed.update(set(indices) - {min(indices)})
+        return [replacements.get(i, raw) for i, raw in enumerate(instructions) if i not in removed]
+
+    def instruction_texts(self, instructions: list[dict], events: list[dict] | None = None) -> list[str | None]:
+        quotes, body_quotes, valid_roles = self._instruction_quotes(instructions, events or [])
+        full = validate_instruction_quotes(quotes)
+        body = validate_instruction_quotes(body_quotes)
+        return [(original if original is not None else narrowed) if valid else None
+                for original, narrowed, valid in zip(full, body, valid_roles)]
 
     def date_supported(self, ids: list[str], raw_text: str | None, value: str) -> bool:
         if not raw_text:
@@ -165,12 +257,32 @@ class _Checker:
                 return item.confidence
         return None
 
-    def weak_text(self, ids: list[str], text: str | None) -> bool:
-        """OCR이 자신 없는 글자가 값(raw_text) 안에 있는지."""
+    def weak_text(self, ids: list[str], text: str | None, value: str | None = None,
+                  target: str | None = None, *, require_all: bool = False) -> bool:
+        """값을 입증하는 원문을 기준으로 단어 경고를 확인한다."""
         haystack = _norm(text)
         if not haystack:
             return False
-        return any(_norm(word) in haystack for i in ids for word in self.evidence[i].low_confidence_words)
+        textual = [self.evidence[i] for i in ids if self.evidence[i].kind != 'selection_mark']
+        value_text = _norm(value)
+
+        def weak(item: EvidenceItem) -> bool:
+            return any(_norm(word) in haystack or (value_text and _norm(word) in value_text)
+                       or (value and re.fullmatch(r'[\d\s년월일시분:./()-]+', word)
+                       and _digits(word) and _digits(word) in _digits(value))
+                       for word in item.low_confidence_words)
+        if require_all:
+            return any(weak(item) for item in textual)
+        supporting = [item for item in textual if haystack in _norm(item.text)]
+        if target == 'date' and value:
+            supporting = [item for item in supporting if dates_for_quote(item.text, text) == {value}]
+        elif target in {'hospital', 'department', 'exam_name', 'location'} and value_text:
+            supporting = [item for item in supporting if value_text in _norm(item.text)]
+        if supporting:
+            # 같은 문구가 선명하게 반복된 경우, 흐린 로고까지 함께 인용해도 값을 지우지 않는다.
+            return all(weak(item) or any(weak(other) and overlapping_text(item, other)
+                                       for other in textual if other is not item) for item in supporting)
+        return any(weak(item) for item in textual)
 
 
 def _score_check(checker: _Checker, ids: list[str], target: str, value: str | None, raw_text: str | None,
@@ -183,7 +295,7 @@ def _score_check(checker: _Checker, ids: list[str], target: str, value: str | No
     confidence = checker.confidence(target, value)
     if confidence is not None and confidence < REVIEW_THRESHOLD:
         return 'needs_review', 'low_confidence', confidence
-    if checker.weak_text(ids, raw_text):
+    if checker.weak_text(ids, raw_text, value, target):
         return 'needs_review', 'low_confidence', confidence
     return status, reason, confidence
 
@@ -237,6 +349,8 @@ def _meta(status: str, ids: list[str], reason: str | None, confidence: float | N
 
 def _check_field(checker: _Checker, item: dict, target: str) -> tuple[str | None, dict] | None:
     """일정 필드·병원 이름 하나를 검증한다. 문서에 없는 필드면 None."""
+    if not item:
+        return None
     status, reason = item.get('status'), item.get('review_reason')
     value, raw_text = item.get('value'), item.get('raw_text')
     if status == 'absent' and value is None and not raw_text:
@@ -247,13 +361,13 @@ def _check_field(checker: _Checker, item: dict, target: str) -> tuple[str | None
 
     if target == 'date' and value is not None and not _valid_date(value):
         value, status, reason = None, 'needs_review', 'invalid_format'
-    elif not ids:
+    elif not ids or any(key not in checker.evidence for key in item.get('evidence_ids') or []):
         status, reason = 'needs_review', reason or 'insufficient_evidence'
-    elif not checker.contains(ids, raw_text):
+    elif target == 'date' and not checker.contains(ids, raw_text):
         status, reason = 'needs_review', 'insufficient_evidence'
-    elif target != 'date' and not checker.contains(ids, value):
+    elif target != 'date' and not name_supported(checker.evidence, ids, raw_text, value):
         # 진료과·검사명·장소·병원은 근거 원문에 그 글자가 있어야 한다.
-        status, reason = 'needs_review', 'insufficient_evidence'
+        status, reason = 'needs_review', reason or 'insufficient_evidence'
 
     if target == 'date' and value is not None and not checker.date_supported(ids, raw_text, value):
         value, status, reason = None, 'needs_review', 'insufficient_evidence'
@@ -287,20 +401,30 @@ def _check_time(checker: _Checker, item: dict) -> dict | None:
         status, reason = 'needs_review', 'invalid_format'
     elif start and end and end < start:
         status, reason = 'needs_review', 'invalid_format'
-    elif not ids:
+    elif not ids or any(key not in checker.evidence for key in item.get('evidence_ids') or []):
         status, reason = 'needs_review', reason or 'insufficient_evidence'
     elif not checker.contains(ids, raw_text):
         status, reason = 'needs_review', 'insufficient_evidence'
 
     if start is None and status == 'extracted':
         status, reason = 'needs_review', 'incomplete'
-    if (start or end) and not checker.temporal(ids, raw_text, {v for v in (start, end) if v}, times_in):
+    if start and end and raw_text and is_clock_range(raw_text):
+        supported = checker.contains(ids, raw_text) and time_range_supported(raw_text, start, end)
+    else:
+        supported = checker.temporal(ids, raw_text, {v for v in (start, end) if v},
+                                     lambda text: times_in(text, allow_ambiguous=False))
+    if start and end and end < start:
+        supported = False
+    if (start or end) and not supported:
         start, end, status, reason = None, None, 'needs_review', 'insufficient_evidence'
     kind = item.get('kind') if item.get('kind') in {'appointment', 'check_in', 'arrive_by', 'unknown'} else 'unknown'
     candidates = _candidates(checker, item.get('candidates'), 'time')
     if any(c['mark'] == 'checkbox' for c in candidates) and not checker.checkbox_supported(ids, candidates):
         start, end, status, reason = None, None, 'needs_review', 'insufficient_evidence'
     start, status, reason, keep = _resolve_candidates(start, status, reason, candidates)
+    clocks = {v for v in (start, end) if v}
+    if clocks and any(estimated_clock(checker.evidence[key].text, clocks) for key in ids):
+        status, reason = 'needs_review', reason or 'ambiguous'
     if start is None:
         end = None  # 시작 시각을 확정하지 못하면 끝 시각도 확정하지 않는다.
     status, reason, confidence = _score_check(checker, ids, kind, start, raw_text, status, reason)
@@ -385,13 +509,18 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
         def remap(ids: list[str]) -> list[str]:
             return [registry.map(index, page_offset, result.evidence[i]) for i in ids]
 
-        doc_types.append(out.get('doc_type') or 'unknown')
+        doc_type = out.get('doc_type') or 'unknown'
+        doc_types.append(doc_type)
+        guide_only = doc_type in {'preparation_guide', 'care_guide'}
         hospital_check = _check_field(checker, out.get('hospital') or {}, 'hospital')
         if hospital is None and hospital_check and hospital_check[0] and not hospital_check[1]['needs_review']:
             hospital = hospital_check[0]
 
         local_to_global: dict[str, str] = {}
-        for raw_event in out.get('events') or []:
+        raw_events = [] if guide_only else out.get('events') or []
+        for raw_event in raw_events:
+            if context_only_event(checker.evidence, raw_event):
+                continue
             fields = {}
             for name in ('date', 'department', 'exam_name', 'location'):
                 checked = _check_field(checker, (raw_event.get('fields') or {}).get(name) or {}, name)
@@ -401,6 +530,11 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
                     for candidate in meta.get('candidates') or []:
                         candidate['evidence_ids'] = remap(candidate['evidence_ids'])
                     fields[name] = {'value': value, **meta}
+            if (raw_event.get('kind') != 'clinic'
+                    and context_date_sources(checker.evidence, (raw_event.get('fields') or {}).get('date') or {})
+                    and 'date' in fields):
+                fields['date'].update(value=None, status='needs_review', needs_review=True,
+                                      review_reason='insufficient_evidence')
             times = []
             for raw_time in raw_event.get('times') or []:
                 checked_time = _check_time(checker, raw_time)
@@ -409,15 +543,24 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
                     for candidate in checked_time.get('candidates') or []:
                         candidate['evidence_ids'] = remap(candidate['evidence_ids'])
                     times.append(checked_time)
+            if (raw_event.get('basis') == 'selected_exam'
+                    and not selected_exam_supported(checker.evidence, raw_event, REVIEW_THRESHOLD)):
+                for checked in [*fields.values(), *times]:
+                    if not checked['needs_review']:
+                        checked.update(status='needs_review', needs_review=True, review_reason='insufficient_evidence')
             if not fields and not times:
                 continue
+            if 'date' not in fields:
+                fields['date'] = {'value': None, **_meta('needs_review', [], 'incomplete')}
             global_id = f'a{len(events) + 1}'
             if isinstance(raw_event.get('event_id'), str):
                 local_to_global[raw_event['event_id']] = global_id
             kind = raw_event.get('kind') if raw_event.get('kind') in {'clinic', 'exam', 'next_visit'} else 'other'
             events.append({'event_id': global_id, 'kind': kind, 'fields': fields, 'times': times})
 
-        for raw in out.get('instructions') or []:
+        raw_instructions = checker.coalesce_instructions(out.get('instructions') or [], out.get('events') or [])
+        verified_instructions = checker.instruction_texts(raw_instructions, out.get('events') or [])
+        for raw, verified_text in zip(raw_instructions, verified_instructions):
             text = (raw.get('text') or '').strip()
             if not text:
                 continue
@@ -425,23 +568,33 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
             status, reason = raw.get('status'), raw.get('review_reason')
             if status not in {'extracted', 'needs_review'}:
                 status = 'needs_review'
-            applies_to = raw.get('applies_to')
+            daily_care = raw.get('category') == 'care'
+            standalone_care = daily_care or doc_type == 'care_guide'
+            if standalone_care and reason == 'unclear_event_link':
+                status, reason = 'extracted', None
+            applies_to = None if guide_only or daily_care else raw.get('applies_to')
             if applies_to is not None:
                 mapped = [local_to_global[e] for e in applies_to if e in local_to_global]
                 if len(mapped) != len(applies_to) or not mapped:
                     status, reason = 'needs_review', 'unclear_event_link'
                 applies_to = mapped or None
-            if not ids:
+            if not ids or any(key not in checker.evidence for key in raw.get('evidence_ids') or []):
                 status, reason = 'needs_review', reason or 'insufficient_evidence'
             condition = raw.get('condition') or None
-            if not checker.exact_text(ids, text) or (condition and (
-                not checker.contains(ids, condition) or _norm(condition) not in _norm(text)
-            )):
+            if verified_text is not None:
+                text = verified_text
+            if verified_text is None:
+                status, reason = 'needs_review', 'insufficient_evidence'
+            if any(checker.evidence[i].kind == 'selection_mark' for i in ids) and not checker.checkbox_supported(ids, []):
                 status, reason = 'needs_review', 'insufficient_evidence'
             if any(checker.evidence[i].input_needs_review for i in ids):
                 status, reason = 'needs_review', reason or 'insufficient_evidence'
+            elif status == 'extracted' and checker.weak_text(ids, text, require_all=True):
+                status, reason = 'needs_review', 'low_confidence'
+            if guide_only and not standalone_care:
+                status, reason = 'needs_review', reason or 'unclear_event_link'
             category = raw.get('category') if raw.get('category') in {
-                'arrival', 'fasting', 'medication', 'bring', 'caution'} else 'other'
+                'arrival', 'fasting', 'medication', 'bring', 'caution', 'care'} else 'other'
             instructions.append({
                 'instruction_id': f'i{len(instructions) + 1}',
                 'category': category,
@@ -461,16 +614,20 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
             status, reason = raw.get('status'), raw.get('review_reason')
             if status not in {'extracted', 'needs_review'}:
                 status = 'needs_review'
-            if not ids or not checker.contains(ids, value, digits=True):
+            if (not ids or any(key not in checker.evidence for key in raw.get('evidence_ids') or [])
+                    or not checker.contains(ids, value, digits=True)):
                 status, reason = 'needs_review', 'insufficient_evidence'
             if any(checker.evidence[i].input_needs_review for i in ids):
                 status, reason = 'needs_review', reason or 'insufficient_evidence'
+            elif status == 'extracted' and checker.weak_text(ids, value):
+                status, reason = 'needs_review', 'low_confidence'
             contacts.append({'label': label or '문의처', 'value': value, **_meta(status, remap(ids), reason)})
 
         page_offset += page_counts[index]
 
     events.sort(key=_sort_key)
-    in_scope = sorted({t for t in doc_types if t in {'clinic_appointment', 'exam_appointment'}})
+    in_scope = sorted({t for t in doc_types if t in {
+        'clinic_appointment', 'exam_appointment', 'preparation_guide', 'care_guide'}})
     if len(in_scope) == 1:
         doc_type = in_scope[0]
     elif in_scope:

@@ -1,7 +1,7 @@
 """Conservative, deterministic normalization of explicitly cited date/time text.
 
-These parsers never infer a year, a day period, or a relative time. Unsupported
-wording remains reviewable instead of becoming a confirmed calendar value.
+Unsupported or ambiguous wording remains reviewable. A stated day period may
+apply to both ends of one ascending range, but never to a separate sentence.
 """
 import re
 from datetime import date
@@ -12,8 +12,11 @@ _FULL_DATE = re.compile(
     r'(?:월\s*|[-./]\s*)(\d{1,2})(?!\d)(?:\s*일)?'
 )
 _MONTH_DAY = re.compile(r'(\d{1,2})\s*(?:월\s*|[-./]\s*)(\d{1,2})(?:\s*일)?')
-_INSTRUCTION_HEADING = re.compile(
-    r'^\s*(?:준비\s*물|준비\s*사항|주의\s*사항|안내\s*사항)\s*[:：]\s*'
+_RANGE_CLOCK = (r'(?:(오전|오후|AM|PM)\s*)?(\d{1,2})\s*'
+                r'(?::\s*(\d{2})|시(?:\s*(\d{1,2})\s*분|\s*(반))?)')
+_CLOCK_RANGE = re.compile(
+    rf'\s*{_RANGE_CLOCK}\s*(?:~|～|–|—|-|부터)\s*{_RANGE_CLOCK}\s*(?:까지)?\s*(?:경)?\s*',
+    re.IGNORECASE,
 )
 
 
@@ -56,23 +59,7 @@ def dates_for_quote(source: str, quote: str) -> set[str]:
             and tuple(int(v) for v in match.groups()[1:]) == month_day}
 
 
-def instruction_supported(sources: list[str], text: str) -> bool:
-    """Allow only known generic headings to be omitted, not body fragments.
-
-    All distinct cited text must survive the comparison, including conditions
-    on a separate line. No paraphrase, action, negation, number or unit edits.
-    """
-    distinct = {_compact(source): source for source in sources if _compact(source)}
-    if not distinct:
-        return False
-    lines = list(distinct.values())
-    return _compact(text) in {
-        _compact(''.join(lines)),
-        _compact(''.join(_INSTRUCTION_HEADING.sub('', line, count=1) for line in lines)),
-    }
-
-
-def times_in(text: str) -> set[str]:
+def times_in(text: str, *, allow_ambiguous: bool = True) -> set[str]:
     # Parse clocks locally: a relative phrase elsewhere must not erase them.
     # Keep duration units (e.g. 2시간, including OCR whitespace) out of clocks.
     values = set()
@@ -95,8 +82,39 @@ def times_in(text: str) -> set[str]:
             hour = hour % 12 + (12 if period.casefold() in {'오후', 'pm'} else 0)
         elif colon_minute is None and 1 <= hour <= 12:
             # A bare "2시" does not establish morning versus afternoon.
+            if not allow_ambiguous:
+                return set()
             values.add(f'{hour % 12:02d}:{minute:02d}')
             values.add(f'{hour % 12 + 12:02d}:{minute:02d}')
             continue
         values.add(f'{hour:02d}:{minute:02d}')
     return values
+
+
+def is_clock_range(text: str) -> bool:
+    return _CLOCK_RANGE.fullmatch(text) is not None
+
+
+def time_range_supported(text: str, start: str, end: str) -> bool:
+    """Match one same-day range without resolving an unstated day period."""
+    match = _CLOCK_RANGE.fullmatch(text)
+    if not match:
+        return False
+    left, right = match.groups()[:5], match.groups()[5:]
+
+    def value(parts, shared_period=None):
+        period, hour, colon_minute, minute, half = parts
+        hour, minute = int(hour), int(colon_minute or minute or (30 if half else 0))
+        if hour > 23 or minute > 59:
+            return None
+        period = period or (shared_period if 1 <= hour <= 12 else None)
+        if period:
+            if not 1 <= hour <= 12:
+                return None
+            hour = hour % 12 + (12 if period.casefold() in {'오후', 'pm'} else 0)
+        elif colon_minute is None and 1 <= hour <= 12:
+            return None
+        return f'{hour:02d}:{minute:02d}'
+
+    first, last = value(left), value(right, left[0])
+    return first is not None and last is not None and first <= last and (first, last) == (start, end)

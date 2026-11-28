@@ -17,7 +17,10 @@ RUNTIME_FILES = (
     'server/schemas/visit_plan.py', 'server/services/__init__.py',
     'server/services/blob.py', 'server/services/custom_fields.py',
     'server/services/document_analysis.py', 'server/services/document_intelligence.py',
-    'server/services/evidence_validation.py', 'server/services/layout_ocr.py',
+    'server/services/evidence_validation.py', 'server/services/evidence_text.py',
+    'server/services/event_validation.py',
+    'server/services/instruction_validation.py',
+    'server/services/layout_ocr.py',
     'server/services/ocr_support.py', 'server/services/plan_builder.py',
     'server/services/plan_inputs.py', 'server/services/plan_repository.py',
     'server/services/vision.py', 'server/services/vision_cache.py',
@@ -52,6 +55,10 @@ def package(output: Path):
         # Test code is verification-only and is never included in the ZIP.
         shutil.copytree(ROOT/'server/tests', destination/'server/tests', ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copytree(ROOT/'eval', destination/'eval', ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copyfile(ROOT/'schema/examples/EX_PREPARATION_GUIDE_001_v1.json',
+                        destination/'schema/examples/EX_PREPARATION_GUIDE_001_v1.json')
+        shutil.copyfile(ROOT/'schema/examples/EX_CARE_GUIDE_001_v1.json',
+                        destination/'schema/examples/EX_CARE_GUIDE_001_v1.json')
         (destination/'tools').mkdir()
         shutil.copyfile(ROOT/'tools/run_offline_checks.py', destination/'tools/run_offline_checks.py')
         shutil.copyfile(ROOT/'tools/backfill_upload_retention_tags.py', destination/'tools/backfill_upload_retention_tags.py')

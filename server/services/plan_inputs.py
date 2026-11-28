@@ -5,7 +5,7 @@ services/blob.py를 재사용한다. 실패 페이지나 누락된 이미지는 
 """
 from uuid import UUID
 
-from .vision import DocumentInput, PageInput
+from .vision import DocumentInput, PageInput, ocr_requires_page_review
 
 
 class InputsNotConfigured(RuntimeError):
@@ -114,7 +114,7 @@ def load_document_input(document_id: str) -> DocumentInput:
             page=len(pages) + 1,
             image=image,
             ocr_input=ocr_input,
-            needs_review=(raw['processing_status'] == 'partial' or bool((ocr_input.get('quality') or {}).get('needs_review'))),
+            needs_review=(raw['processing_status'] == 'partial' or ocr_requires_page_review(ocr_input)),
         ))
     if not pages:
         raise DocumentOcrFailed(document_id)

@@ -175,7 +175,9 @@ export default function ScheduleScreen() {
       {view.mixed ? <Notice title="여러 종류의 안내문이 섞여 있어요" message="일정이 맞는지 원문을 꼭 확인해 주세요." /> : null}
 
       {view.events.length === 0 ? (
-        <InfoBox tone="neutral" icon="event-busy" title="안내문에서 찾은 일정이 없어요" />
+        <InfoBox tone="neutral" icon="event-busy"
+          title={view.unlinkedInstructions.length > 0 ? '날짜가 정해진 일정은 없어요' : '안내문에서 찾은 일정이 없어요'}
+          message={view.unlinkedInstructions.length > 0 ? '아래 안내를 확인해 주세요.' : undefined} />
       ) : (
         events.map((event, index) => (
           <EventCard
