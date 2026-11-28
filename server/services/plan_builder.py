@@ -25,7 +25,7 @@ from .event_validation import context_date_sources, context_only_event, estimate
 from .evidence_text import (
     exam_context_groups, instruction_headers, instruction_sources, name_supported, overlapping_text, same_image,
 )
-from .event_merge import merge_events
+from .event_merge import merge_contacts, merge_events
 
 
 SCHEMA_VERSION = '1.0'
@@ -625,6 +625,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
         page_offset += page_counts[index]
 
     events, instructions = merge_events(events, instructions, event_docs)
+    contacts = merge_contacts(contacts)
     events.sort(key=_sort_key)
     in_scope = sorted({t for t in doc_types if t in {
         'clinic_appointment', 'exam_appointment', 'preparation_guide', 'care_guide'}})

@@ -65,6 +65,11 @@ class MergeInPlanTests(unittest.TestCase):
         plan = plan_from(visit('doc_a'), visit('doc_b', note='▶ 준비물: 예약 안내문을 가져오세요.'))
         self.assertEqual(len(plan['instructions']), 1)
 
+    def test_same_contact_on_both_documents_is_kept_once(self):
+        plan = plan_from(visit('doc_a'), visit('doc_b'))
+        self.assertEqual(len(plan['contacts']), 1)
+        self.assertEqual(len(plan['contacts'][0]['evidence_ids']), 2)
+
     def test_different_visits_on_the_same_day_stay_separate(self):
         plan = plan_from(visit('doc_a'), visit('doc_b', dept='안과', location='본관 3층 안과'))
         self.assertEqual(len(plan['events']), 2)

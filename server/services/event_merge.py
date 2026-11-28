@@ -220,3 +220,16 @@ def merge_events(events: list[dict], instructions: list[dict],
             if docs_a.isdisjoint(docs_b) and _similar(a, b):
                 _mark_similar(a, b)
     return kept, _merge_instructions(instructions, renamed)
+
+
+def merge_contacts(contacts: list[dict]) -> list[dict]:
+    merged: list[dict] = []
+    for item in contacts:
+        digits = ''.join(ch for ch in item['value'] if ch.isdigit())
+        same = next((m for m in merged if _key(m['label']) == _key(item['label'])
+                     and ''.join(ch for ch in m['value'] if ch.isdigit()) == digits), None)
+        if same:
+            _merge_meta(same, same, item)
+        else:
+            merged.append(dict(item))
+    return merged
