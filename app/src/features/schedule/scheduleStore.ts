@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { clearChecklist } from '../checklist/checklistStore';
 import { forgetPlan } from '../plan/planStore';
 import { clearReminders, clearRemindersByPrefix, rescheduleReminders, type ApplyResult } from '../reminders/reminderStore';
+import { withoutDocumentEvent } from './removeDocumentEvent';
 import { readStored, writeStored } from './storage';
 import { removeGuidePhotos } from '../archive/guidePhotos';
 import { draftFromManual } from '../calendar/phoneEventDraft';
@@ -150,9 +151,20 @@ export function addManual(input: Omit<ManualSchedule, 'id'>, guideId?: string): 
   return id;
 }
 
-export function removeManual(id: string) {
-  void clearReminders(`m:${id}`);
+export async function removeDocumentEvent(planId: string, eventId: string, allEventIds: string[]) {
+  if (!(await clearReminders(`d:${planId}:${eventId}`))) return false;
+  await ready;
+  set(withoutDocumentEvent(state, planId, eventId, allEventIds));
+  await persistence;
+  return true;
+}
+
+export async function removeManual(id: string) {
+  if (!(await clearReminders(`m:${id}`))) return false;
+  await ready;
   change((cur) => ({ ...cur, guideLinks: Object.fromEntries(Object.entries(cur.guideLinks).filter(([, key]) => key !== `m:${id}`)), manual: cur.manual.filter((m) => m.id !== id) }));
+  await persistence;
+  return true;
 }
 
 export async function updateManual(id: string, input: ManualScheduleInput): Promise<ApplyResult> {

@@ -1,10 +1,11 @@
 import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, BackHandler, Image, StyleSheet, View } from 'react-native';
+import { Alert, AppState, BackHandler, Image, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../components/AppText';
 import { API_MOCK_MODE, MOCK_PLAN_ID, PlanApiError, createPlan, createPlanFromDocuments, getDocumentOcr, getOperation, sendDocumentResult, type DocumentOcrResult } from '../api/plans';
 import { listRecoveryRecords, removeRecoveryRecord, saveRecoveryRecord } from '../api/recoveryStore';
 import { MAX_USER_RETRIES, RECOVERY_MAX_AGE_MS, isOperationErrorDetail, mayUserRetry, pollOperation, recoveryMessage, type RecoveryRecord } from '../api/requestRecovery';
+import { SendingProgress } from '../components/DocumentProcessing';
 import { Badge } from '../components/Badge';
 import { InfoBox, StatusHero } from '../components/Blocks';
 import { Button } from '../components/Button';
@@ -334,17 +335,12 @@ export default function RedactComplete() {
         setProgress(null);
     };
     if (sending || !ready)
-        return (<Screen>
-      <Stack.Screen options={{ gestureEnabled: false, headerBackVisible: false }}/>
-      <View style={styles.loading}>
-        <StatusHero icon="document-scanner" shape="square"
-          title={progress?.step === 'plan' ? '병원 일정을 찾고 있어요' : progress?.step === 'ocr' ? '저장된 OCR 결과를 확인하고 있어요' : '안내문을 보내고 있어요'}
-          message="잠시만 기다려 주세요"/>
-        <ActivityIndicator size="large" color={colors.primary}/>
-        {progress?.step === 'documents' ? (<Text style={styles.progressText}>{progress.done}/{progress.total}개 안내문 보내는 중</Text>) : null}
-        <Badge label="개인정보 안심 보호 중" icon="lock" tone="primary"/>
-      </View>
-    </Screen>);
+        return <>
+          <Stack.Screen options={{ headerShown: false, gestureEnabled: false, headerBackVisible: false }}/>
+          <SendingProgress progress={progress?.step === 'documents' ? `${progress.done}/${progress.total}개 안내문 보내는 중` : undefined}
+            title={progress?.step === 'plan' ? '병원 일정을 찾고 있어요'
+            : progress?.step === 'ocr' ? '저장된 OCR 결과를 확인하고 있어요' : '안내문을 보내고 있어요'}/>
+        </>;
     const startOver = async (path: '/add' | '/upload') => {
         leaving.current = true;
         if (recovery) await removeRecoveryRecord(recovery.id);
@@ -383,6 +379,7 @@ export default function RedactComplete() {
       {unread.map(i => pages[i] && <Button key={i} label={`${i + 1}장째만 다시 찍기`} size="large" variant="secondary" onPress={() => void retake(i)} />)}
       <Button label="안내문 다시 찍기" variant="link" onPress={() => void startOver('/upload')} />
     </>}>
+      <Stack.Screen options={{ headerShown: true, gestureEnabled: true, headerBackVisible: true }}/>
       <StatusHero icon="priority-high" tone="danger" title={`${visiblePreviews.length}장 중 ${unread.length}장을 읽지 못했어요`}
         message={`읽은 ${visiblePreviews.length - unread.length}장으로 먼저 일정을 만들 수 있어요`}/>
       <View style={styles.card}>
@@ -415,7 +412,7 @@ export default function RedactComplete() {
       {failed ? <Button label="나중에 다시 시도하고 홈으로 가기" icon="home" variant="secondary" onPress={() => void cancel()}/>
         : <Button label={recovery ? '취소하고 홈으로 가기' : '가림 수정하기'} icon={recovery ? 'home' : 'edit'} variant="secondary" onPress={() => void cancel()}/>}
     </>}>
-      <Stack.Screen options={{ gestureEnabled: true, headerBackVisible: true }}/>
+      <Stack.Screen options={{ headerShown: true, gestureEnabled: true, headerBackVisible: true }}/>
       {failed ? <>
         <StatusHero icon={failure?.notReady ? 'hourglass-top' : failure?.canRetry ? 'wifi-off' : 'error-outline'} tone="danger" shape="square"
           title={failure?.notReady ? '서버가 아직 준비 중이에요' : failure?.canRetry ? '안내문 전송이 잠시 멈췄어요' : '보내지 못했어요'}
@@ -561,8 +558,5 @@ const styles = StyleSheet.create({
     consent: { backgroundColor: colors.surface, borderRadius: 20, padding: spacing.md, gap: spacing.sm },
     consentLine: { color: colors.textSub, fontSize: fontSize.body, lineHeight: 26 },
     bold: { fontWeight: '800' },
-    loading: { minHeight: 520, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
-    progressText: { color: colors.textSub, fontSize: fontSize.bodyLarge, fontWeight: '700' },
     devInfo: { color: colors.textSub, fontSize: 12, textAlign: 'center' },
-    loadingTitle: { color: colors.text, fontSize: fontSize.title, fontWeight: '800', textAlign: 'center' },
 });

@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
 import { Badge } from '../../components/Badge';
-import { BottomSheet, IconRow, InfoBox, SuccessBanner } from '../../components/Blocks';
+import { IconRow, InfoBox, SuccessBanner } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { AddToPhoneCalendar } from '../../features/calendar/AddToPhoneCalendar';
 import { draftFromManual } from '../../features/calendar/phoneEventDraft';
@@ -14,6 +14,7 @@ import { manualShareDraft } from '../../features/share/scheduleShareMessage';
 import { ReminderSettings } from '../../features/reminders/ReminderSettings';
 import { Screen } from '../../components/Screen';
 import { ddayText, formatDate, formatTime } from '../../features/plan/viewModel';
+import { DeleteScheduleButton } from '../../features/schedule/DeleteScheduleButton';
 import { removeManual, useScheduleStore } from '../../features/schedule/scheduleStore';
 import { colors, shadow, spacing } from '../../theme';
 
@@ -25,7 +26,6 @@ export default function ScheduleDetailScreen() {
   const { id, linked } = useLocalSearchParams<{ id: string; linked?: string }>();
   const [showLinked, setShowLinked] = useState(linked === '1');
   const { manual, hydrated } = useScheduleStore();
-  const [confirming, setConfirming] = useState(false);
   const item = manual.find((m) => m.id === id);
 
   if (!item) {
@@ -66,19 +66,9 @@ export default function ScheduleDetailScreen() {
 
       <Button label="일정 정보 직접 수정하기" icon="edit-calendar" variant="secondary" size="large" onPress={edit} />
 
-      <ReminderSettings storeKey={`m:${item.id}`} result={draftFromManual(item)} route={`/schedule/${item.id}`} />
+      <DeleteScheduleButton label="이 일정 지우기" title={item.title} when={when} onDelete={() => removeManual(item.id)} />
 
-      <Button label="이 일정 지우기" icon="delete-outline" variant="link" onPress={() => setConfirming(true)} />
-      <BottomSheet visible={confirming} onClose={() => setConfirming(false)} icon="delete" tone="danger"
-        title="이 일정을 지울까요?"
-        message="연결한 안내문은 보관함에 남아요. 휴대폰 달력에 넣은 일정은 달력 앱에서 따로 지워 주세요.">
-        <Button label="지우기" size="large" variant="danger" onPress={() => {
-          setConfirming(false);
-          removeManual(item.id);
-          router.back();
-        }} />
-        <Button label="그대로 두기" size="large" variant="secondary" onPress={() => setConfirming(false)} />
-      </BottomSheet>
+      <ReminderSettings storeKey={`m:${item.id}`} result={draftFromManual(item)} route={`/schedule/${item.id}`} />
     </Screen>
   );
 }

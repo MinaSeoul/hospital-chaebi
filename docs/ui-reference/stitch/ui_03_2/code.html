@@ -1,11 +1,17 @@
-<!DOCTYPE html><html lang="ko"><head>
-<meta charset="utf-8">
-<meta content="width=device-width, initial-scale=1.0" name="viewport">
-<title>개인정보 가리기 (UI-03)</title>
-<link as="style" crossorigin="" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
-<script src="https://cdn.tailwindcss.com"></script>
-<script>
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <title>개인정보 가리기 (UI-03)</title>
+  <link as="style" crossorigin=""
+    href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"
+    rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0"
+    rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
     tailwind.config = {
       theme: {
         extend: {
@@ -34,7 +40,7 @@
       }
     }
   </script>
-<style>
+  <style>
     body {
       font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
       background-color: #F2FFF9;
@@ -43,6 +49,7 @@
       margin: 0;
       padding: 0;
     }
+
     .material-symbols-outlined {
       font-family: 'Material Symbols Outlined' !important;
       font-weight: normal;
@@ -57,155 +64,218 @@
     }
   </style>
 </head>
+
 <body class="bg-[#F2FFF9] min-h-screen text-[#182722] m-0 p-0">
-<!-- Mobile Container (Max 430px for standard mobile layout) -->
-<div class="w-full max-w-full min-h-screen flex flex-col bg-[#F2FFF9] relative">
-<!-- 1. Top App Bar: '< 뒤로'와 화면 제목 '이름 가리기' -->
-<header class="sticky top-0 z-30 bg-[#F2FFF9]/95 backdrop-blur-sm px-4 pt-3 pb-3 flex items-center border-b border-[#1F4B3E]/10">
-<button aria-label="뒤로 가기" class="flex items-center gap-1 text-[#182722] hover:opacity-80 active:opacity-60 min-h-[48px] min-w-[48px] -ml-2 px-2 py-2 rounded-lg transition-all" type="button">
-<span class="material-symbols-outlined text-[28px] text-[#182722]">arrow_back_ios</span>
-<span class="text-[20px] font-bold text-[#182722] tracking-tight">뒤로</span>
-</button>
-<h1 class="flex-1 text-center text-[22px] font-bold text-[#182722] pr-12 tracking-tight">개인정보 가리기</h1>
-</header>
-<!-- Main Content Area -->
-<main class="flex-1 px-5 pt-4 pb-8 flex flex-col">
-<!-- 2. 큰 제목: '개인정보와 코드를 가릴게요' -->
-<h2 class="text-[28px] font-bold text-[#182722] leading-[1.35] tracking-tight mt-1 mb-2 text-left" style="opacity: 0;">개인정보와 코드를 가릴게요</h2>
-<!-- 3. 짧은 안내: '노란 칸을 확인해 주세요. 빠진 곳은 직접 가릴 수 있어요.' -->
-<p class="text-[18px] font-medium text-[#455C53] leading-[1.5] mb-5 text-left">분홍색 표시된 곳을 확인해 주세요<br>빠진 곳은 직접 가릴 수 있어요</p>
-<!-- 4. 연한 노란색 요약 카드: '1장에서 3곳을 찾았어요'와 '환자번호 · 이름 · 바코드' -->
-<section class="bg-[#E6F8EF] border border-[#7ED9B7] rounded-[18px] p-4 mb-5 shadow-sm" style="background-color: rgb(253, 240, 245); border-color: rgb(248, 180, 208);"><div class="flex items-start gap-3"><div class="w-10 h-10 rounded-full bg-[#FCE7F0] flex items-center justify-center shrink-0 mt-0.5"><span class="material-symbols-outlined text-[#A61B5B] text-[24px]">visibility</span></div><div><h3 class="text-[20px] font-bold text-[#182722] leading-snug">1장에서 3곳을 찾았어요</h3><p class="text-[17px] font-semibold text-[#A61B5B] mt-1">(환자번호 · 이름 · 바코드)</p></div></div></section>
-<!-- 5. 흰색 문서 카드: '1장 / 1장'과 큰 안내문 미리보기 -->
-<section class="bg-white rounded-[20px] p-4 shadow-sm border border-[#1F4B3E]/10 flex flex-col mb-4">
-<!-- 문서 페이지 표시 -->
-<div class="flex items-center justify-between mb-3 px-1">
-<span class="text-[20px] font-bold text-[#182722]">1장 / 1장</span>
-<span class="inline-flex items-center gap-1 text-[15px] font-semibold text-[#2E9C7C] bg-[#C9F2E2]/60 px-2.5 py-1 rounded-full">
-<span class="material-symbols-outlined text-[18px]">verified</span>
+  <!-- Mobile Container (Max 430px for standard mobile layout) -->
+  <div class="w-full max-w-full min-h-screen flex flex-col bg-[#F2FFF9] relative">
+    <!-- 1. Top App Bar: '< 뒤로'와 화면 제목 '개인정보 가리기' -->
+    <header
+      class="sticky top-0 z-30 bg-[#F2FFF9]/95 backdrop-blur-sm px-4 pt-3 pb-3 flex items-center border-b border-[#1F4B3E]/10">
+      <button aria-label="뒤로 가기"
+        class="flex items-center gap-1 text-[#182722] hover:opacity-80 active:opacity-60 min-h-[48px] min-w-[48px] -ml-2 px-2 py-2 rounded-lg transition-all"
+        type="button">
+        <span class="material-symbols-outlined text-[28px] text-[#182722]">arrow_back_ios</span>
+        <span class="text-[20px] font-bold text-[#182722] tracking-tight">뒤로</span>
+      </button>
+      <h1 class="flex-1 text-center text-[22px] font-bold text-[#182722] pr-12 tracking-tight">개인정보 가리기</h1>
+    </header>
+    <!-- Main Content Area -->
+    <main class="flex-1 px-5 pt-4 pb-8 flex flex-col">
+      <!-- 2. 큰 제목: '개인정보와 코드를 가릴게요' -->
+      <h2 class="text-[28px] font-bold text-[#182722] leading-[1.35] tracking-tight mt-1 mb-2 text-left"
+        style="opacity: 0;">개인정보와 코드를 가릴게요</h2>
+      <!-- 3. 짧은 안내: '노란 칸을 확인해 주세요. 빠진 곳은 직접 가릴 수 있어요.' -->
+      <p class="text-[18px] font-medium text-[#455C53] leading-[1.5] mb-5 text-left">분홍색 표시된 곳을 확인해 주세요<br>빠진 곳은 직접 가릴 수
+        있어요</p>
+      <!-- 4. 연한 노란색 요약 카드: '1장에서 3곳을 찾았어요'와 '환자번호 · 이름 · 바코드' -->
+      <section class="bg-[#E6F8EF] border border-[#7ED9B7] rounded-[18px] p-4 mb-5 shadow-sm"
+        style="background-color: rgb(253, 240, 245); border-color: rgb(248, 180, 208);">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-full bg-[#FCE7F0] flex items-center justify-center shrink-0 mt-0.5"><span
+              class="material-symbols-outlined text-[#A61B5B] text-[24px]">visibility</span></div>
+          <div>
+            <h3 class="text-[20px] font-bold text-[#182722] leading-snug">1장에서 3곳을 찾았어요</h3>
+            <p class="text-[17px] font-semibold text-[#A61B5B] mt-1">(환자번호 · 이름 · 바코드)</p>
+          </div>
+        </div>
+      </section>
+      <!-- 5. 흰색 문서 카드: '1장 / 1장'과 큰 안내문 미리보기 -->
+      <section class="bg-white rounded-[20px] p-4 shadow-sm border border-[#1F4B3E]/10 flex flex-col mb-4">
+        <!-- 문서 페이지 표시 -->
+        <div class="flex items-center justify-between mb-3 px-1">
+          <span class="text-[20px] font-bold text-[#182722]">1장 / 1장</span>
+          <span
+            class="inline-flex items-center gap-1 text-[15px] font-semibold text-[#2E9C7C] bg-[#C9F2E2]/60 px-2.5 py-1 rounded-full">
+            <span class="material-symbols-outlined text-[18px]">verified</span>
             자동 감지 완료
           </span>
-</div>
-<!-- 안내문 미리보기 시뮬레이션 (A4 서류 형태) -->
-<div class="relative bg-[#FAFCFB] border border-gray-300 rounded-[14px] p-4 text-[13px] leading-relaxed select-none overflow-hidden shadow-inner">
-<!-- 서류 최상단 주의문구 -->
-<div class="text-center text-[11px] text-gray-500 font-medium pb-2 border-b border-gray-200">정확한 환자확인을 위해 진료카드나 신분증을 준비해 주십시오</div>
-<!-- 서류 헤더: 타이틀 + 바코드(노란 박스 3) + 병원명/로고 -->
-<div class="pt-3 pb-2 flex items-center justify-between gap-2 border-b border-gray-200">
-<div class="text-[17px] font-extrabold text-gray-900 tracking-tight shrink-0">
+        </div>
+        <!-- 안내문 미리보기 시뮬레이션 (A4 서류 형태) -->
+        <div
+          class="relative bg-[#FAFCFB] border border-gray-300 rounded-[14px] p-4 text-[13px] leading-relaxed select-none overflow-hidden shadow-inner">
+          <!-- 서류 최상단 주의문구 -->
+          <div class="text-center text-[11px] text-gray-500 font-medium pb-2 border-b border-gray-200">정확한 환자확인을 위해
+            진료카드나 신분증을 준비해 주십시오</div>
+          <!-- 서류 헤더: 타이틀 + 바코드(노란 박스 3) + 병원명/로고 -->
+          <div class="pt-3 pb-2 flex items-center justify-between gap-2 border-b border-gray-200">
+            <div class="text-[17px] font-extrabold text-gray-900 tracking-tight shrink-0">
               진료 후 안내문
             </div>
-<!-- 바코드 영역 (노란 점선 가림 영역) -->
-<div class="relative flex-1 max-w-[130px] rounded-md px-1.5 py-1 text-center flex flex-col items-center justify-center" style="background-color: rgba(236, 72, 153, 0.18); border: 2px dashed rgb(166, 27, 91);"><span class="absolute -top-2.5 right-1 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full" style="background-color: rgb(166, 27, 91);">바코드</span><svg class="h-6 w-full max-w-[90px] text-gray-800" fill="currentColor" viewBox="0 0 100 24"><rect height="24" width="3" x="2"></rect><rect height="24" width="2" x="7"></rect><rect height="24" width="5" x="11"></rect><rect height="24" width="2" x="18"></rect><rect height="24" width="4" x="23"></rect><rect height="24" width="2" x="29"></rect><rect height="24" width="6" x="33"></rect><rect height="24" width="2" x="42"></rect><rect height="24" width="3" x="46"></rect><rect height="24" width="5" x="52"></rect><rect height="24" width="2" x="59"></rect><rect height="24" width="4" x="63"></rect><rect height="24" width="2" x="70"></rect><rect height="24" width="5" x="75"></rect><rect height="24" width="2" x="82"></rect><rect height="24" width="4" x="86"></rect><rect height="24" width="3" x="92"></rect></svg></div>
-<!-- 병원 로고 영역 -->
-<div class="shrink-0 flex items-center gap-1 pl-1">
-<img alt="서울대학교병원" class="h-6 object-contain" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDgQ5XMFxzs2jEqwpzA8E3KHKh8XFi9yebKaouI2iZyqrbXZazCjyi8nfPh1shCAJwtSnSdFjn-e3Sf--8I2Uhbp5BEdC0GWbam34C4TerDh2Jeq6Wpv32Ota7oq3NDsFZpk-yBZtAlG-tQ8MGhaaPaCbxYUbIvVzNkegNfkfieb6BYI3K0dMdrVWpM1dsMCJK8fBDXC4ZcqUzh4ArKc4lEM8Mfu-iMy0CmP7Vcw8acAsqq5D9TmCzl">
-<span class="text-[11px] font-bold text-gray-700 hidden sm:inline">분당서울대학교병원</span>
-</div>
-</div>
-<!-- 등록번호 & 성명 & 진료일 (가상 데이터) -->
-<div class="py-3 grid grid-cols-2 gap-2 border-b border-gray-200">
-<!-- 등록번호 (노란 점선 가림 영역 1) -->
-<div class="flex items-center gap-1.5">
-<span class="text-gray-600 text-[12px] font-semibold">등록번호:</span>
-<div class="relative inline-flex items-center px-1.5 py-0.5 rounded font-mono font-bold text-gray-900 text-[13px]" style="background-color: rgba(236, 72, 153, 0.18); border: 2px dashed rgb(166, 27, 91);"><span class="absolute -top-2.5 -right-1 text-white text-[10px] font-bold px-1.5 rounded-full" style="background-color: rgb(166, 27, 91);">환자번호</span>D2600005</div>
-</div>
-<!-- 성명 (노란 점선 가림 영역 2) -->
-<div class="flex items-center gap-1.5">
-<span class="text-gray-600 text-[12px] font-semibold">성명:</span>
-<div class="relative inline-flex items-center px-2 py-0.5 rounded font-bold text-gray-900 text-[13px]" style="background-color: rgba(236, 72, 153, 0.18); border: 2px dashed rgb(166, 27, 91);"><span class="absolute -top-2.5 -right-1 text-white text-[10px] font-bold px-1.5 rounded-full" style="background-color: rgb(166, 27, 91);">이름</span>정지훈</div>
-</div>
-<!-- 진료과 및 진료의 -->
-<div class="col-span-2 flex items-center justify-between text-[12px] text-gray-700 pt-1">
-<div>진료과: <span class="font-bold text-gray-900">감염내과</span> (진료의 문해솔)</div>
-<div>진료일: <span class="font-medium">2027-03-02</span></div>
-</div>
-</div>
-<!-- 테이블 1: 가셔야 할 곳 -->
-<div class="mt-3">
-<div class="text-[12px] font-bold text-gray-800 mb-1 flex items-center gap-1">
-<span class="w-1.5 h-1.5 bg-[#1F4B3E] rounded-full inline-block"></span>
+            <!-- 바코드 영역 (노란 점선 가림 영역) -->
+            <div
+              class="relative flex-1 max-w-[130px] rounded-md px-1.5 py-1 text-center flex flex-col items-center justify-center"
+              style="background-color: rgba(236, 72, 153, 0.18); border: 2px dashed rgb(166, 27, 91);"><span
+                class="absolute -top-2.5 right-1 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full"
+                style="background-color: rgb(166, 27, 91);">바코드</span><svg class="h-6 w-full max-w-[90px] text-gray-800"
+                fill="currentColor" viewBox="0 0 100 24">
+                <rect height="24" width="3" x="2"></rect>
+                <rect height="24" width="2" x="7"></rect>
+                <rect height="24" width="5" x="11"></rect>
+                <rect height="24" width="2" x="18"></rect>
+                <rect height="24" width="4" x="23"></rect>
+                <rect height="24" width="2" x="29"></rect>
+                <rect height="24" width="6" x="33"></rect>
+                <rect height="24" width="2" x="42"></rect>
+                <rect height="24" width="3" x="46"></rect>
+                <rect height="24" width="5" x="52"></rect>
+                <rect height="24" width="2" x="59"></rect>
+                <rect height="24" width="4" x="63"></rect>
+                <rect height="24" width="2" x="70"></rect>
+                <rect height="24" width="5" x="75"></rect>
+                <rect height="24" width="2" x="82"></rect>
+                <rect height="24" width="4" x="86"></rect>
+                <rect height="24" width="3" x="92"></rect>
+              </svg></div>
+            <!-- 병원 로고 영역 -->
+            <div class="shrink-0 flex items-center gap-1 pl-1">
+              <img alt="서울대학교병원" class="h-6 object-contain"
+                src="https://lh3.googleusercontent.com/aida-public/AB6AXuDgQ5XMFxzs2jEqwpzA8E3KHKh8XFi9yebKaouI2iZyqrbXZazCjyi8nfPh1shCAJwtSnSdFjn-e3Sf--8I2Uhbp5BEdC0GWbam34C4TerDh2Jeq6Wpv32Ota7oq3NDsFZpk-yBZtAlG-tQ8MGhaaPaCbxYUbIvVzNkegNfkfieb6BYI3K0dMdrVWpM1dsMCJK8fBDXC4ZcqUzh4ArKc4lEM8Mfu-iMy0CmP7Vcw8acAsqq5D9TmCzl">
+              <span class="text-[11px] font-bold text-gray-700 hidden sm:inline">분당서울대학교병원</span>
+            </div>
+          </div>
+          <!-- 등록번호 & 성명 & 진료일 (가상 데이터) -->
+          <div class="py-3 grid grid-cols-2 gap-2 border-b border-gray-200">
+            <!-- 등록번호 (노란 점선 가림 영역 1) -->
+            <div class="flex items-center gap-1.5">
+              <span class="text-gray-600 text-[12px] font-semibold">등록번호:</span>
+              <div
+                class="relative inline-flex items-center px-1.5 py-0.5 rounded font-mono font-bold text-gray-900 text-[13px]"
+                style="background-color: rgba(236, 72, 153, 0.18); border: 2px dashed rgb(166, 27, 91);"><span
+                  class="absolute -top-2.5 -right-1 text-white text-[10px] font-bold px-1.5 rounded-full"
+                  style="background-color: rgb(166, 27, 91);">환자번호</span>D2600005</div>
+            </div>
+            <!-- 성명 (노란 점선 가림 영역 2) -->
+            <div class="flex items-center gap-1.5">
+              <span class="text-gray-600 text-[12px] font-semibold">성명:</span>
+              <div class="relative inline-flex items-center px-2 py-0.5 rounded font-bold text-gray-900 text-[13px]"
+                style="background-color: rgba(236, 72, 153, 0.18); border: 2px dashed rgb(166, 27, 91);"><span
+                  class="absolute -top-2.5 -right-1 text-white text-[10px] font-bold px-1.5 rounded-full"
+                  style="background-color: rgb(166, 27, 91);">이름</span>정지훈</div>
+            </div>
+            <!-- 진료과 및 진료의 -->
+            <div class="col-span-2 flex items-center justify-between text-[12px] text-gray-700 pt-1">
+              <div>진료과: <span class="font-bold text-gray-900">감염내과</span> (진료의 문해솔)</div>
+              <div>진료일: <span class="font-medium">2027-03-02</span></div>
+            </div>
+          </div>
+          <!-- 테이블 1: 가셔야 할 곳 -->
+          <div class="mt-3">
+            <div class="text-[12px] font-bold text-gray-800 mb-1 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 bg-[#1F4B3E] rounded-full inline-block"></span>
               가셔야 할 곳
             </div>
-<table class="w-full text-left border-collapse text-[11px]">
-<thead>
-<tr class="bg-gray-100 text-gray-700 border-y border-gray-300">
-<th class="py-1 px-1.5 font-bold w-12 text-center">순서</th>
-<th class="py-1 px-1.5 font-bold">항목</th>
-<th class="py-1 px-1.5 font-bold">장소</th>
-</tr>
-</thead>
-<tbody class="divide-y divide-gray-200 text-gray-800">
-<tr>
-<td class="py-1 px-1.5 text-center font-medium">1</td>
-<td class="py-1 px-1.5 font-semibold">수납</td>
-<td class="py-1 px-1.5">신용카드 수납기 / 수납창구</td>
-</tr>
-<tr>
-<td class="py-1 px-1.5 text-center font-medium">2</td>
-<td class="py-1 px-1.5 font-semibold">원외처방전 발행</td>
-<td class="py-1 px-1.5">원외처방전 발행기</td>
-</tr>
-</tbody>
-</table>
-</div>
-<!-- 테이블 2: 검사예약 일정 -->
-<div class="mt-3">
-<div class="text-[12px] font-bold text-gray-800 mb-1 flex items-center gap-1">
-<span class="w-1.5 h-1.5 bg-[#1F4B3E] rounded-full inline-block"></span>
+            <table class="w-full text-left border-collapse text-[11px]">
+              <thead>
+                <tr class="bg-gray-100 text-gray-700 border-y border-gray-300">
+                  <th class="py-1 px-1.5 font-bold w-12 text-center">순서</th>
+                  <th class="py-1 px-1.5 font-bold">항목</th>
+                  <th class="py-1 px-1.5 font-bold">장소</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-200 text-gray-800">
+                <tr>
+                  <td class="py-1 px-1.5 text-center font-medium">1</td>
+                  <td class="py-1 px-1.5 font-semibold">수납</td>
+                  <td class="py-1 px-1.5">신용카드 수납기 / 수납창구</td>
+                </tr>
+                <tr>
+                  <td class="py-1 px-1.5 text-center font-medium">2</td>
+                  <td class="py-1 px-1.5 font-semibold">원외처방전 발행</td>
+                  <td class="py-1 px-1.5">원외처방전 발행기</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <!-- 테이블 2: 검사예약 일정 -->
+          <div class="mt-3">
+            <div class="text-[12px] font-bold text-gray-800 mb-1 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 bg-[#1F4B3E] rounded-full inline-block"></span>
               검사예약 일정
             </div>
-<table class="w-full text-left border-collapse text-[11px]">
-<thead>
-<tr class="bg-gray-100 text-gray-700 border-y border-gray-300">
-<th class="py-1 px-1.5 font-bold">검사명</th>
-<th class="py-1 px-1.5 font-bold">검사 예정일</th>
-<th class="py-1 px-1.5 font-bold">장소</th>
-</tr>
-</thead>
-<tbody class="divide-y divide-gray-200 text-gray-800">
-<tr>
-<td class="py-1 px-1.5 font-semibold">연구용검사</td>
-<td class="py-1 px-1.5 text-gray-700">2027-03-16(화)</td>
-<td class="py-1 px-1.5">1동 1층 채혈실</td>
-</tr>
-<tr>
-<td class="py-1 px-1.5 font-semibold">혈액검사</td>
-<td class="py-1 px-1.5 text-gray-700">2027-03-16(화)</td>
-<td class="py-1 px-1.5">1동 1층 채혈실</td>
-</tr>
-<tr>
-<td class="py-1 px-1.5 font-semibold">X-선 가슴 검사</td>
-<td class="py-1 px-1.5 text-gray-700">2027-03-16(화)</td>
-<td class="py-1 px-1.5">1동 1층 영상의학과 접수실</td>
-</tr>
-</tbody>
-</table>
-</div>
-<!-- 다음 진료일정 박스 -->
-<div class="mt-3 bg-gray-100 border border-gray-300 rounded-lg p-2 flex items-center justify-between text-[11px]"><div class="flex items-center gap-1.5"><span class="bg-[#455C53] text-white text-[10px] font-bold px-1.5 py-0.5 rounded">확인 필요</span><div><span class="font-bold text-gray-800">다음 진료일정: </span><span class="text-gray-800 font-semibold">2027-03-16(화) 14:20</span></div></div><div class="flex items-center gap-1 text-gray-700 font-semibold text-[11px]"><span>1동 2층 감염내과</span><span class="text-[10px] text-gray-500 underline ml-1 cursor-pointer">안내문에서 확인하기</span></div></div>
-</div>
-<!-- 가림 안내 작은 문구 -->
-<p class="text-[14px] text-center text-[#71877D] mt-3 font-medium flex items-center justify-center gap-1">
-<span class="material-symbols-outlined text-[18px] text-[#2E9C7C]">touch_app</span>
+            <table class="w-full text-left border-collapse text-[11px]">
+              <thead>
+                <tr class="bg-gray-100 text-gray-700 border-y border-gray-300">
+                  <th class="py-1 px-1.5 font-bold">검사명</th>
+                  <th class="py-1 px-1.5 font-bold">검사 예정일</th>
+                  <th class="py-1 px-1.5 font-bold">장소</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-200 text-gray-800">
+                <tr>
+                  <td class="py-1 px-1.5 font-semibold">연구용검사</td>
+                  <td class="py-1 px-1.5 text-gray-700">2027-03-16(화)</td>
+                  <td class="py-1 px-1.5">1동 1층 채혈실</td>
+                </tr>
+                <tr>
+                  <td class="py-1 px-1.5 font-semibold">혈액검사</td>
+                  <td class="py-1 px-1.5 text-gray-700">2027-03-16(화)</td>
+                  <td class="py-1 px-1.5">1동 1층 채혈실</td>
+                </tr>
+                <tr>
+                  <td class="py-1 px-1.5 font-semibold">X-선 가슴 검사</td>
+                  <td class="py-1 px-1.5 text-gray-700">2027-03-16(화)</td>
+                  <td class="py-1 px-1.5">1동 1층 영상의학과 접수실</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <!-- 다음 진료일정 박스 -->
+          <div
+            class="mt-3 bg-gray-100 border border-gray-300 rounded-lg p-2 flex items-center justify-between text-[11px]">
+            <div class="flex items-center gap-1.5"><span
+                class="bg-[#455C53] text-white text-[10px] font-bold px-1.5 py-0.5 rounded">확인 필요</span>
+              <div><span class="font-bold text-gray-800">다음 진료일정: </span><span
+                  class="text-gray-800 font-semibold">2027-03-16(화) 14:20</span></div>
+            </div>
+            <div class="flex items-center gap-1 text-gray-700 font-semibold text-[11px]"><span>1동 2층 감염내과</span><span
+                class="text-[10px] text-gray-500 underline ml-1 cursor-pointer">안내문에서 확인하기</span></div>
+          </div>
+        </div>
+        <!-- 가림 안내 작은 문구 -->
+        <p class="text-[14px] text-center text-[#71877D] mt-3 font-medium flex items-center justify-center gap-1">
+          <span class="material-symbols-outlined text-[18px] text-[#2E9C7C]">touch_app</span>
           가려진 위치가 맞는지 확인해 주세요
         </p>
-</section>
-<!-- 6. 문서 카드 아래 액션 버튼 영역 -->
-<div class="flex flex-col gap-3 mt-1">
-<!-- '더 가리기' 버튼: 빠진 영역을 직접 표시하는 화면으로 연결 -->
-<button class="w-full min-h-[56px] py-3.5 px-4 rounded-[14px] bg-[#C9F2E2] active:bg-[#B3EBD5] text-[#1F4B3E] text-[20px] font-bold flex items-center justify-center gap-2 transition-colors border border-[#7ED9B7]/50 shadow-sm" type="button">
-<span class="material-symbols-outlined text-[24px]">add_box</span>
-<span>이 사진에서 가릴 곳 더 고르기</span>
-</button>
-<!-- '검게 가리기' 버튼: 검은 가림이 적용된 사진을 확인하는 '보내기 전에'로 연결 -->
-<button class="w-full min-h-[58px] py-4 px-4 rounded-[14px] bg-[#1F4B3E] active:bg-[#16382E] text-white text-[20px] font-bold flex items-center justify-center gap-2 transition-colors shadow-md" type="button">
-<span class="material-symbols-outlined text-[24px]">shield</span>
-<span>검게 가리기</span>
-</button>
-</div>
-</main>
-</div>
+      </section>
+      <!-- 6. 문서 카드 아래 액션 버튼 영역 -->
+      <div class="flex flex-col gap-3 mt-1">
+        <!-- '더 가리기' 버튼: 빠진 영역을 직접 표시하는 화면으로 연결 -->
+        <button
+          class="w-full min-h-[56px] py-3.5 px-4 rounded-[14px] bg-[#C9F2E2] active:bg-[#B3EBD5] text-[#1F4B3E] text-[20px] font-bold flex items-center justify-center gap-2 transition-colors border border-[#7ED9B7]/50 shadow-sm"
+          type="button">
+          <span class="material-symbols-outlined text-[24px]">add_box</span>
+          <span>이 사진에서 가릴 곳 더 고르기</span>
+        </button>
+        <!-- '검게 가리기' 버튼: 검은 가림이 적용된 사진을 확인하는 '보내기 전에'로 연결 -->
+        <button
+          class="w-full min-h-[58px] py-4 px-4 rounded-[14px] bg-[#1F4B3E] active:bg-[#16382E] text-white text-[20px] font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
+          type="button">
+          <span class="material-symbols-outlined text-[24px]">shield</span>
+          <span>검게 가리기</span>
+        </button>
+      </div>
+    </main>
+  </div>
 
 
 
@@ -214,4 +284,6 @@
 
 
 
-</body></html>
+</body>
+
+</html>

@@ -1,10 +1,11 @@
 import { useFonts } from 'expo-font';
-import { useEffect, useRef } from 'react';
-import { Alert } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Platform } from 'react-native';
 import { discardImageSession } from '../features/redaction/sessionFiles';
 import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { NotificationRouter } from '../features/reminders/NotificationRouter';
+import { LaunchSplash } from '../components/LaunchSplash';
 import { colors } from '../theme';
 export default function RootLayout() {
     const [fontsLoaded, fontError] = useFonts({
@@ -12,6 +13,11 @@ export default function RootLayout() {
         PretendardBold: require('../../assets/fonts/Pretendard-Bold.otf'),
         PretendardExtraBold: require('../../assets/fonts/Pretendard-ExtraBold.otf'),
     });
+    const [splashElapsed, setSplashElapsed] = useState(false);
+    useEffect(() => {
+        const timer = setTimeout(() => setSplashElapsed(true), 1000);
+        return () => clearTimeout(timer);
+    }, []);
     const path = usePathname();
     const previous = useRef(path);
     useEffect(() => {
@@ -23,31 +29,36 @@ export default function RootLayout() {
         }
         previous.current = path;
     }, [path]);
-    if (!fontsLoaded && !fontError) return null;
+    if (!splashElapsed || (!fontsLoaded && !fontError)) return <LaunchSplash />;
     return (<>
-      <StatusBar style="dark"/>
-      <NotificationRouter />
-      <Stack screenOptions={{
+        <StatusBar style="dark" />
+        <NotificationRouter />
+        <Stack screenOptions={{
             headerStyle: { backgroundColor: colors.card },
             headerTintColor: colors.text,
             headerTitleStyle: { fontWeight: '700' },
             headerShadowVisible: false,
             headerBackTitle: '뒤로',
+            // Leading space in the image moves the glyph within the native back button.
+            headerBackIcon: {
+                type: 'image',
+                source: Platform.OS === 'ios' ? require('../../assets/back-chevron.png') : require('../../assets/back-arrow.png'),
+            },
             contentStyle: { backgroundColor: colors.background },
         }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }}/>
-        <Stack.Screen name="add" options={{ title: '일정 직접 입력' }}/>
-        <Stack.Screen name="schedule/[id]" options={{ title: '일정' }}/>
-        <Stack.Screen name="upload" options={{ title: '안내문 찍기' }}/>
-        <Stack.Screen name="review" options={{ title: '찍은 사진 확인' }}/>
-        <Stack.Screen name="redact" options={{ title: '이름 가리기' }}/>
-        <Stack.Screen name="redact-edit" options={{ title: '더 가리기', gestureEnabled: false, fullScreenGestureEnabled: false }}/>
-        <Stack.Screen name="redact-complete" options={{ title: '보내기 전에' }}/>
-        <Stack.Screen name="result/[planId]/index" options={{ title: '안내·일정' }}/>
-        <Stack.Screen name="result/[planId]/event/[eventId]" options={{ title: '상세 안내' }}/>
-        <Stack.Screen name="result/[planId]/event/[eventId]/edit" options={{ title: '일정 수정' }}/>
-        <Stack.Screen name="result/[planId]/read" options={{ title: '듣기' }}/>
-        <Stack.Screen name="guide-photos/[planId]" options={{ title: '가린 안내문 사진' }}/>
-      </Stack>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="add" options={{ title: '일정 직접 입력' }} />
+            <Stack.Screen name="schedule/[id]" options={{ title: '일정' }} />
+            <Stack.Screen name="upload" options={{ title: '안내문 찍기' }} />
+            <Stack.Screen name="review" options={{ title: '찍은 사진 확인' }} />
+            <Stack.Screen name="redact" options={{ title: '개인정보 가리기' }} />
+            <Stack.Screen name="redact-edit" options={{ title: '더 가리기', gestureEnabled: false, fullScreenGestureEnabled: false }} />
+            <Stack.Screen name="redact-complete" options={{ title: '보내기 전에' }} />
+            <Stack.Screen name="result/[planId]/index" options={{ title: '안내·일정' }} />
+            <Stack.Screen name="result/[planId]/event/[eventId]" options={{ title: '상세 안내' }} />
+            <Stack.Screen name="result/[planId]/event/[eventId]/edit" options={{ title: '일정 수정' }} />
+            <Stack.Screen name="result/[planId]/read" options={{ title: '듣기' }} />
+            <Stack.Screen name="guide-photos/[planId]" options={{ title: '가린 안내문 사진' }} />
+        </Stack>
     </>);
 }

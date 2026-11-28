@@ -156,3 +156,15 @@ test('KakaoTalk preview preserves unknown times and truncates only the optional 
   assert.ok(withPlace.length <= 200);
   assert.match(withPlace, /^병원 일정\n2026년 12월 4일 \(금\)\n시간 미정\n장소 (?:🏥)+…$/u);
 });
+
+test('a saved display name replaces the generic title without changing the extracted event', () => {
+  const plan = sample();
+  const source = plan.events[0];
+  source.kind = 'unknown';
+  delete source.fields.exam_name;
+  const key = editKey(plan.document_id, source.event_id);
+  const edits = JSON.parse(JSON.stringify({ [key]: { title: 'MRI 검사' } }));
+  assert.equal(toPlanView(plan, edits).events[0].title, 'MRI 검사');
+  assert.equal(toPlanView(plan).events[0].title, '일정');
+  assert.equal(source.fields.exam_name, undefined);
+});

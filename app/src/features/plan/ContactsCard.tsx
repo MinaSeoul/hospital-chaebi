@@ -23,7 +23,7 @@ async function dial(number: string) {
 }
 
 /** 문의처 (시안 ui_05_2 콜센터 카드). 전화번호는 ‘전화 연결’로 바로 전화 앱을 연다. */
-export function ContactsCard({ contacts }: { contacts: ContactView[] }) {
+export function ContactsCard({ contacts, onReview }: { contacts: ContactView[]; onReview?: () => void }) {
   if (contacts.length === 0) return null;
   return (
     <Card style={styles.card}>
@@ -37,7 +37,12 @@ export function ContactsCard({ contacts }: { contacts: ContactView[] }) {
               <Text selectable style={styles.value}>{c.value}</Text>
               {c.review.needsReview ? <Text style={styles.review}>확인 필요 · {c.review.message}</Text> : null}
             </View>
-            {dialNumber ? (
+            {c.review.needsReview && onReview ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={`${c.label} 원문 확인`}
+                onPress={onReview} style={styles.callButton}>
+                <Text style={styles.callText}>원문 확인</Text>
+              </Pressable>
+            ) : dialNumber ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`${c.label} ${c.value} 전화 연결`}
@@ -57,6 +62,7 @@ export function ContactsCard({ contacts }: { contacts: ContactView[] }) {
 /** 문의처 가운데 처음 나오는 전화번호 (확인 화면의 ‘병원에 전화하기’) */
 export function firstDialNumber(contacts: ContactView[]): { label: string; number: string; value: string } | null {
   for (const c of contacts) {
+    if (c.review.needsReview) continue;
     const number = toDialNumber(c.value);
     if (number) return { label: c.label, number, value: c.value };
   }

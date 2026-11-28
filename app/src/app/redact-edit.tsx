@@ -25,8 +25,8 @@ export default function RedactEdit() {
     return (<Screen scrollEnabled={!drawing}>
       <Stack.Screen options={{ title: `${index + 1}장째 더 가리기` }}/>
       <Text accessibilityRole="header" style={styles.title}>가릴 곳을 그어 주세요</Text>
-      <InfoBox tone="info" icon="draw" title="가리고 싶은 곳을 손가락으로 문질러 주세요"
-        message="잘못 가린 곳은 살짝 누르면 지워져요."/>
+      <InfoBox tone="info" icon="draw" title="가릴 곳에 손가락을 대고 바로 그어 주세요"
+        message="가린 곳을 톡 누르면 지워져요. 마지막 동작은 되돌릴 수 있어요."/>
       <RedactionCanvas image={page.source} masks={page.masks} onChange={(masks) => setPageMasks(page.id, masks)} onDrawingChange={setDrawing}/>
       <Button label="가림 완료하고 돌아가기" icon="check-circle" size="large" disabled={drawing} onPress={() => { confirmManualReview(page.id); router.back(); }}/>
     </Screen>);

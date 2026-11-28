@@ -15,7 +15,7 @@ import { discardPendingImage, discardPage, sweepInactiveFiles } from '../feature
 import { colors, fontSize, lineHeight, radius, spacing } from '../theme';
 export default function Upload() {
     const { pages } = useImageSession();
-    const [preparing, setPreparing] = useState(false);
+    const [preparing, setPreparing] = useState<'camera' | 'photo' | null>(null);
     const busy = useRef(false);
     const mounted = useRef(true);
     const canAddMore = pages.length < MAX_PAGES;
@@ -32,10 +32,12 @@ export default function Upload() {
         if (busy.current || getImageSession().pages.length >= MAX_PAGES) return;
         busy.current = true;
         const generation = getSessionGeneration();
-        setPreparing(true);
+        setPreparing(from === 'camera' ? 'camera' : 'photo');
         try {
             if (from === 'camera') {
-                const result = await documentCapture.capture(MAX_PAGES - getImageSession().pages.length);
+                const result = await documentCapture.capture(MAX_PAGES - getImageSession().pages.length, () => {
+                    if (mounted.current) setPreparing('photo');
+                });
                 reportCleanup(result.cleanupFailures);
                 if (result.status === 'cancelled') return;
                 if (!mounted.current || generation !== getSessionGeneration() || !addImages(result.pages)) {
@@ -57,7 +59,7 @@ export default function Upload() {
             if (error instanceof CaptureError) reportCleanup(error.cleanupFailures);
         } finally {
             busy.current = false;
-            if (mounted.current) setPreparing(false);
+            if (mounted.current) setPreparing(null);
         }
     };
     const confirmRemove = (index: number) => {
@@ -70,7 +72,7 @@ export default function Upload() {
     if (preparing)
         return (<Screen>
       <View style={styles.loading}>
-        <StatusHero icon="document-scanner" shape="square" title="사진을 준비하고 있어요" message="사진은 휴대폰 안에서만 처리해요."/>
+        <StatusHero icon="document-scanner" shape="square" title={preparing === 'camera' ? '카메라를 열고 있어요' : '사진을 준비하고 있어요'} message="사진은 휴대폰 안에서만 처리해요."/>
         <ActivityIndicator size="large" color={colors.primary}/>
       </View>
     </Screen>);

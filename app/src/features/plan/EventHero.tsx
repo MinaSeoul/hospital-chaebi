@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
+import { Icon } from '../../components/Icon';
 import { Badge } from '../../components/Badge';
 import { IconRow } from '../../components/Blocks';
-import { Icon } from '../../components/Icon';
-import { colors, radius, shadow, spacing, typo } from '../../theme';
-import { ddayText, type EvidenceView, type EventView } from './viewModel';
+import { colors, shadow, spacing } from '../../theme';
+import { ddayText, type EventView } from './viewModel';
 
 /**
  * 상세 화면 맨 위의 일정 카드 (시안 ui_06_2).
@@ -16,10 +16,12 @@ import { ddayText, type EvidenceView, type EventView } from './viewModel';
 export function EventHero({
   event,
   hospital,
+  onEditTitle,
   children,
 }: {
   event: EventView;
   hospital: string | null;
+  onEditTitle: () => void;
   children?: ReactNode;
 }) {
   const dday = ddayText(event.dateKey, new Date());
@@ -35,7 +37,12 @@ export function EventHero({
         {dday ? <Badge label={dday === 'D-DAY' ? '오늘' : `${dday}일 전`} tone="success" /> : null}
       </View>
 
-      <Text accessibilityRole="header" style={styles.title}>{event.title}</Text>
+      <View style={styles.titleRow}>
+        <Text accessibilityRole="header" style={styles.title}>{event.title}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="일정 이름 수정" onPress={onEditTitle} style={styles.editTitle}>
+          <Icon name="edit" size={20} />
+        </Pressable>
+      </View>
 
       <View style={styles.rows}>
         <IconRow icon="calendar-today" size="heading" strong tone={whenReview ? 'caution' : 'default'}>
@@ -58,60 +65,11 @@ export function EventHero({
   );
 }
 
-/** 시안의 ‘안내문 원문 확인’ 카드: 자동으로 읽어낸 원문 문장을 인용 상자로 보여 준다. */
-export function SourceTextCard({ evidence }: { evidence: EvidenceView[] }) {
-  const items = dedupe(evidence);
-  const [open, setOpen] = useState(false);
-  if (!items.length) return null;
-  return (
-    <View style={styles.card}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
-        accessibilityLabel={`안내문 원문 확인, 문장 ${items.length}개. ${open ? '접기' : '펼치기'}`}
-        onPress={() => setOpen((v) => !v)} style={({ pressed }) => [styles.sourceHead, pressed && styles.pressed]}>
-        <Icon name="description" size={26} color={colors.text} />
-        <Text style={styles.sourceTitle}>안내문 원문 확인</Text>
-        <Icon name={open ? 'expand-less' : 'expand-more'} size={28} color={colors.textSub} />
-      </Pressable>
-      {open ? <>
-      <Text style={styles.sourceSub}>병원에서 받은 안내문에서 자동으로 읽어낸 문장이에요. 값이 맞는지 함께 확인해 주세요.</Text>
-      <View style={styles.quote}>
-        <Text style={styles.quoteLabel}>자동 추출된 원문</Text>
-        {items.map((e) => (
-          <Text key={e.id} selectable style={styles.quoteText}>
-            “{e.text}”{e.sourceLabel ? <Text style={styles.quoteSource}>  {e.sourceLabel}</Text> : null}
-          </Text>
-        ))}
-      </View>
-      </> : null}
-    </View>
-  );
-}
-
-export function eventEvidence(event: EventView): EvidenceView[] {
-  return dedupe([
-    ...event.dateEvidence,
-    ...event.times.flatMap((t) => t.evidence),
-    ...event.details.flatMap((d) => d.evidence),
-    ...event.instructions.flatMap((i) => i.evidence),
-  ]);
-}
-
-function dedupe(items: EvidenceView[]): EvidenceView[] {
-  const seen = new Set<string>();
-  return items.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)));
-}
-
 const styles = StyleSheet.create({
   card: { gap: spacing.sm, padding: 20, borderRadius: 20, backgroundColor: colors.card, ...shadow.card },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.xs },
-  title: { fontSize: 28, lineHeight: 38, fontWeight: '700', color: colors.text },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  editTitle: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  title: { flexShrink: 1, fontSize: 28, lineHeight: 38, fontWeight: '700', color: colors.text },
   rows: { gap: spacing.xs },
-  sourceHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 48 },
-  pressed: { opacity: 0.8 },
-  sourceTitle: { flex: 1, fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight, fontWeight: '700', color: colors.text },
-  sourceSub: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
-  quote: { gap: spacing.xs, padding: spacing.md, borderRadius: radius.button, borderLeftWidth: 4, borderLeftColor: colors.primary, backgroundColor: colors.surface },
-  quoteLabel: { fontSize: typo.small.fontSize, fontWeight: '700', color: colors.success },
-  quoteText: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '600', color: colors.text },
-  quoteSource: { fontSize: typo.small.fontSize, fontWeight: '400', color: colors.textSub },
 });

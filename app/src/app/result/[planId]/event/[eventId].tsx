@@ -1,4 +1,5 @@
-import { useScheduleStore } from '../../../../features/schedule/scheduleStore';
+import { DeleteScheduleButton } from '../../../../features/schedule/DeleteScheduleButton';
+import { removeDocumentEvent, useScheduleStore } from '../../../../features/schedule/scheduleStore';
 import { LinkedGuides } from '../../../../features/plan/LinkedGuides';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -23,7 +24,7 @@ import { DateConfirm } from '../../../../features/plan/DateConfirm';
 import { ContactsCard } from '../../../../features/plan/ContactsCard';
 import { Checklist } from '../../../../features/plan/Checklist';
 import { MustKeepBox } from '../../../../features/plan/MustKeepBox';
-import { EventHero, SourceTextCard, eventEvidence } from '../../../../features/plan/EventHero';
+import { EventHero } from '../../../../features/plan/EventHero';
 import { ReminderSettings } from '../../../../features/reminders/ReminderSettings';
 import { PlanLoadState } from '../../../../features/plan/PlanLoadState';
 import { usePlanView } from '../../../../features/plan/usePlanView';
@@ -31,7 +32,7 @@ import { colors, fontSize, lineHeight, radius, spacing } from '../../../../theme
 
 /**
  * 일정 상세 (시안 ui_06_2): 일정 카드(읽어주기 포함) → 확인 필요 → 꼭 지켜 주세요 → 준비 체크리스트
- * → 연결된 안내문 → 안내문 원문 확인 → 직접 수정 → 알림 → 문의처. 아래에 공유·달력 저장 버튼을 고정한다.
+ * → 연결된 안내문 → 직접 수정 → 알림 → 문의처. 아래에 공유·달력 저장 버튼을 고정한다.
  */
 export default function EventDetailScreen() {
   const { planId, eventId, linked } = useLocalSearchParams<{ planId: string; eventId: string; linked?: string }>();
@@ -64,6 +65,8 @@ export default function EventDetailScreen() {
   const original = plan && edits[editKey(view.planId, event.id)] ? toPlanView(plan).events.find(e => e.id === event.id) : null;
   const phoneDraft = draftFromEvent(event, view.hospital, view.contacts);
   const important = event.instructions.filter((i) => i.important);
+  const openEdit = () => router.push(`/result/${planId}/event/${event.id}/edit`);
+  const reviewCount = event.reviewCount + view.contacts.filter(contact => contact.review.needsReview).length;
   const openConfirm = () => router.push(`/result/${planId}/event/${eventId}/confirm`);
   const firstTime = event.times.find(t => t.text)?.text;
 
@@ -83,12 +86,12 @@ export default function EventDetailScreen() {
       {registered ? <AddToPhoneCalendar result={phoneDraft} /> : null}
     </>}>
       {showLinked ? <SuccessBanner title="준비사항을 연결했어요" onClose={() => setShowLinked(false)} /> : null}
-      <EventHero event={event} hospital={view.hospital}>
+      <EventHero onEditTitle={openEdit} event={event} hospital={view.hospital}>
         <PlanReader view={view} scope={`event:${event.id}`} inline />
       </EventHero>
 
-      {event.reviewCount > 0 ? (
-        <InfoBox tone="caution" icon="priority-high" title={`확인이 필요한 내용이 ${event.reviewCount}개 있어요`}
+      {reviewCount > 0 ? (
+        <InfoBox tone="caution" icon="priority-high" title={`확인이 필요한 내용이 ${reviewCount}개 있어요`}
           message="안내문이나 병원에 꼭 확인해 주세요">
           <Button label="안내문에서 확인하기" icon="fact-check" variant="outline" onPress={openConfirm} />
         </InfoBox>
@@ -115,14 +118,16 @@ export default function EventDetailScreen() {
 
       <LinkedGuides scheduleKey={`d:${planId}:${event.id}`} />
 
-      <SourceTextCard evidence={eventEvidence(event)} />
-
-      {original ? <OriginalValues text={[original.dateText ?? '날짜 없음',
+      {original ? <OriginalValues text={[original.title !== event.title ? original.title : null, original.dateText ?? '날짜 없음',
       ...original.times.map(t => [t.label, t.text ?? '시간 없음'].join(' ')),
       ...original.details.filter(d => d.label === '장소').map(d => d.text)].filter(Boolean).join(' · ')} /> : null}
 
       <Button label="일정 정보 직접 수정하기" icon="edit-calendar" variant="secondary" size="large"
-        onPress={() => router.push(`/result/${planId}/event/${event.id}/edit`)} />
+        onPress={openEdit} />
+
+      {registered && <DeleteScheduleButton label="이 일정만 빼기" title={event.title}
+        when={[event.yearText, event.dateText ?? '날짜 미정', firstTime].filter(Boolean).join(' ')}
+        onDelete={() => removeDocumentEvent(view.planId, event.id, view.events.map(e => e.id))} />}
 
       {registered && <ReminderSettings
         storeKey={`d:${planId}:${event.id}`}
@@ -130,7 +135,7 @@ export default function EventDetailScreen() {
         route={`/result/${planId}/event/${event.id}`}
       />}
 
-      {view.contacts.length > 0 ? <ContactsCard contacts={view.contacts} /> : null}
+      {view.contacts.length > 0 ? <ContactsCard contacts={view.contacts} onReview={openConfirm} /> : null}
     </Screen>
   );
 }

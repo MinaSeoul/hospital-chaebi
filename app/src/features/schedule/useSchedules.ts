@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import type { VisitPlan } from '../../types/visitPlan';
-import { applyDateEdits } from '../plan/planEdits';
 import { loadPlan, useDateEdits } from '../plan/planStore';
 import { formatDate, formatTime, toPlanView } from '../plan/viewModel';
 import { dateLabel } from './dateUtils';
@@ -72,7 +71,7 @@ export function useSchedules() {
     for (const planId of store.planIds) {
       const raw = planCache.get(planId);
       if (!raw || raw === 'error') continue;
-      const view = toPlanView(applyDateEdits(raw, edits));
+      const view = toPlanView(raw, edits);
       for (const e of view.events) {
         if (store.selections[planId] && !store.selections[planId].includes(e.id)) continue;
         if (store.mergedEvents.some(m => m.planId === planId && m.eventId === e.id)) continue;

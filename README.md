@@ -340,7 +340,7 @@ hospital-chaebi/
 │     │  ├─ add.tsx            # 일정 직접 입력
 │     │  ├─ schedule/[id].tsx  # 직접 입력한 일정 보기·지우기
 │     │  ├─ upload.tsx         # 촬영 (다른 담당)
-│     │  ├─ review.tsx, redact*.tsx  # 사진 확인·이름 가리기·보내기 전 확인 (다른 담당)
+│     │  ├─ review.tsx, redact*.tsx  # 사진 확인·개인정보 가리기·보내기 전 확인 (다른 담당)
 │     │  └─ result/[planId]/   # 안내·일정(일정표), event/[eventId] 상세 안내, read(듣기)
 │     ├─ components/           # 공통 UI (카드, 배지, 알림 등)
 │     ├─ features/             # plan(데이터 변환·일정표 구성 요소), schedule(내 일정 저장·캘린더 데이터), checklist(완료 상태), redaction(가림, 다른 담당)

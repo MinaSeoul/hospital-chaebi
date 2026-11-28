@@ -8,6 +8,7 @@ export type NormalizedRect = {
     source: 'automatic' | 'manual';
     reason?: string;
 };
+export type BrushPoint = { x: number; y: number };
 export type BrushStroke = {
     kind: 'stroke';
     id: string;
@@ -15,6 +16,7 @@ export type BrushStroke = {
     y1: number;
     x2: number;
     y2: number;
+    via?: BrushPoint[];
     thickness: number;
     source: 'manual';
 };

@@ -25,16 +25,19 @@ const TIME_LABEL: Record<string, string> = {
 
 export default function EditEventScreen() {
   const { planId, eventId } = useLocalSearchParams<{ planId: string; eventId: string }>();
-  const { status, plan, errorMessage, retry } = usePlanView(planId);
+  const { status, plan, view, errorMessage, retry } = usePlanView(planId);
   const edits = useDateEdits();
   if (status !== 'ready' || !plan) return <PlanLoadState status={status === 'error' ? 'error' : 'loading'} errorMessage={errorMessage} onRetry={retry} />;
   const event = applyDateEdits(plan, edits).events.find(item => item.event_id === eventId);
-  if (!event) return <Screen><Text>이 일정을 찾을 수 없어요.</Text><Button label="돌아가기" onPress={() => router.back()} /></Screen>;
-  return <EventForm key={`${planId}:${eventId}`} planId={plan.document_id} event={event} />;
+  const displayed = view?.events.find(item => item.id === eventId);
+  if (!event || !displayed) return <Screen><Text>이 일정을 찾을 수 없어요.</Text><Button label="돌아가기" onPress={() => router.back()} /></Screen>;
+  return <EventForm key={`${planId}:${eventId}`} planId={plan.document_id} event={event} displayedTitle={displayed.title} />;
 }
 
-function EventForm({ planId, event }: { planId: string; event: VisitEvent }) {
+function EventForm({ planId, event, displayedTitle }: { planId: string; event: VisitEvent; displayedTitle: string }) {
   const [initial] = useState(event);
+  const [initialTitle] = useState(displayedTitle);
+  const [title, setTitle] = useState(initialTitle);
   const [dateKey, setDateKey] = useState(initial.fields.date?.value ?? null);
   const [location, setLocation] = useState(initial.fields.location?.value ?? '');
   const [times, setTimes] = useState<TimeEdit[]>(() => initial.times.length
@@ -51,6 +54,7 @@ function EventForm({ planId, event }: { planId: string; event: VisitEvent }) {
   }, [saving]);
 
   const patch: EventEdit = {};
+  if (title.trim() !== initialTitle) patch.title = title.trim();
   if (dateKey && (confirmedDate || dateKey !== initial.fields.date?.value)) patch.dateKey = dateKey;
   if ((location.trim() || null) !== (initial.fields.location?.value ?? null)) patch.location = location.trim() || null;
   const changedTimes = times.filter(time => time.start !== (initial.times[time.index]?.start ?? null)
@@ -77,14 +81,15 @@ function EventForm({ planId, event }: { planId: string; event: VisitEvent }) {
 
   return <Screen footer={<>
     <Button label={saving ? '저장하고 있어요' : '일정 저장하기'} icon="save" size="large"
-      disabled={saving || !changed} onPress={() => void save()} />
+      disabled={saving || !changed || !title.trim()} onPress={() => void save()} />
     <Button label="수정 취소하고 나가기" variant="link" disabled={saving} onPress={() => router.back()} />
   </>}>
     <Stack.Screen options={{ title: '일정 수정', gestureEnabled: !saving, headerBackVisible: !saving }} />
     <View collapsable={false} pointerEvents={saving ? 'none' : 'auto'} style={{ gap: spacing.md }}>
       <PageTitle eyebrow={<Badge label="수정 중" icon="edit" tone="success" />} title="일정 상세 수정"
         subtitle="안내문 내용을 알맞게 다듬어 주세요" />
-      <InfoBox tone="info" icon="verified-user" message="직접 확인한 날짜·시간·장소를 입력해 주세요. 고친 값은 원문과 따로 보관하고, 원문과 준비사항은 그대로 남아요." />
+      <InfoBox tone="info" icon="verified-user" message="일정 이름과 직접 확인한 날짜·시간·장소를 입력해 주세요. 고친 값은 원문과 따로 보관하고, 원문과 준비사항은 그대로 남아요." />
+      <TextField label="일정 이름" icon="edit" required value={title} onChangeText={setTitle} placeholder="예: MRI 검사" />
       <ScheduleDateField value={dateKey} onChange={setDateKey} />
       {dateKey && (initial.fields.date?.needs_review || initial.fields.date?.candidates?.length) ? (
         <Button label={confirmedDate ? '날짜 확인했어요' : '이 날짜가 맞아요'} icon={confirmedDate ? 'check-circle' : undefined}

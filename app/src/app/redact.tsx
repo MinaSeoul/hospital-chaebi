@@ -1,8 +1,9 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Image, PixelRatio, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Alert, BackHandler, Image, PixelRatio, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { AppText as Text } from '../components/AppText';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
+import { PrivacyProcessing } from '../components/DocumentProcessing';
 import { Badge } from '../components/Badge';
 import { StatusHero } from '../components/Blocks';
 import { Button } from '../components/Button';
@@ -138,26 +139,16 @@ export default function Redact() {
       if (mounted.current) setBlacking(false);
     }
   };
-  if (reading) return <View style={styles.fill}><View style={styles.overlay}>
-    <Badge label="안심 자동 가림 중" icon="security" tone="primary"/>
-    <StatusHero icon="verified-user" shape="square" title="가릴 정보를 찾고 있어요"
-      message={'주민등록번호, 이름, 바코드를\n찾아서 가릴게요'}/>
-    <ActivityIndicator size="large" color={colors.primary}/>
-    <Text style={styles.description}>{pages.filter(page => !isPageProcessing(page)).length}/{pages.length}장 확인 중</Text>
-    <View style={styles.safeCard}>
-      <Icon name="verified-user" size={24}/>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.safeTitle}>안심하고 이용하세요</Text>
-        <Text style={styles.description}>휴대폰 안에서 처리해요. 가리기 전 사진은 밖으로 나가지 않아요.</Text>
-      </View>
-    </View>
-  </View></View>;
+  if (reading) return <>
+    <Stack.Screen options={{ headerShown: false }}/>
+    <PrivacyProcessing progress={`${pages.filter(page => !isPageProcessing(page)).length}/${pages.length}장 확인 중`}/>
+  </>;
   const kinds = foundKinds(pages);
   const autoCount = pages.reduce((sum, page) => sum + page.masks.filter(mask => mask.kind !== 'stroke' && mask.source === 'automatic').length, 0);
   const cardWidth = Math.min(windowWidth, contentMaxWidth) - spacing.md * 2 - spacing.sm * 2;
   const imagesReady = pages.every(page => loaded.current.get(page.id) === page.source.uri);
   return <View style={styles.fill}>
-    <Stack.Screen options={{ gestureEnabled: !blacking, headerBackVisible: !blacking }}/>
+    <Stack.Screen options={{ headerShown: true, gestureEnabled: !blacking, headerBackVisible: !blacking }}/>
     <Screen scrollEnabled={!blacking}>
       <Text style={styles.title}>개인정보와 코드를{'\n'}가릴게요</Text>
       <Text style={styles.description}>분홍 점선 안에 가릴 정보가 들어갔는지 확인해 주세요.{'\n'}빠진 곳은 직접 가릴 수 있어요.</Text>
@@ -200,7 +191,6 @@ export default function Redact() {
       <Button label="검게 가리기" icon="shield" size="large" disabled={blacking || !imagesReady || !canFinalizePages(pages)} onPress={() => void blackOut()}/>
     </Screen>
     {blacking ? <View style={styles.overlay}>
-      <ActivityIndicator size="large" color={colors.primary}/>
       <StatusHero icon="shield" shape="square" title="검게 가리고 있어요"/>
       <Text style={styles.description}>가린 사진을 만들고 있어요</Text>
     </View> : null}
@@ -229,8 +219,6 @@ const styles = StyleSheet.create({
     pageHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs, paddingHorizontal: 4 },
     checkHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
     checkHintText: { color: colors.textSub, fontSize: fontSize.caption, lineHeight: 22 },
-    safeCard: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, alignSelf: 'stretch', padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.card },
-    safeTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: '800' },
     notice: { backgroundColor: colors.cautionBg, borderRadius: radius.card, padding: spacing.md },
     noticeText: { color: colors.caution, fontSize: fontSize.caption, lineHeight: 20 },
     pageCard: { backgroundColor: colors.card, borderRadius: 20, padding: spacing.sm, paddingTop: spacing.md, gap: spacing.sm },
