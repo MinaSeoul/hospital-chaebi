@@ -11,6 +11,7 @@ from .routers.plans import router as plans_router
 from .routers.documents import router as documents_router
 from .routers.operations import router as operations_router
 from .routers.speech import router as speech_router
+from .routers.plain import router as plain_router
 from .services.operations import OperationError
 from .services.plan_builder import HospitalMergeError
 
@@ -88,6 +89,7 @@ def create_app() -> FastAPI:
     application.include_router(documents_router, dependencies=[Depends(require_api_key)])
     application.include_router(operations_router, dependencies=[Depends(require_api_key)])
     application.include_router(speech_router, dependencies=[Depends(require_api_key)])
+    application.include_router(plain_router, dependencies=[Depends(require_api_key)])
 
     origins = [origin.strip() for origin in os.environ.get('CORS_ORIGINS', '').split(',') if origin.strip()]
     if origins:
