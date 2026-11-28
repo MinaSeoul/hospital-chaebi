@@ -92,6 +92,12 @@ class InstructionNormalizationTests(unittest.TestCase):
         self.assertEqual(checker.instruction_texts(combined), [SOURCE])
         self.assertEqual(checker.coalesce_instructions(combined, []), combined)
         raw[1]['category'] = 'medication'
+        combined = checker.coalesce_instructions(raw, [])
+        self.assertEqual(len(combined), 1)
+        self.assertEqual(combined[0]['category'], 'caution')
+        self.assertEqual(combined[0]['condition'], '검사 중 불편하면 / 가능하면')
+        self.assertEqual(checker.instruction_texts(combined), [SOURCE])
+        raw[1]['category'] = 'bring'
         self.assertEqual(checker.coalesce_instructions(raw, []), raw)
 
     def test_different_source_sets_are_not_merged_as_one_paragraph(self):

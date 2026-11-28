@@ -13,6 +13,9 @@ def instruction(lines, text, *, condition=None, mark=None, score=0.9, weak=None,
     if mark:
         ids.append(f'E{len(lines) + 1}')
         doc.pages[0].ocr_input['selection_marks'][0]['confidence'] = score
+        evidence = doc.pages[0].ocr_input['evidence']
+        y = evidence[len(lines) - 1]['bbox'][1]
+        evidence[-1]['bbox'] = [.05, y, .09, y + .04]
     out = model_output(doc_type='care_guide', events=[], contacts=[], instructions=[{
         'category': 'care', 'text': text, 'applies_to': None, 'condition': condition,
         'evidence_ids': ids, 'status': 'needs_review' if reason else 'extracted',

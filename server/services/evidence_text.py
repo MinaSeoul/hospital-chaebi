@@ -79,13 +79,26 @@ def instruction_headers(evidence: dict[str, 'EvidenceItem'], ids: list[str]) -> 
         return containing[0].table_position if len(containing) == 1 else None
 
     positions = {key: position(evidence[key]) for key in ids if evidence[key].kind != 'selection_mark'}
-    return frozenset(key for key, header in positions.items()
+    headers = {key for key, header in positions.items()
                      if header and header.kind == 'columnHeader'
-                     and _norm(evidence[key].text) in {'금식', '금식시간'}
+                     and _norm(evidence[key].text) in {
+                         '금식', '금식시간', '순서', '번호', '진료후절차', '가야할곳(위치)',
+                         '가셔야할곳', '위치', '장소', '준비사항', '주의사항', '안내사항',
+                     }
                      and any(body and body.table_id == header.table_id and body.kind != 'columnHeader'
                              and body.column == header.column and body.row > header.row
                              and same_image(evidence[key], evidence[other])
-                             for other, body in positions.items()))
+                             for other, body in positions.items())}
+    for key, body in positions.items():
+        if not body or body.kind == 'columnHeader' or not re.fullmatch(r'[0-9①-⑳]+', evidence[key].text.strip()):
+            continue
+        if any(h.table_position.kind == 'columnHeader' and _norm(h.text) in {'순서', '번호'}
+               and h.table_position.table_id == body.table_id and h.table_position.column == body.column
+               and h.table_position.row < body.row and same_image(h, evidence[key])
+               and not h.input_needs_review and not h.low_confidence_words
+               for h in cells):
+            headers.add(key)
+    return frozenset(headers)
 
 
 _CLOCK = r'(?:[01]?\d|2[0-3]):[0-5]\d'
@@ -102,6 +115,104 @@ def _selected_line(line, marks):
                and 0 <= box[0] - mark.bbox[2] <= 2 * height
                and box[1] - .25 * height <= (mark.bbox[1] + mark.bbox[3]) / 2 <= box[3] + .25 * height
                for mark in marks)
+
+
+def _choice_text(text):
+    return _norm(re.sub(r':(?:un)?selected:|[□☐☑☒■✓✔]', '', text))
+
+
+def _selection_column(mark, cells):
+    """Return the cell that confines a data-column checkbox."""
+    containing = [cell for cell in cells if _covered(mark, cell)]
+    if len(containing) != 1:
+        return None
+    cell = containing[0]
+    pos = cell.table_position
+    headers = [header for header in cells if header.table_position.table_id == pos.table_id
+               and header.table_position.column == pos.column and header.table_position.row < pos.row
+               and header.table_position.kind == 'columnHeader' and same_image(header, mark)]
+    if not headers:
+        return None
+    header = max(headers, key=lambda item: item.table_position.row)
+    if header.input_needs_review or header.low_confidence_words or not header.text.strip():
+        return None
+    if _norm(header.text) in {'선택', '선택여부', '체크', 'check', 'select', 'selection'}:
+        return None
+    return cell
+
+
+def selection_links(evidence):
+    """Map a selection mark to nearby text; geometry does not establish selection state."""
+    marks = [item for item in evidence.values() if item.kind == 'selection_mark' and _box(item)]
+    texts = [item for item in evidence.values() if item.kind in {'line', 'table_cell'}
+             and _box(item) and _choice_text(item.text)]
+    cells = [item for item in evidence.values() if item.kind == 'table_cell' and item.table_position and _box(item)]
+    links = {}
+    for mark in marks:
+        candidates = []
+        column = _selection_column(mark, cells)
+        mx = (mark.bbox[0] + mark.bbox[2]) / 2
+        my = (mark.bbox[1] + mark.bbox[3]) / 2
+        for text in texts:
+            if not same_image(mark, text):
+                continue
+            if column is not None and not _covered(text, column):
+                continue
+            left, top, right, bottom = text.bbox
+            height = bottom - top
+            gap = left - mark.bbox[2]
+            # A circle around a value or a large cell is not a leading checkbox.
+            if not (-.75 * height <= gap <= 2 * height
+                    and mx <= left + .75 * height
+                    and top - .2 * height <= my <= bottom + .2 * height
+                    and mark.bbox[2] - mark.bbox[0] <= 3 * height
+                    and .25 * height <= mark.bbox[3] - mark.bbox[1] <= 2 * height):
+                continue
+            # A single OCR line containing several choices cannot identify one option.
+            if any(other is not mark and same_image(other, text)
+                   and other.bbox[0] > mark.bbox[2]
+                   and other.bbox[0] < right
+                   and top <= (other.bbox[1] + other.bbox[3]) / 2 <= bottom
+                   for other in marks):
+                continue
+            if len(re.findall(r':(?:un)?selected:|[□☐☑☒]', text.text)) > 1:
+                continue
+            score = abs(my - (top + bottom) / 2) / height + max(0, gap) / height
+            candidates.append((score, text))
+        lines = [pair for pair in candidates if pair[1].kind == 'line']
+        candidates = sorted(lines or candidates, key=lambda pair: pair[0])
+        if not candidates:
+            links[mark.short_id] = ()
+            continue
+        score, closest = candidates[0]
+        if any(other_score - score < .25 and _choice_text(other.text) != _choice_text(closest.text)
+               for other_score, other in candidates[1:]):
+            links[mark.short_id] = ()
+            continue
+        links[mark.short_id] = tuple(item.short_id for item in texts
+                                    if item is closest or (_choice_text(item.text) == _choice_text(closest.text)
+                                    and (_covered(item, closest) or _covered(closest, item))))
+    return links
+
+
+def selection_supported(evidence, ids, threshold, *, quote=None, links=None):
+    if not ids or any(key not in evidence for key in ids):
+        return False
+    marks = [evidence[key] for key in ids if evidence[key].kind == 'selection_mark']
+    if not marks:
+        return False
+    links = selection_links(evidence) if links is None else links
+    quote = _choice_text(quote) if quote else None
+    for mark in marks:
+        score = mark.selection_confidence
+        if (mark.state != 'selected' or type(score) not in (float, int)
+                or not threshold <= score <= 1 or mark.input_needs_review):
+            return False
+        if not any(key in ids and (quote is None or _choice_text(evidence[key].text) in quote
+                                  or quote in _choice_text(evidence[key].text))
+                   for key in links.get(mark.short_id, ())):
+            return False
+    return True
 
 
 def _collapse_fasting_choices(items, texts, marks, quote):
@@ -124,14 +235,20 @@ def _collapse_fasting_choices(items, texts, marks, quote):
 
 
 def instruction_sources(evidence: dict[str, 'EvidenceItem'], ids: list[str], threshold: float,
-                        quote: str | None = None):
+                        quote: str | None = None, *, visual=False):
     items = [evidence[key] for key in ids]
     marks = [item for item in items if item.kind == 'selection_mark']
     selected = bool(marks) and all(item.state == 'selected' and item.selection_confidence is not None
                                   and threshold <= item.selection_confidence <= 1 for item in marks)
-    texts = {item.short_id: item.text for item in items if item.kind != 'selection_mark'}
+    def source_text(item):
+        return re.sub(r':(?:un)?selected:', '', item.text).strip() if visual else item.text
+
+    texts = {item.short_id: source_text(item) for item in items
+             if item.kind != 'selection_mark' and source_text(item)}
     for cell in (item for item in items if item.kind == 'table_cell'):
-        text = cell.text
+        text = source_text(cell)
+        if visual and not text:
+            continue
         if text.strip() == ':selected:' and selected:
             texts.pop(cell.short_id)
             continue
@@ -143,11 +260,27 @@ def instruction_sources(evidence: dict[str, 'EvidenceItem'], ids: list[str], thr
             texts[cell.short_id] = text
         lines = [item for item in items if item.kind == 'line' and _covered(item, cell)]
         lines.sort(key=lambda item: (item.bbox[1], item.bbox[0]))
-        if lines and _norm(''.join(item.text for item in lines)) == _norm(text):
+        if lines and (_norm(''.join(source_text(item) for item in lines)) == _norm(text)
+                      or any(_norm(source_text(line)) == _norm(text) for line in lines)):
             texts.pop(cell.short_id)
-    if selected and quote:
+        else:
+            # Keep the complete cell when a cited line covers only part of it.
+            # Its other conditions and choices must still pass text validation.
+            for line in lines:
+                if _norm(line.text) in _norm(text):
+                    texts.pop(line.short_id, None)
+    if selected and quote and not visual:
         _collapse_fasting_choices(items, texts, marks, quote)
     return [(key, texts[key]) for key in ids if key in texts]
+
+
+def cell_line_ids(evidence, cell):
+    """Textual containment for model citations, without asserting a selection."""
+    if cell.kind != 'table_cell' or not _box(cell):
+        return []
+    return [item.short_id for item in sorted(evidence.values(), key=lambda e: (
+        e.page, e.bbox[1] if _box(e) else 2, e.bbox[0] if _box(e) else 2))
+            if item.kind == 'line' and _covered(item, cell) and _norm(item.text) in _norm(cell.text)]
 
 
 def _follows(a, b):
@@ -160,13 +293,26 @@ def _follows(a, b):
             and abs(left[0] - right[0]) <= max(0.015, min(ah, bh)))
 
 
+def _inline_follows(a, b):
+    left, right = _box(a), _box(b)
+    if not left or not right or not same_image(a, b):
+        return False
+    ah, bh = left[3] - left[1], right[3] - right[1]
+    overlap = min(left[3], right[3]) - max(left[1], right[1])
+    return (0.4 <= ah / bh <= 2.5 and overlap >= .65 * min(ah, bh)
+            and 0 <= right[0] - left[2] <= 2 * min(ah, bh))
+
+
 def _between(a, b, other):
     box = _box(other)
     if not box or not same_image(a, other):
         return False
     center = (box[1] + box[3]) / 2
-    return ((a.bbox[1] + a.bbox[3]) / 2 < center < (b.bbox[1] + b.bbox[3]) / 2
-            and min(a.bbox[2], box[2]) > max(a.bbox[0], box[0]))
+    vertical = ((a.bbox[1] + a.bbox[3]) / 2 < center < (b.bbox[1] + b.bbox[3]) / 2
+                and min(a.bbox[2], box[2]) > max(a.bbox[0], box[0]))
+    horizontal = (a.bbox[2] <= (box[0] + box[2]) / 2 <= b.bbox[0]
+                  and min(a.bbox[3], b.bbox[3], box[3]) > max(a.bbox[1], b.bbox[1], box[1]))
+    return vertical or horizontal
 
 
 def _name_source_groups(evidence: dict[str, 'EvidenceItem'], ids: list[str]):
@@ -176,13 +322,21 @@ def _name_source_groups(evidence: dict[str, 'EvidenceItem'], ids: list[str]):
                    key=lambda item: (item.page, item.bbox[1], item.bbox[0]))
     all_lines = [item for item in evidence.values() if item.kind == 'line']
     cells = [item for item in evidence.values() if item.kind == 'table_cell']
+    # Centred wrapping need not share a left edge. Require the complete cell text.
+    for cell in cells:
+        contained = [line for line in lines if _covered(line, cell)]
+        if (len(contained) > 1 and not cell.input_needs_review
+                and _norm(''.join(line.text for line in contained)) == _norm(cell.text)):
+            groups.append((frozenset(line.short_id for line in contained),
+                           '\n'.join(line.text for line in contained)))
     memberships = {line.short_id: frozenset(cell.short_id for cell in cells if _covered(line, cell))
                    for line in lines}
     # A missing line, column change or ambiguous continuation breaks the quote.
     for first in lines:
         chain, current, keys = [first.text], first, {first.short_id}
         while True:
-            following = [item for item in lines if _follows(current, item)
+            following = [item for item in lines if item.short_id not in keys
+                         and (_follows(current, item) or _inline_follows(current, item))
                          and memberships[current.short_id] == memberships[item.short_id] and not any(
                 other.short_id not in {current.short_id, item.short_id} and _between(current, item, other)
                 for other in all_lines)]
@@ -201,22 +355,72 @@ def name_sources(evidence: dict[str, 'EvidenceItem'], ids: list[str]) -> list[st
 
 def exam_context_groups(evidence: dict[str, 'EvidenceItem'], ids: list[str], value: str,
                         threshold: float) -> list[frozenset[str]]:
-    """Require the complete exam name, allowing only an explicit field label."""
+    """Use a complete exam label or a plain guide title as target context."""
     sources = instruction_sources(evidence, ids, threshold)
     groups = [(frozenset([key]), text) for key, text in sources]
     groups += [group for group in _name_source_groups(evidence, [key for key, _ in sources])
                if len(group[0]) > 1]
     wanted = _norm(value)
-    return [keys for keys, text in groups
-            if re.sub(r'^(?:검사명|검사항목)[:：]', '', _norm(text)) == wanted]
+    def matches(keys, text):
+        label = re.sub(r'^(?:검사명|검사항목)[:：]', '', _norm(text))
+        if label == wanted:
+            return True
+        if any(evidence[key].handwritten or evidence[key].input_needs_review
+               or evidence[key].low_confidence_words for key in keys):
+            return False
+        for left, right in [('[', ']'), ('〈', '〉'), ('<', '>'), ('(', ')')]:
+            if label.startswith(left) and label.endswith(right):
+                label = label[1:-1]
+                break
+        return label in {wanted + '안내', wanted + '안내문'}
+    return [keys for keys, text in groups if matches(keys, text)]
+
+
+def location_context_groups(evidence: dict[str, 'EvidenceItem'], ids: list[str], value: str,
+                            threshold: float) -> list[frozenset[str]]:
+    """Only a complete, verified location can serve as target context."""
+    wanted = _norm(value)
+    return [frozenset([key]) for key, text in instruction_sources(evidence, ids, threshold)
+            if re.sub(r'^(?:장소|위치|검사장소|진료장소)[:：]', '', _norm(text)) == wanted]
+
+
+def _location_sources(evidence, ids):
+    """Join complete cells from adjacent location columns in one table row."""
+    cells = [e for e in evidence.values() if e.kind == 'table_cell' and e.table_position]
+    parts = []
+    for cell in cells:
+        pos = cell.table_position
+        if pos.kind == 'columnHeader' or cell.input_needs_review:
+            continue
+        lines = sorted((evidence[key] for key in ids if evidence[key].kind == 'line'
+                        and _covered(evidence[key], cell)), key=lambda e: (e.bbox[1], e.bbox[0]))
+        if not lines or _norm(''.join(e.text for e in lines)) != _norm(cell.text):
+            continue
+        headers = [h for h in cells if h.table_position.kind == 'columnHeader'
+                   and h.table_position.table_id == pos.table_id and h.table_position.column == pos.column
+                   and h.table_position.row < pos.row and same_image(h, cell)]
+        if (headers and all(not h.input_needs_review and not h.low_confidence_words
+                            and not h.handwritten
+                            and _norm(h.text) in {'위치', '장소', '가셔야할곳', '가야할곳', '검사장소'}
+                            for h in headers)):
+            parts.append(cell)
+    for left in parts:
+        for right in parts:
+            a, b = left.table_position, right.table_position
+            if (same_image(left, right) and a.table_id == b.table_id and a.row == b.row
+                    and b.column == a.column + 1):
+                yield left.text + '\n' + right.text
 
 
 def name_supported(evidence: dict[str, 'EvidenceItem'], ids: list[str], raw_text: str | None,
-                   value: str | None) -> bool:
+                   value: str | None, *, target: str | None = None) -> bool:
     quote = _norm(raw_text or value or '')
     if not quote or not value:
         return False
     wanted = _norm(value)
     same_name = re.sub(r'[()（）]', '', quote) == re.sub(r'[()（）]', '', wanted)
+    sources = name_sources(evidence, ids)
+    if target == 'location':
+        sources += list(_location_sources(evidence, ids))
     return any(quote in _norm(source) and (wanted in _norm(source) or same_name)
-               for source in name_sources(evidence, ids))
+               for source in sources)

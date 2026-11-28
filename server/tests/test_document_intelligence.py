@@ -10,7 +10,7 @@ from azure.core.pipeline.transport import AsyncHttpResponse, AsyncHttpTransport
 from requests.structures import CaseInsensitiveDict
 
 from server.services.document_intelligence import (
-    OcrNotConfigured, analyze_layout, error_details, layout_settings, user_error,
+    OcrNotConfigured, analyze_layout, analyze_read, error_details, layout_settings, user_error,
 )
 
 
@@ -126,14 +126,22 @@ class LayoutRetryTests(unittest.IsolatedAsyncioTestCase):
             'DI_ENDPOINT': 'https://example.cognitiveservices.azure.com/', 'DI_KEY': 'test-only-key',
         }))
 
-    async def run_sequence(self, responses):
+    async def run_sequence(self, responses, analyze=analyze_layout):
         self.transport = SequenceTransport(responses)
 
         def client(endpoint, credential, **kwargs):
             return SdkClient(endpoint, credential, transport=self.transport, polling_interval=0, **kwargs)
 
         with patch('server.services.document_intelligence.DocumentIntelligenceClient', side_effect=client):
-            return await analyze_layout(b'private-document')
+            return await analyze(b'private-document')
+
+    async def test_optional_read_does_not_retry_throttled_post_or_poll(self):
+        failure = (429, {'error': {'code': 'RateLimitExceeded'}}, {'Retry-After': '60'})
+        for responses, methods in [([failure], ['POST']), ([self.accepted,failure], ['POST','GET'])]:
+            with self.assertRaises(HttpResponseError):
+                await self.run_sequence(responses, analyze_read)
+            self.assertEqual([method for method, _ in self.transport.requests], methods)
+            self.assertTrue(self.transport.closed)
 
     async def test_post_throttle_respects_retry_after(self):
         result = await self.run_sequence([

@@ -15,7 +15,9 @@ from typing import Any
 
 from openai import APIConnectionError, APIError, APITimeoutError, OpenAI
 
-from .evidence_text import TablePosition, table_positions
+from .evidence_text import TablePosition, cell_line_ids, selection_links, table_positions
+from .ocr_recheck import confirmed_word
+from .reading_uncertainty import word_range
 
 
 logger = logging.getLogger(__name__)
@@ -87,6 +89,7 @@ class EvidenceItem:
     low_confidence_words: list[str] = field(default_factory=list)  # OCR이 자신 없는 글자
     input_needs_review: bool = False
     table_position: TablePosition | None = None
+    low_confidence_ranges: list[list[int] | None] = field(default_factory=list)
 
 
 @dataclass
@@ -96,6 +99,7 @@ class VisionResult:
     evidence: dict[str, EvidenceItem]
     usage: dict[str, int | None] = field(default_factory=dict)
     elapsed_seconds: float = 0.0
+    image_pages: list[int] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------- 출력 스키마
@@ -131,10 +135,20 @@ _FIELD = _obj({
     'status': _STATUS,
     'review_reason': _REASON,
     'candidates': _CANDIDATES,
+    'selection_ids': _IDS,
 })
 
 OUTPUT_SCHEMA = _obj({
     'doc_type': {'type': 'string', 'enum': DOC_TYPES},
+    'selections': {'type': 'array', 'items': _obj({
+        'id': {'type': 'string'},
+        'role': {'type': 'string', 'enum': ['choice', 'list_marker', 'emphasis', 'unclear']},
+        'state': {'type': 'string', 'enum': ['selected', 'unselected', 'not_applicable', 'unclear']},
+        'target_text': {'type': 'string'},
+        'evidence_ids': _IDS,
+        'group_id': _nullable('string'),
+        'cardinality': {'type': 'string', 'enum': ['single', 'multiple', 'none']},
+    })},
     'hospital': _FIELD,
     'events': {'type': 'array', 'items': _obj({
         'event_id': {'type': 'string'},
@@ -156,15 +170,20 @@ OUTPUT_SCHEMA = _obj({
             'status': _STATUS,
             'review_reason': _REASON,
             'candidates': _CANDIDATES,
+            'selection_ids': _IDS,
         })},
     })},
     'instructions': {'type': 'array', 'items': _obj({
         'category': {'type': 'string', 'enum': INSTRUCTION_CATEGORIES},
-        'text': {'type': 'string'},
         'applies_to': {'type': ['array', 'null'], 'items': {'type': 'string'}},
-        'condition': _nullable('string'),
-        'evidence_ids': _IDS,
+        'body_evidence_ids': _IDS,
+        'condition_evidence_ids': _IDS,
         'context_evidence_ids': _IDS,
+        'selection_evidence_ids': _IDS,
+        'selection_ids': _IDS,
+        'evidence_ids': _IDS,
+        'condition': _nullable('string'),
+        'text': {'type': 'string'},
         'status': _STATUS,
         'review_reason': _REASON,
     })},
@@ -200,22 +219,26 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
 9. 한 장에 예약이 여러 개면 events를 여러 개 만든다. event_id는 a1, a2, ... 순서로 붙인다. 다음 진료 예약은 kind="next_visit".
   a. basis는 명시된 예약이면 reservation, 환자별 검사표에서 선택된 시행 검사면 selected_exam, 불명확하면 unknown이다. basis_evidence_ids에는 그 판단을 입증하는 예약 제목·행 또는 선택표시와 검사명 근거를 함께 넣는다.
   b. 환자별 검사표의 '해야 할 검사', '검사 일정', '진료 당일 검사'에서 선택된 검사는 날짜·시각이 비어 있어도 각각 exam 일정으로 남긴다. 체크된 검사명을 instructions에만 넣고 events에서 빠뜨리지 않는다. 관련 금식·준비물·도착 안내는 그 검사에 연결한다. 공란 날짜는 null·incomplete이고, '진료 1주일 전' 같은 상대 날짜는 계산하지 않는다.
-  c. 예약 데스크로 가라는 절차, 검사명만 적힌 설명, 검사 후 생활 안내, 미선택 옵션은 예약 근거가 아니다. 선택표시가 OCR에 없거나 이미지와 다르면 선택된 것으로 보이는 검사 후보를 확인 필요로 남기고 확정하지 않는다. 같은 검사를 받기 위한 예약·수납 절차의 반복 설명만 중복으로 본다. '진료 당일 검사'와 '다음 검사/다음 진료 전 검사'처럼 시행 시점이 다르면 검사명이 같아도 events를 따로 만든다. 한 event의 basis_evidence_ids에 두 시점의 선택 행을 섞지 말고, 해당 시점·표 머리글도 포함한다. 준비사항은 같은 시점의 검사에만 연결한다.
+  c. 예약 데스크로 가라는 절차, 검사명만 적힌 설명, 검사 후 생활 안내, 미선택 옵션은 예약 근거가 아니다. 선택 여부는 이미지에서 판단하고 selections에 기록한다. 표시가 불명확하거나 서로 충돌할 때만 확인 필요로 남긴다. 같은 검사를 받기 위한 예약·수납 절차의 반복 설명만 중복으로 본다. '진료 당일 검사'와 '다음 검사/다음 진료 전 검사'처럼 시행 시점이 다르면 검사명이 같아도 events를 따로 만든다. 한 event의 basis_evidence_ids에 두 시점의 선택 행을 섞지 말고, 해당 시점·표 머리글도 포함한다. 준비사항은 같은 시점의 검사에만 연결한다.
 10. 일정 필드가 문서에 없으면 status="absent", value=null, raw_text=null, evidence_ids=[]. 단, 예약의 날짜가 없으면 status="needs_review", review_reason="incomplete", value=null로 남긴다. 칸은 있는데 가려져 있으면 masked, 잘려 있으면 cropped, 읽을 수 없으면 illegible.
 11. 준비사항 text는 요약하지 않고 원문 그대로 쓴다. 조건·예외·시점("오전 검사인 경우", "단, 소량의 물은 가능")을 빠뜨리지 않는다. 조건이 있으면 condition에도 조건 원문을 쓴다.
   a. 식사·목욕·활동·운동·상처 관리 등 생활 안내도 빠뜨리지 않고 category="care"로 담는다. 퇴원·검사 후 생활 안내는 다음 외래 예약의 준비사항과 구분해 applies_to=null로 둔다. 연결된 일정이 없다는 이유만으로 확인 필요를 붙이지 않는다. 원문과 선택 표시가 명확하면 extracted, 내용·선택·근거가 불명확하면 needs_review로 둔다. 생활 안내만 있어도 보존하고 날짜·기간을 새로 계산하지 않는다. 복약 지시의 조건·부정어·중단 여부는 원문 그대로 유지한다.
-  b. 선택형 생활 안내는 선택된 항목마다 따로 기록하고 선택표시와 해당 선택지 글자 근거를 함께 인용한다. 미선택 항목은 넣지 않는다. 표시가 모호하거나 OCR에 선택표시 근거가 없으면 needs_review로 남긴다. 다른 선택지의 선택표시를 빌려 확정하지 않는다. 같은 원문·조건·대상의 안내는 반복하지 않는다.
-  c. 안내의 evidence_ids에는 완전한 본문·조건·예외·선택표시 근거를 넣는다. applies_to 연결에 별도 검사명 근거가 필요한 경우에만 그 근거를 추가한다. 분류 제목이나 다른 행정 안내를 본문 근거에 끼워 넣지 않는다. 단, 적용 조건이 제목에 있으면 제목 전체를 함께 인용한다. 다른 행정 안내도 필요한 내용이면 원문 그대로 별도 항목에 보존한다. 본문을 온전히 담은 OCR 줄이 있으면 그 줄을 우선 인용한다. 같은 내용을 담은 큰 표 셀을 중복 인용하지 않는다. 다른 선택지·다른 항목·배경 글자가 섞인 셀 전체를 본문 근거로 대신 쓰지 않는다. 본문에 필요한 조건·예외·부정어를 빼거나, OCR과 다른 글자를 몰래 고치지 않는다. 이미지와 OCR이 다르거나 원문·선택이 불확실하면 needs_review로 남긴다.
-  d. context_evidence_ids는 evidence_ids의 부분집합이며, applies_to가 가리키는 일정의 검사명만 입증하는 근거 ID를 넣는다. 해당 event.fields.exam_name이 인용한 검사명과 정확히 같은 항목이어야 한다. 안내 본문·조건·금식·복약·시점·수량·부정어·예외·선택표시를 context로 옮겨 제외하지 않는다. 관련성이 불명확하거나 별도 대상 근거가 없으면 []로 둔다. 선택 안내는 고른 본문 줄과 실제 선택표시 ID를 evidence_ids에 함께 넣고, 미선택 또는 위치가 모호한 옵션은 확정하지 않는다.
+  b. 선택형 생활 안내는 선택된 항목마다 따로 기록하고 선택표시와 해당 선택지 글자 근거를 함께 인용한다. 미선택 항목은 넣지 않는다. 이미지에서 표시가 모호하면 needs_review로 남긴다. OCR 표시 근거 유무는 선택 판단 조건이 아니다. 다른 선택지의 선택표시를 빌려 확정하지 않는다. 같은 원문·조건·대상의 안내는 반복하지 않는다.
+  c. 안내의 evidence_ids에는 완전한 본문·조건·예외·선택표시 근거를 넣는다. applies_to 연결에 별도 검사명 근거가 필요한 경우에만 그 근거를 추가한다. 분류 제목이나 다른 행정 안내를 본문 근거에 끼워 넣지 않는다. 단, 적용 조건이 제목에 있으면 제목 전체를 함께 인용한다. 다른 행정 안내도 필요한 내용이면 원문 그대로 별도 항목에 보존한다. 본문을 온전히 담은 OCR 줄이 있으면 그 줄을 우선 인용한다. 같은 내용을 담은 큰 표 셀을 중복 인용하지 않는다. 다른 선택지·다른 항목·배경 글자가 섞인 셀 전체를 본문 근거로 대신 쓰지 않는다. 본문에 필요한 조건·예외·부정어를 빼거나, OCR과 다른 글자를 몰래 고치지 않는다. 숫자·조건·부정어 등 본문 글자가 이미지와 OCR에서 다르거나 읽기 불확실하면 needs_review로 남긴다. 선택표시 판정은 이미지에 따른다.
+  c-1. 표의 행·열·머리글과 포함 줄 정보는 인용 범위를 고르는 보조 자료다. 선택 여부나 임상 의미를 보증하지 않는다. 본문을 여러 안내로 나누어도 같은 줄의 조건·예외가 빠지면 안 된다. 같은 대상의 문장들이 한 표 칸에서 이어지면 한 안내로 원문 전체를 보존한다. 검사명이나 장소가 본문 줄에 섞여 분리할 수 없으면 그 줄 전체를 안내에 보존한다. 인쇄된 목록의 √·✔·□ 등 기호도 원문에 남긴다. 선택지의 체크와 인쇄 목록 기호를 구별할 수 없으면 확인 필요로 둔다.
+  d. 안내를 작성하기 전에 근거를 역할별로 나눈다. body_evidence_ids는 안내 본문 전체, condition_evidence_ids는 조건·예외가 있는 줄 전체, context_evidence_ids는 적용할 일정의 검사명·예약일·장소만 적힌 별도 근거, selection_evidence_ids는 관련 OCR 선택표시 ID다. evidence_ids는 이 네 목록의 합집합이며 중복 없이 넣는다. 본문 안에 조건이 있으면 같은 ID를 body와 condition에 함께 넣는다. 나머지 역할은 겹치지 않는다. 조건이 없으면 condition=null, condition_evidence_ids=[].
+  d-1. context는 해당 event의 검증 가능한 exam_name·date·location과 동일한 내용만 인용한다. 여러 일정에 연결하면 각 일정의 대상 근거를 모두 포함한다. 검사명·장소와 안내·조건이 같은 줄에 섞여 있으면 그 줄은 context가 아니라 body에 넣고 text에도 전체를 남긴다. 금식·복약·시점·수량·부정어·예외를 context로 빼지 않는다. 연결을 입증하지 못하면 applies_to=null, unclear_event_link로 둔다.
+  d-2. 본문은 인용한 OCR 줄을 온전히 읽고 복사한다. 줄 중간에서 다른 안내가 이어지면 가능한 한 연결된 문단 전체를 한 안내로 보존한다. 각 문장이 독립적이고 대상이 다를 때만 문장 끝에서 나누며, 문장별 원문 전체와 각 조건을 모두 보존한다. 인쇄 목록 기호는 보존한다. OCR이 붙인 :selected:/:unselected: 토큰은 본문 글자가 아니므로 복사하지 않는다. 같은 표 칸과 포함 줄은 중복 인용하지 않는다. 줄만 골라 인용할 때도 상위 칸의 조건·예외·선택지를 확인하고 필요한 줄을 모두 포함한다.
+  d-3. 선택·강조·목록 기호의 의미는 selections에 기록하고 해당 안내의 selection_ids에서 참조한다. selection_evidence_ids는 위치를 보여줄 OCR 표시 ID만 담으며 없어도 된다. 관계없는 인접 표시는 인용하지 않는다. condition은 원문 조건을 그대로 복사하고, text에도 조건·예외 전체를 남긴다.
 12. 준비사항 applies_to에는 해당 일정의 event_id를 넣는다. 어느 일정에 해당하는지 불명확하면 applies_to=null, status="needs_review", review_reason="unclear_event_link". 대상이 불명확한 메모를 모든 일정에 적용하지 않는다.
   a. 수납 방법·신분증 지참처럼 특정 검사와 무관한 문서 공통 행정 안내는 applies_to=null로 보존한다. 원문이 명확하면 연결 일정이 없다는 이유만으로 확인 필요로 만들지 않는다. 금식·복약·검사 준비·선택 항목의 대상이 불명확한 경우에는 이 예외를 적용하지 않는다.
 13. 체크·손글씨·수정 표시 (일정 필드와 시각의 candidates)
   a. 특별한 표시 없이 인쇄된 값 하나만 있으면 candidates는 빈 목록 []으로 둔다.
-  b. 체크박스·동그라미·✓로 여러 선택지 중 하나를 고른 경우: 고른 선택지만 value로 쓰고, candidates에 mark="checkbox"로 넣는다. 선택표시 근거(OCR '선택표시 후보: selected')와 선택지 글자 줄의 ID를 함께 인용한다. 체크가 둘 이상이거나 어느 것을 골랐는지 불확실하면 고른 것으로 보이는 선택지를 모두 candidates에 넣고 status="needs_review", review_reason="ambiguous".
+  b. 체크박스·동그라미·✓로 여러 선택지 중 하나를 고른 경우: 고른 선택지만 value로 쓰고, candidates에 mark="checkbox"로 넣는다. 선택지 글자 줄을 인용하고 selection_ids에 이미지에서 판독한 해당 선택의 ID를 연결한다. OCR 표시의 상태·점수는 선택을 확정하는 조건이 아니다. 체크가 둘 이상이거나 어느 것을 골랐는지 불확실하면 고른 것으로 보이는 선택지를 모두 candidates에 넣고 status="needs_review", review_reason="ambiguous".
   c. 인쇄 양식의 빈칸에 손으로 쓴 값: value로 쓰고 candidates에 mark="handwritten"으로 넣는다. OCR 줄에 '손글씨'로 표시돼 있으면 그 ID를 인용한다.
   d. 인쇄된 값에 줄을 긋거나 X를 치고 다른 값을 써 넣은 경우: 지운 값은 mark="crossed_out", 새로 쓴 값은 mark="handwritten"(또는 printed)으로 candidates에 모두 넣는다. value에는 새로 쓴 값을 넣고 status="needs_review", review_reason="conflict".
   e. 같은 항목에 서로 다른 값이 두 개 이상 보이면(예: 위아래에 서로 다른 시각) 모두 candidates에 넣고 status="needs_review", review_reason="conflict".
-  f. 손글씨·체크·형광펜이 이미지에는 보이는데 OCR 줄에 없으면, 그 내용을 쓰되 해당 근거 ID는 비우고 status="needs_review", review_reason="insufficient_evidence".
+  f. 이미지에서 읽힌 글자가 OCR 줄에 없으면, 그 내용을 쓰되 해당 근거 ID는 비우고 status="needs_review", review_reason="insufficient_evidence". 글자는 OCR에 있고 체크·동그라미·형광펜 위치만 없는 경우에는 글자 근거와 selections를 사용한다.
   g. 후보의 value도 날짜는 YYYY-MM-DD, 시각은 HH:MM으로 쓴다. 후보마다 근거 ID를 붙인다.
   h. 이미 인쇄된 날짜·시각 하나를 둘러싼 원, 밑줄, 형광펜은 강조이며 선택용 체크박스가 아니다. 여러 선택지 중 하나를 고르는 경우와 구분한다. 강조된 인쇄 값은 candidates=[] 또는 mark="printed"로 두고 글자 근거를 인용한다. OCR의 selected 표시도 원을 잘못 인식한 결과일 수 있으므로, 강조만 한 원을 선택 근거로 인용하지 않는다. 선택인지 강조인지 불명확하면 확인 필요로 남긴다.
 14. 문의처는 병원·부서 대표 번호만 넣는다. 환자 개인 연락처는 넣지 않는다.
@@ -226,7 +249,13 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
   d. 예약과 준비사항이 함께 있으면 예약 문서로 분류하고, 준비사항은 12번 규칙에 따라 연결한다.
   e. 예약 없이 퇴원·검사·수술 후 생활 안내만 있으면 doc_type="care_guide", events=[]로 둔다. 생활 안내·조건·문의처·근거는 보존하고 applies_to=null로 둔다. 퇴원일·문서 발행일·"검사 후 N일"로 예약을 만들지 않는다. 실제 외래 예약도 함께 있으면 예약 문서로 분류하되 생활 안내는 다음 외래에 연결하지 않는다.
   f. 진단서·결과지·영수증 등 예약이나 준비·생활 안내가 없는 문서는 doc_type="out_of_scope", events·instructions·contacts=[]로 둔다. 문서에서 병원명을 읽을 수 있으면 hospital은 채운다.
-16. OCR 필드 후보(커스텀 모델 결과)가 있으면 참고하되, 이미지·OCR 줄과 다르면 이미지·OCR 줄을 따른다."""
+16. OCR 필드 후보(커스텀 모델 결과)가 있으면 참고하되, 이미지·OCR 줄과 다르면 이미지·OCR 줄을 따른다.
+17. 선택표시는 이미지에서 먼저 판독한다. OCR은 글자·표·위치를 찾는 보조 자료이고, 표시 위치 후보가 없거나 인접 글자가 다르다는 이유로 needs_review로 바꾸지 않는다.
+  a. selections에는 실제 선택 체계, 인쇄 목록 기호, 강조를 구분해 기록한다. id는 S1, S2...이며 target_text에는 해당 문구를, evidence_ids에는 그 문구의 OCR 줄을 넣는다. 표시 위치 ID는 있으면 추가할 수 있다. 이미지가 없거나 표시가 가려져 판독할 수 없으면 role/state=unclear로 둔다.
+  b. role=choice일 때 state는 selected/unselected/unclear다. 같은 선택 그룹에는 같은 group_id를 쓰고, 하나만 고르는 장소·시각은 cardinality=single, 독립 검사·준비 항목들은 multiple이다. 선택된 항목뿐 아니라 같은 그룹의 미선택 항목도 기록한다. 실제로 하나만 골라야 하는 그룹에서 여러 개가 선택됐거나 어느 항목을 가리키는지 모호하면 확인 필요다.
+  c. 인쇄 네모·체크가 반복되는 제목이나 목록이면 list_marker/not_applicable, 이미 인쇄된 단일 값이나 일반 안내를 동그라미·밑줄·형광펜으로 강조했으면 emphasis/not_applicable이다. 이 두 역할의 group_id=null, cardinality=none이다. 여러 선택지 중 하나를 고르는 동그라미·밑줄과 구분한다. 형광펜만으로 새 검사 일정을 만들지 않는다.
+  d. 각 필드·시각·안내의 selection_ids에는 그 항목 자체에 적용되는 selections ID만 넣는다. 관련 표시가 없으면 []. 선택 검사 일정의 exam_name에는 해당 selected 관측을 반드시 연결한다. 다른 날짜·시각·장소나 다른 행의 선택 ID를 빌리지 않는다. choice의 target_text는 출력의 value/raw_text/text에 포함되는 선택지 문구로 적는다. 날짜와 시각을 함께 둘러싼 강조는 같은 emphasis를 두 필드에서 참조할 수 있다.
+  e. 선택된 값과 실제 예약·시행 근거만 events에 넣고 미선택 안내는 instructions에 넣지 않는다. 선택된 검사명이 같은 줄의 여러 선택지 중 하나여도 정확한 문구와 selections를 연결하면 확정할 수 있다. 다만 날짜 공란·불분명한 시각·조건·부정어·판독 불확실성은 별도로 검증한다."""
 
 
 def _short(text: str, limit: int = 400) -> str:
@@ -283,11 +312,13 @@ def collect_evidence(document: DocumentInput) -> dict[str, EvidenceItem]:
         for f in (ocr.get('field_extraction') or {}).get('fields') or []:
             for evidence_id in f.get('evidence_ids') or []:
                 fields[evidence_id] = f
-        weak: dict[str, list[str]] = {}
+        weak: dict[str, list[dict]] = {}
         for word in (ocr.get('quality') or {}).get('low_confidence_words') or []:
             if isinstance(word, dict) and isinstance(word.get('text'), str) and word['text'].strip():
+                if confirmed_word(word):
+                    continue
                 for evidence_id in word.get('evidence_ids') or []:
-                    weak.setdefault(evidence_id, []).append(word['text'].strip())
+                    weak.setdefault(evidence_id, []).append(word)
         for raw in ocr.get('evidence') or []:
             if not isinstance(raw, dict) or raw.get('kind') not in {'line', 'paragraph', 'content', 'table_cell', 'selection_mark', 'custom_field'}:
                 continue
@@ -303,7 +334,8 @@ def collect_evidence(document: DocumentInput) -> dict[str, EvidenceItem]:
                 handwritten=any(
                     isinstance(h, dict) and h.get('is_handwritten') is True for h in raw.get('style_hints') or []
                 ),
-                low_confidence_words=weak.get(source_id, []),
+                low_confidence_words=[word['text'].strip() for word in weak.get(source_id, [])],
+                low_confidence_ranges=[word_range(raw, word) for word in weak.get(source_id, [])],
                 input_needs_review=page.needs_review,
                 table_position=positions.get(source_id) if raw['kind'] == 'table_cell' else None,
             )
@@ -329,9 +361,11 @@ def collect_evidence(document: DocumentInput) -> dict[str, EvidenceItem]:
 
 def render_evidence(items: dict[str, EvidenceItem]) -> str:
     lines = []
+    links = selection_links(items)
     for item in items.values():
         if item.kind == 'selection_mark':
-            lines.append(f'{item.short_id} [p{item.page} OCR 선택표시 후보: {item.state}, 점수 {item.selection_confidence}]')
+            nearby = ', '.join(links.get(item.short_id, ())) or '연결 위치 불명확'
+            lines.append(f'{item.short_id} [p{item.page} 표시 위치 후보, 인접 글자: {nearby}]')
         elif item.kind == 'custom_field':
             lines.append(
                 f'{item.short_id} [p{item.page} OCR 필드 후보 {item.field_name}={item.field_value!r}] {_short(item.text)}'
@@ -339,7 +373,21 @@ def render_evidence(items: dict[str, EvidenceItem]) -> str:
         else:
             tag = '표 칸' if item.kind == 'table_cell' else '줄'
             hand = ', 손글씨' if item.handwritten else ''
-            lines.append(f'{item.short_id} [p{item.page} {tag}{hand}] {_short(item.text)}')
+            position = item.table_position
+            structure = ''
+            if position:
+                structure = f', 표 {position.table_id}, 행 {position.row}, 열 {position.column}'
+                if position.kind == 'columnHeader':
+                    structure += ', 머리글'
+            contained = cell_line_ids(items, item)
+            if contained:
+                structure += ', 포함 줄 ' + ', '.join(contained)
+            markers = [key for key, targets in links.items() if item.short_id in targets]
+            if markers:
+                structure += ', 관련 선택표시 후보 ' + ', '.join(markers)
+            # Full text is required to preserve trailing conditions in long cells.
+            text = item.text.replace(':selected:', '').replace(':unselected:', '')
+            lines.append(f'{item.short_id} [p{item.page} {tag}{hand}{structure}] {text}')
     return '\n'.join(lines) if lines else '(OCR 결과 없음: 이미지만 보고 판단하고, 모든 값은 needs_review로 둔다)'
 
 
@@ -440,6 +488,7 @@ def interpret_document(document: DocumentInput, client: OpenAI | None = None) ->
             'total_tokens': getattr(usage, 'total_tokens', None),
         },
         elapsed_seconds=round(elapsed, 2),
+        image_pages=[page.page for page in document.pages if page.image],
     )
     logger.info('Vision done document_id=%s seconds=%.2f tokens=%s',
                 document.document_id, elapsed, result.usage.get('total_tokens'))

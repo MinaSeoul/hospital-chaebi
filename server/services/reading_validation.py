@@ -1,0 +1,141 @@
+"""OCR uncertainty and custom-extraction scores for cited source text."""
+import re
+from dataclasses import dataclass
+
+from .evidence_text import overlapping_text
+from .evidence_validation import dates_for_quote
+from .reading_uncertainty import affects_quote, presentation_token
+from .validation_result import IssueKind
+from .vision import EvidenceItem
+
+REVIEW_THRESHOLD = 0.8
+_TIME = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
+_SPACES = re.compile(r'\s+')
+_CUSTOM_FIELD_TARGET = {
+    'appointment_date': 'date', 'department': 'department', 'exam_name': 'exam_name',
+    'location': 'location', 'appointment_time': 'appointment', 'arrival_time': 'arrive_by',
+}
+
+def _norm(text: str | None) -> str:
+    return _SPACES.sub('', text or '').casefold()
+
+def _digits(text: str | None) -> str:
+    return re.sub(r'\D', '', text or '')
+
+def _hhmm(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    if re.fullmatch(r'\d{1}:\d{2}', value):
+        value = '0' + value
+    if re.fullmatch(r'\d{2}:\d{2}:\d{2}', value):
+        value = value[:5]
+    return value if _TIME.fullmatch(value) else '__invalid__'
+
+
+class ReadingValidator:
+    def __init__(self, evidence):
+        self.evidence = evidence
+
+    def assess(self, ids, text, value=None, target=None, *, require_all=False, review_ids=None):
+        confidence = self.confidence(target, value)
+        reading_ids = [key for key in (ids if review_ids is None else review_ids)
+                       if self.evidence[key].kind != 'selection_mark']
+        weak = self.weak_text(ids, text, value, target, require_all=require_all)
+        independent = any(self.evidence[key].kind != 'custom_field'
+                          and not self.evidence[key].input_needs_review
+                          and _norm(text) and _norm(text) in _norm(self.evidence[key].text)
+                          for key in reading_ids) and not weak
+        return ReadingAssessment(
+            confidence=confidence,
+            incomplete=any(self.evidence[i].input_needs_review for i in reading_ids),
+            custom_low=confidence is not None and confidence < REVIEW_THRESHOLD and not independent,
+            weak_text=weak,
+        )
+
+    def apply_score(self, decision, ids, target, value, text):
+        assessment = self.assess(ids, text, value, target)
+        assessment.observe(decision, ids)
+        if decision.status != 'extracted':
+            return None
+        if assessment.incomplete:
+            decision.require(IssueKind.READING, 'source_incomplete', 'insufficient_evidence', ids)
+        elif assessment.custom_low:
+            decision.require(IssueKind.READING, 'custom_low_confidence', 'low_confidence', ids)
+        elif assessment.weak_text:
+            decision.require(IssueKind.READING, 'ocr_low_confidence', 'low_confidence', ids)
+        return assessment.confidence
+
+    def apply_text(self, decision, ids, text, *, require_all=False, review_ids=None):
+        assessment = self.assess(ids, text, require_all=require_all, review_ids=review_ids)
+        assessment.observe(decision, ids)
+        if assessment.incomplete:
+            decision.require(IssueKind.READING, 'source_incomplete', 'insufficient_evidence', ids, preserve_reason=True)
+        elif decision.status == 'extracted' and assessment.weak_text:
+            decision.require(IssueKind.READING, 'ocr_low_confidence', 'low_confidence', ids)
+
+    def confidence(self, target: str, value: str | None) -> float | None:
+        """같은 필드·같은 값을 커스텀 모델이 뽑았으면 그 실제 점수. 모델이 인용하지 않았어도 찾는다."""
+        if value is None:
+            return None
+        for item in self.evidence.values():
+            if item.kind != 'custom_field' or _CUSTOM_FIELD_TARGET.get(item.field_name or '') != target:
+                continue
+            candidate = item.field_value
+            if target in {'appointment', 'arrive_by'}:
+                candidate = _hhmm(candidate)
+            if item.confidence is not None and _norm(candidate) == _norm(value):
+                return item.confidence
+        return None
+
+    def weak_text(self, ids: list[str], text: str | None, value: str | None = None,
+                  target: str | None = None, *, require_all: bool = False) -> bool:
+        """값을 입증하는 원문을 기준으로 단어 경고를 확인한다."""
+        haystack = _norm(text)
+        if not haystack:
+            return False
+        textual = [self.evidence[i] for i in ids if self.evidence[i].kind != 'selection_mark']
+        value_text = _norm(value)
+        reading_text = haystack
+        labels = {'hospital': ('병원명', '의료기관명'), 'department': ('진료과', '진료과명'),
+                  'exam_name': ('검사명', '검사종류'), 'location': ('장소', '검사장소', '진료장소')}
+        if value_text and target in labels and haystack.endswith(value_text):
+            prefix = haystack[:-len(value_text)].rstrip(':：')
+            if prefix in labels[target]:
+                reading_text = value_text
+
+        def weak(item: EvidenceItem) -> bool:
+            return any((_norm(word) in reading_text or (value_text and _norm(word) in value_text)
+                       or (value and re.fullmatch(r'[\d\s년월일시분:./()-]+', word)
+                       and _digits(word) and _digits(word) in _digits(value)))
+                       and affects_quote(item, index, word, reading_text)
+                       for index, word in enumerate(item.low_confidence_words) if _norm(word)
+                       and not re.fullmatch(r'[※®©♡♥]+', _norm(word))
+                       and not (require_all and presentation_token(item, word)))
+        if require_all:
+            return any(weak(item) for item in textual)
+        supporting = [item for item in textual if haystack in _norm(item.text)]
+        if target == 'date' and value:
+            supporting = [item for item in supporting if dates_for_quote(item.text, text) == {value}]
+        elif target in {'hospital', 'department', 'exam_name', 'location'} and value_text:
+            supporting = [item for item in supporting if value_text in _norm(item.text)]
+        if supporting:
+            # 같은 문구가 선명하게 반복된 경우, 흐린 로고까지 함께 인용해도 값을 지우지 않는다.
+            return all(weak(item) or any(weak(other) and overlapping_text(item, other)
+                                       for other in textual if other is not item) for item in supporting)
+        return any(weak(item) for item in textual)
+
+
+@dataclass(frozen=True)
+class ReadingAssessment:
+    confidence: float | None
+    incomplete: bool
+    custom_low: bool
+    weak_text: bool
+
+    def observe(self, decision, ids):
+        for failed, code in ((self.incomplete, 'source_incomplete'),
+                             (self.custom_low, 'custom_low_confidence'),
+                             (self.weak_text, 'ocr_low_confidence')):
+            if failed:
+                decision.observe(IssueKind.READING, code, ids)

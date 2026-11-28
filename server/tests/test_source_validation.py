@@ -7,6 +7,36 @@ from server.services.evidence_validation import times_in
 
 
 class SourceValidationTests(unittest.TestCase):
+    def test_field_label_in_full_quote_does_not_make_the_value_uncertain(self):
+        out = model_output()
+        out['events'][0]['fields']['location']['raw_text'] = '장소: 본관 2층 내과 접수'
+        location = plan_from((document(weak={4:'장소'}), out))['events'][0]['fields']['location']
+        self.assertFalse(location['needs_review'])
+        location = plan_from((document(weak={4:'층'}), out))['events'][0]['fields']['location']
+        self.assertEqual(location['review_reason'], 'low_confidence')
+
+    def test_only_explicit_labels_can_be_excluded_from_reading_check(self):
+        doc, out = document(weak={4:'아닌'}), model_output()
+        text = '오전 검사가 아닌 경우 본관 2층 내과 접수'
+        doc.pages[0].ocr_input['evidence'][3]['text'] = text
+        out['events'][0]['fields']['location']['raw_text'] = text
+        self.assertTrue(plan_from((doc, out))['events'][0]['fields']['location']['needs_review'])
+
+    def test_decorative_marker_does_not_hide_real_uncertainty_or_change_instruction(self):
+        for symbol, review in [('※',False),('♡',False),('X',True),('○',True),('✓',True),('−',True)]:
+            doc, out = document(weak={5:symbol}), model_output()
+            text = symbol + ' 준비물: 예약 안내문을 가져오세요.'
+            doc.pages[0].ocr_input['evidence'][4]['text'] = text
+            out['instructions'][0]['text'] = text
+            item = plan_from((doc,out))['instructions'][0]
+            self.assertEqual(item['needs_review'], review, symbol)
+            self.assertEqual(item['text'], text)
+
+    def test_repeated_character_in_label_and_value_still_requires_review(self):
+        doc, out = document(weak={3:'과'}), model_output()
+        out['events'][0]['fields']['department']['raw_text'] = '진료과: 내과'
+        self.assertTrue(plan_from((doc,out))['events'][0]['fields']['department']['needs_review'])
+
     def test_unselected_checkbox_cannot_prove_a_location(self):
         out = model_output()
         out['events'][0]['fields']['location'] = field('없는 장소', '없는 장소', ['E7'],
