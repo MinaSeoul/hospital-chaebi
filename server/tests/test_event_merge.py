@@ -1,6 +1,6 @@
 import unittest
 
-from server.services.event_merge import same_event
+from server.services.event_merge import merge_contacts, merge_events, same_event
 from server.tests.test_plans import ABSENT, document, field, model_output, plan_from
 
 
@@ -23,6 +23,86 @@ def visit(doc_id, *, day='25', time_raw='오전 9시 30분', start='09:30', dept
                        'evidence_ids': ['E5'], 'status': 'extracted', 'review_reason': None}],
     )
     return document(doc_id, lines=lines), out
+
+
+def meta(ids, reason=None, candidates=None):
+    item = {'confidence': None, 'status': 'needs_review' if reason else 'extracted', 'evidence_ids': ids,
+            'needs_review': bool(reason), 'review_reason': reason}
+    if candidates is not None:
+        item['candidates'] = candidates
+    return item
+
+
+def cand(value, mark, ids):
+    return {'value': value, 'raw_text': value, 'mark': mark, 'evidence_ids': ids}
+
+
+def slot(start, end=None, ids=('t',), **kwargs):
+    return {'kind': 'appointment', 'start': start, 'end': end, **meta(list(ids), **kwargs)}
+
+
+def event(event_id, *, location=None, times=(), department='내과'):
+    fields = {'date': {'value': '2026-11-25', **meta([f'{event_id}d'])},
+              'department': {'value': department, **meta([f'{event_id}p'])}}
+    if location is not None:
+        fields['location'] = location
+    return {'event_id': event_id, 'kind': 'clinic', 'fields': fields, 'times': list(times)}
+
+
+def merge_two(a, b):
+    events, _ = merge_events([a, b], [], {a['event_id']: 0, b['event_id']: 1})
+    return events
+
+
+class ReviewRegressionTests(unittest.TestCase):
+    def test_time_candidates_on_one_side_do_not_break_the_plan(self):
+        handwritten = slot('09:30', ids=['a'], candidates=[cand('09:30', 'handwritten', ['a'])])
+        events = merge_two(event('a1', times=[handwritten]), event('a2', times=[slot('09:30', ids=['b'])]))
+        self.assertEqual(len(events), 1)
+        time = events[0]['times'][0]
+        self.assertEqual([(c['value'], c['mark']) for c in time['candidates']], [('09:30', 'handwritten')])
+        self.assertEqual(time['candidates'][0]['evidence_ids'], ['a', 'b'])
+
+    def test_unread_side_with_competing_candidates_keeps_review(self):
+        unclear = {'value': None, **meta(['a'], 'conflict', [cand('본관 2층', 'printed', ['a']),
+                                                               cand('신관 1층', 'handwritten', ['a'])])}
+        events = merge_two(event('a1', location=unclear),
+                           event('a2', location={'value': '본관 2층', **meta(['b'])}))
+        location = events[0]['fields']['location']
+        self.assertIsNone(location['value'])
+        self.assertEqual(location['review_reason'], 'conflict')
+        self.assertEqual({c['value'] for c in location['candidates']}, {'본관 2층', '신관 1층'})
+
+    def test_unread_side_without_candidates_is_filled_from_the_other_document(self):
+        events = merge_two(event('a1', location={'value': None, **meta([], 'illegible')}),
+                           event('a2', location={'value': '본관 2층', **meta(['b'])}))
+        location = events[0]['fields']['location']
+        self.assertEqual(location['value'], '본관 2층')
+        self.assertFalse(location['needs_review'])
+
+    def test_same_start_is_one_slot_and_missing_end_is_filled(self):
+        events = merge_two(event('a1', times=[slot('09:30', '10:00')]), event('a2', times=[slot('09:30')]))
+        self.assertEqual([(t['start'], t['end']) for t in events[0]['times']], [('09:30', '10:00')])
+
+    def test_different_end_for_same_start_needs_review(self):
+        events = merge_two(event('a1', times=[slot('09:30', '10:00')]),
+                           event('a2', times=[slot('09:30', '10:30')]))
+        time = events[0]['times'][0]
+        self.assertEqual((time['start'], time['end'], time['review_reason']), ('09:30', None, 'conflict'))
+
+    def test_same_value_with_and_without_candidates_is_listed_once(self):
+        left = {'value': '내과', **meta(['a'], candidates=[cand('내과', 'handwritten', ['a'])])}
+        a, b = event('a1'), event('a2')
+        a['fields']['department'] = left
+        events = merge_two(a, b)
+        self.assertEqual([(c['value'], c['mark']) for c in events[0]['fields']['department']['candidates']],
+                         [('내과', 'handwritten')])
+
+    def test_contacts_without_numbers_are_compared_by_text(self):
+        contacts = [{'label': '문의처', 'value': '홈페이지 참조', **meta(['a'])},
+                    {'label': '문의처', 'value': '원무과 방문', **meta(['b'])},
+                    {'label': '문의처', 'value': '원무과  방문', **meta(['c'])}]
+        self.assertEqual([c['value'] for c in merge_contacts(contacts)], ['홈페이지 참조', '원무과 방문'])
 
 
 class SameEventRuleTests(unittest.TestCase):

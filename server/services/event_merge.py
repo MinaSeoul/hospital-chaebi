@@ -76,34 +76,69 @@ def _as_candidate(value: str, evidence_ids: list[str]) -> dict:
     return {'value': value, 'raw_text': None, 'mark': 'unknown', 'evidence_ids': list(evidence_ids)}
 
 
+def _same_candidate(a: dict, b: dict) -> bool:
+    if a['value'] is None or b['value'] is None:
+        return a['value'] is None and b['value'] is None and _key(a['raw_text']) == _key(b['raw_text'])
+    return _key(a['value']) == _key(b['value']) and (a['mark'] == b['mark'] or 'unknown' in (a['mark'], b['mark']))
+
+
 def _merge_candidates(*items: dict) -> list[dict]:
     merged: list[dict] = []
     for item in items:
         for candidate in item.get('candidates') or [_as_candidate(item['value'], item['evidence_ids'])]:
             if candidate['value'] is None and not candidate['raw_text']:
                 continue
-            same = next((c for c in merged if _key(c['value']) == _key(candidate['value'])
-                         and c['mark'] == candidate['mark']), None)
+            same = next((c for c in merged if _same_candidate(c, candidate)), None)
             if same:
                 same['evidence_ids'] = _union(same['evidence_ids'], candidate['evidence_ids'])
+                if same['mark'] == 'unknown' and candidate['mark'] != 'unknown':
+                    same.update(mark=candidate['mark'], raw_text=candidate['raw_text'])
             else:
                 merged.append({**candidate, 'evidence_ids': list(candidate['evidence_ids'])})
+    return merged
+
+
+def _time_item(time: dict) -> dict:
+    return {'value': time['start'], 'evidence_ids': time['evidence_ids'], 'candidates': time.get('candidates')}
+
+
+def _set_conflict(target: dict, candidates: list[dict], value_key: str) -> None:
+    target.update(status='needs_review', needs_review=True, review_reason='conflict', candidates=candidates)
+    target[value_key] = None
+
+
+def _fill_from(read: dict, unread: dict, value_key: str, as_item) -> dict:
+    merged = dict(read)
+    merged['evidence_ids'] = _union(read['evidence_ids'], unread['evidence_ids'])
+    if not unread.get('candidates'):
+        return merged
+    candidates = _merge_candidates(as_item(read), as_item(unread))
+    if any(c['value'] is not None and _key(c['value']) != _key(read[value_key]) for c in candidates):
+        _set_conflict(merged, candidates, value_key)
+    else:
+        merged['candidates'] = candidates
     return merged
 
 
 def _merge_field(a: dict | None, b: dict | None) -> dict | None:
     if a is None or b is None:
         return a or b
+    if a['value'] is None and b['value'] is None:
+        merged = dict(a)
+        _merge_meta(merged, a, b)
+        if a.get('candidates') or b.get('candidates'):
+            merged['candidates'] = _merge_candidates(a, b)
+        return merged
     if a['value'] is None or b['value'] is None:
-        return dict(a if a['value'] is not None else b)
+        read, unread = (a, b) if a['value'] is not None else (b, a)
+        return _fill_from(read, unread, 'value', lambda item: item)
     merged = dict(a)
     _merge_meta(merged, a, b)
     if _key(a['value']) == _key(b['value']):
         if a.get('candidates') or b.get('candidates'):
             merged['candidates'] = _merge_candidates(a, b)
         return merged
-    merged.update(value=None, status='needs_review', needs_review=True, review_reason='conflict',
-                  candidates=_merge_candidates(a, b))
+    _set_conflict(merged, _merge_candidates(a, b), 'value')
     return merged
 
 
@@ -111,16 +146,22 @@ def _merge_times(a: list[dict], b: list[dict]) -> list[dict]:
     times = [dict(t) for t in a]
     for incoming in b:
         same = next((t for t in times if t['kind'] == incoming['kind'] and t['start']
-                     and t['start'] == incoming['start'] and t['end'] == incoming['end']), None)
+                     and t['start'] == incoming['start']), None)
         if same:
-            candidates = _merge_candidates(same, incoming) if same.get('candidates') or incoming.get('candidates') else None
+            ends = {e for e in (same['end'], incoming['end']) if e}
+            if same.get('candidates') or incoming.get('candidates'):
+                same['candidates'] = _merge_candidates(_time_item(same), _time_item(incoming))
             _merge_meta(same, same, incoming)
-            if candidates:
-                same['candidates'] = candidates
+            if len(ends) > 1:
+                same.update(end=None, status='needs_review', needs_review=True, review_reason='conflict')
+            else:
+                same['end'] = next(iter(ends), None)
             continue
         unread = next((i for i, t in enumerate(times) if t['kind'] == incoming['kind'] and not t['start']), None)
         if unread is not None and incoming['start']:
-            times[unread] = dict(incoming)
+            times[unread] = _fill_from(incoming, times[unread], 'start', _time_item)
+            if times[unread]['start'] is None:
+                times[unread]['end'] = None
         elif incoming['start'] or not any(t['kind'] == incoming['kind'] for t in times):
             times.append(dict(incoming))
     return times
@@ -222,12 +263,16 @@ def merge_events(events: list[dict], instructions: list[dict],
     return kept, _merge_instructions(instructions, renamed)
 
 
+def _contact_key(value: str) -> str:
+    digits = ''.join(ch for ch in value if ch.isdigit())
+    return digits or _key(value)
+
+
 def merge_contacts(contacts: list[dict]) -> list[dict]:
     merged: list[dict] = []
     for item in contacts:
-        digits = ''.join(ch for ch in item['value'] if ch.isdigit())
         same = next((m for m in merged if _key(m['label']) == _key(item['label'])
-                     and ''.join(ch for ch in m['value'] if ch.isdigit()) == digits), None)
+                     and _contact_key(m['value']) == _contact_key(item['value'])), None)
         if same:
             _merge_meta(same, same, item)
         else:
