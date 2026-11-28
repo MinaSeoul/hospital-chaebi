@@ -18,7 +18,8 @@ python eval/score.py --events data/eval/events.csv --docs data/eval/docs.csv `
 | `--docs` | 평가시트 ① 문서별 시트 CSV (범위, 용도, 확인 상태). 없으면 확인 상태·용도·문서 판별은 쓰지 않는다 |
 | `--variant 이름=폴더` | 비교군마다 `{문서ID}.plan.json`을 모은 폴더. 여러 번 지정하고 지정한 순서로 열이 나온다 |
 | `--usage` | 채점할 용도(`dev`, `test` 등). 여러 번 지정 가능. 기본은 전체 |
-| `--include-unconfirmed` | 확인 상태가 `확정`이 아닌 문서도 채점 |
+| `--include-unconfirmed` | 확인 상태가 확정이 아닌 문서도 채점 |
+| `--confirmed-status` | 확정으로 보는 확인 상태 값. 여러 번 지정 가능. 기본은 `확정`, `확인` (현재 평가시트는 `확인`/`미확인`을 씀) |
 | `--allow-problems` | 정답 시트에 형식 오류가 있어도 그 문서만 빼고 채점 (기본은 오류를 보여 주고 중단) |
 
 `data/`는 git에서 제외되어 있다. 정답과 실행 결과는 그 아래에 둔다.
@@ -29,6 +30,14 @@ python eval/score.py --events data/eval/events.csv --docs data/eval/docs.csv `
 - 빈 값 표기는 5종뿐이다: `-`(원래 없음), 빈칸, `가림`, `잘림`, `판독불가`
 - ①문서별 시트 열: `문서ID`, `범위`(진료예약·검사예약·범위밖), `용도`, `확인 상태`
 - 예측: 문서 1건 = `VisitPlan` JSON 1개. 확인 표시(`needs_review`)를 내지 않는 출력(A)은 값이 있으면 확정으로 본다.
+
+## 시나리오별 건수 (채점이 아니라 정답 시트의 구성 확인)
+
+```powershell
+python eval/scenario_counts.py --events data/eval/events.csv --docs data/eval/docs.csv --out data/eval/scenario_counts.md
+```
+
+범위·문서 형태·손글씨·촬영 조건·확인 상태와 그 교차, 문서당 일정 수, 시각 필드별 정답 상태(값/없음/가림 등), 금식·복약 안내가 있는 문서 수를 센다. 일정이 없는 문서와 문서 시트에 없는 문서ID도 알려 준다.
 
 ## 결과 파일
 

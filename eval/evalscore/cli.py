@@ -13,7 +13,8 @@ from .plans import load_plans
 from .report import summary_markdown, write_outputs
 from .truth import build_truth
 
-CONFIRMED = '확정'
+# 평가시트의 확인 상태 값: 현재 시트는 '확인'/'미확인'을 쓰고, 설계서에는 '확정'이 있다.
+CONFIRMED_STATUSES = ('확정', '확인')
 
 
 def _sha256(path: Path) -> str:
@@ -45,6 +46,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument('--out', required=True, type=Path, help='결과 폴더')
     parser.add_argument('--usage', action='append', help='채점할 용도(dev, test 등). 여러 번 지정. 기본은 전체')
     parser.add_argument('--include-unconfirmed', action='store_true', help='확인 상태가 확정이 아닌 문서도 채점')
+    parser.add_argument('--confirmed-status', action='append', metavar='값',
+                        help='확정으로 보는 확인 상태 값. 여러 번 지정. 기본: 확정, 확인')
     parser.add_argument('--allow-problems', action='store_true', help='정답 시트에 문제가 있어도 그 문서만 빼고 채점')
     return parser
 
@@ -54,6 +57,7 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(encoding='utf-8')
     args = build_parser().parse_args(argv)
     docs, problems = build_truth(args.events, args.docs)
+    confirmed_values = tuple(args.confirmed_status or CONFIRMED_STATUSES)
 
     problem_docs = {p.doc_id for p in problems}
     if problems:
@@ -68,7 +72,7 @@ def main(argv=None) -> int:
     for doc_id, doc in docs.items():
         if doc_id in problem_docs:
             continue
-        if args.docs and not args.include_unconfirmed and doc.confirm_status != CONFIRMED:
+        if args.docs and not args.include_unconfirmed and doc.confirm_status not in confirmed_values:
             excluded['확인 상태가 확정이 아님'] = excluded.get('확인 상태가 확정이 아님', 0) + 1
             continue
         if args.usage and doc.usage not in args.usage:
@@ -99,7 +103,7 @@ def main(argv=None) -> int:
         'python': platform.python_version(),
         'events_csv': {'path': str(args.events), 'sha256': _sha256(args.events)},
         'docs_csv': {'path': str(args.docs), 'sha256': _sha256(args.docs)} if args.docs else None,
-        'usage': args.usage, 'include_unconfirmed': args.include_unconfirmed,
+        'usage': args.usage, 'include_unconfirmed': args.include_unconfirmed, 'confirmed_statuses': list(confirmed_values),
         'documents': len(selected), 'excluded': excluded, 'variants': variant_info, 'written': written,
     }
     (args.out / 'run.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')

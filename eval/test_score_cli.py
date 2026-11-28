@@ -118,6 +118,16 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertNotIn('D5', {c['doc_id'] for c in self.read_cases()})
 
+    def test_evaluation_sheet_confirm_value_counts_as_confirmed_and_can_be_overridden(self):
+        (self.root / 'docs.csv').write_text(
+            '문서ID,범위,용도,확인 상태\nD1,진료예약,dev,확인\nD3,검사예약,dev,미확인\n', encoding='utf-8-sig')
+        self.run_cli()
+        self.assertEqual({c['doc_id'] for c in self.read_cases()}, {'D1'})
+        manifest = json.loads((self.root / 'out' / 'run.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['confirmed_statuses'], ['확정', '확인'])
+        code, _ = self.run_cli('--confirmed-status', '확정')
+        self.assertEqual(code, 2)  # 확정만 허용하면 채점할 문서가 없다
+
     def test_nothing_to_score_is_an_error(self):
         code, output = self.run_cli(usage='nonexistent')
         self.assertEqual(code, 2)
