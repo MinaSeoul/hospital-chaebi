@@ -454,11 +454,11 @@ export default function RedactComplete() {
         <Button label="안내문 다시 찍기" icon="photo-camera" variant="outline" onPress={() => void startOver('/upload')} />
         <Button label="일정 직접 입력하기" icon="edit-calendar" variant="outline" onPress={() => void startOver('/add')} />
       </> : <>
-        <PageTitle eyebrow={<Badge label="안심 보호 완료" icon="verified-user" tone="success"/>}
+        <PageTitle eyebrow={<Badge label="보내기 전 확인" icon="verified-user" tone="neutral"/>}
           title={'개인정보를 가렸어요'} subtitle={'가려진 사진으로 병원 일정을 분석할게요.\n보내기 전에 한 번 더 확인해 주세요.'}/>
         {visiblePreviews.map((uri, index) => (<View key={uri} style={styles.previewCard}>
           <View style={styles.previewHead}>
-            <Badge label="최종 가림 완료" icon="check-circle" tone="success"/>
+            <Badge label="가린 사진" icon="check-circle" tone="success"/>
             <Badge label={`총 ${visiblePreviews.length}장 중 ${index + 1}번째`} tone="neutral"/>
           </View>
           <Image source={{ uri }} style={styles.preview} resizeMode="contain" accessibilityLabel={`${index + 1}장째 가린 사진`}/>

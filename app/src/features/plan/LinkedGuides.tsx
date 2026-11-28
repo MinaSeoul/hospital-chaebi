@@ -7,6 +7,8 @@ import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
 import { useScheduleStore, linkGuide } from '../schedule/scheduleStore';
 import { useChecklist } from '../checklist/checklistStore';
+import { linkedGuideInstructions } from './viewModel';
+import { SourceEvidence } from './SourceEvidence';
 import { Checklist } from './Checklist';
 import { usePlanView } from './usePlanView';
 import { colors, radius, shadow, spacing, typo } from '../../theme';
@@ -17,9 +19,11 @@ function Guide({ id }: { id: string }) {
   const { view } = usePlanView(id);
   const { isDone, toggleDone } = useChecklist(id);
   const name = view?.hospital ? `${view.hospital} 준비 안내` : '준비 안내';
-  const count = view?.unlinkedInstructions.length ?? 0;
+  const instructions = view ? linkedGuideInstructions(view) : [];
+  const count = instructions.length;
   return <>
-    {view && count > 0 ? <Checklist title="연결한 안내문의 준비사항" items={view.unlinkedInstructions} isDone={isDone} onToggle={toggleDone} /> : null}
+    {view && count > 0 ? <Checklist title="연결한 안내문의 준비사항" items={instructions} isDone={isDone} onToggle={toggleDone} /> : null}
+    {view && instructions.some(item => item.review.needsReview || item.referenceTitle) ? <SourceEvidence planId={id} evidence={instructions.flatMap(item => item.evidence)} /> : null}
     <SectionHeader title="연결된 안내문" right="1장" />
     <View style={styles.card}>
       <View style={styles.icon}><Icon name="description" size={28} /></View>

@@ -46,17 +46,17 @@ export function EventHero({
 
       <View style={styles.rows}>
         <IconRow icon="calendar-today" size="heading" strong tone={whenReview ? 'caution' : 'default'}>
-          {when}{whenReview && event.dateText ? ' · 확인 필요' : ''}
+          {when}{whenReview && event.dateText ? ' · 내용 확인' : ''}
         </IconRow>
         {event.times.slice(1).map((t, idx) => (
           <IconRow key={`${t.label}-${idx}`} icon="schedule" tone={t.review.needsReview || !t.text ? 'caution' : 'default'}>
-            {t.label} {t.text ?? '확인 필요'}{t.review.needsReview && t.text ? ' · 확인 필요' : ''}
+            {t.label} {t.text ?? '확인 필요'}{t.review.needsReview && t.text ? ' · 내용 확인' : ''}
           </IconRow>
         ))}
         {event.details.map((d) => (
           <IconRow key={d.label} icon={d.label === '장소' ? 'place' : 'medical-services'}
             tone={d.review.needsReview || !d.text ? 'caution' : d.label === '장소' ? 'default' : 'sub'}>
-            {d.label === '장소' ? '' : `${d.label}: `}{d.text ?? '확인이 필요해요'}{d.review.needsReview && d.text ? ' · 확인 필요' : ''}
+            {d.label === '장소' ? '' : `${d.label}: `}{d.text ?? '확인이 필요해요'}{d.review.needsReview && d.text ? ' · 내용 확인' : ''}
           </IconRow>
         ))}
       </View>

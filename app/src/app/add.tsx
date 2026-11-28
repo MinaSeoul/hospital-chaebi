@@ -109,8 +109,8 @@ const SUGGESTIONS = ['정기 진료', '혈액 검사', 'CT·MRI', '물리치료'
 /** 시안 ui_10_6: 새 일정에 함께 저장될 준비사항 */
 function GuidePreview({ planId }: { planId: string }) {
   const { view } = usePlanView(planId);
-  if (!view?.unlinkedInstructions.length) return null;
-  return <FieldCard label={`연결될 준비사항 ${view.unlinkedInstructions.length}개`} icon="format-list-bulleted" showMark={false}>
-    <InstructionChips items={view.unlinkedInstructions} />
+  if (!view?.linkableInstructions.length) return null;
+  return <FieldCard label={`연결될 준비사항 ${view.linkableInstructions.length}개`} icon="format-list-bulleted" showMark={false}>
+    <InstructionChips items={view.linkableInstructions} />
   </FieldCard>;
 }

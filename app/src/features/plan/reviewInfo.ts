@@ -1,0 +1,30 @@
+export interface ReviewInfo {
+  needsReview: boolean;
+  kind: 'content' | 'link' | null;
+  label: string | null;
+  message: string | null;
+}
+
+const MESSAGES: Record<string, string> = {
+  insufficient_evidence: '읽은 내용이 안내문과 같은지 충분히 확인하지 못했어요. 사진과 비교해 주세요.',
+  unclear_event_link: '어느 진료·검사의 준비인지 정해지지 않았어요. 해당 일정을 골라 주세요.',
+  incomplete: '날짜 등 필요한 내용이 빠져 있어요. 안내문을 보고 채워 주세요.',
+  ambiguous: '두 가지 이상으로 해석될 수 있어요. 안내문을 보고 맞는 내용을 확인해 주세요.',
+  illegible: '글씨가 흐리거나 읽기 어려워요. 안내문 사진을 확인해 주세요.',
+  masked: '필요한 내용이 가려져 있어요. 가지고 계신 안내문에서 확인해 주세요.',
+  cropped: '필요한 내용이 사진에서 잘렸어요. 가지고 계신 안내문에서 확인해 주세요.',
+  conflict: '서로 다른 값이나 고쳐 쓴 내용이 있어요. 어느 값이 맞는지 병원에 확인해 주세요.',
+  invalid_format: '날짜나 시간이 올바른 형식이 아니에요. 안내문을 보고 고쳐 주세요.',
+  low_confidence: '글자는 읽었지만 인식이 충분히 확실하지 않아요. 안내문 사진과 같은지 확인해 주세요.',
+};
+
+export function toReview(item: { needs_review: boolean; review_reason: string | null }): ReviewInfo {
+  if (!item.needs_review) return { needsReview: false, kind: null, label: null, message: null };
+  const link = item.review_reason === 'unclear_event_link';
+  return {
+    needsReview: true,
+    kind: link ? 'link' : 'content',
+    label: link ? '일정 선택' : '내용 확인',
+    message: MESSAGES[item.review_reason ?? ''] ?? '읽은 내용이 맞는지 안내문 사진과 비교해 주세요.',
+  };
+}

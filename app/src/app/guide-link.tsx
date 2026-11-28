@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../components/AppText';
 import { Badge } from '../components/Badge';
-import { BottomSheet, SectionHeader } from '../components/Blocks';
+import { BottomSheet, InfoBox, SectionHeader } from '../components/Blocks';
 import { Button } from '../components/Button';
 import { Icon } from '../components/Icon';
 import { PageTitle } from '../components/PageTitle';
 import { Screen } from '../components/Screen';
+import { SourceEvidence } from '../features/plan/SourceEvidence';
 import { InstructionChips } from '../features/plan/InstructionChips';
 import { usePlanView } from '../features/plan/usePlanView';
 import { PlanLoadState } from '../features/plan/PlanLoadState';
@@ -17,10 +18,7 @@ import { useSchedules, type ScheduleItem } from '../features/schedule/useSchedul
 import { openSchedule } from '../features/schedule/openSchedule';
 import { colors, radius, shadow, spacing, typo } from '../theme';
 
-/**
- * 안내문 일정 연결 (시안 ui_10_1~10_5). 날짜 없는 준비 안내문을 어느 일정에 챙길지 고른다.
- * 자동으로 연결하지 않고, 고른 뒤 한 번 더 확인을 받는다.
- */
+/** 사용자가 고른 준비 안내와 일정의 연결을 확인 후 저장한다. */
 export default function GuideLink() {
   const { planId, select } = useLocalSearchParams<{ planId: string; select?: string }>();
   const { view, status, retry, errorMessage } = usePlanView(planId);
@@ -33,9 +31,19 @@ export default function GuideLink() {
   const candidates = items.filter(item => item.dateKey && item.dateKey >= todayKey())
     .sort((a, b) => Number(sameHospital(b)) - Number(sameHospital(a)));
   const selected = candidates.find(item => item.key === key);
-  const count = view.unlinkedInstructions.length;
+  const instructions = view.linkableInstructions;
+  const count = instructions.length;
+  const contentChecks = instructions.filter(item => item.review.kind === 'content').length;
   const name = view.hospital ? `${view.hospital} 준비 안내` : '준비 안내';
   const addNew = () => router.push({ pathname: '/add', params: { guide: planId, hospital: view.hospital ?? '' } });
+
+  if (!count) return <Screen>
+    <Stack.Screen options={{ title: '안내 내용' }} />
+    <PageTitle title="일정을 고를 필요가 없는 안내예요" subtitle="수납·운영시간·생활 안내는 일정과 별도로 확인해 주세요." />
+    <InstructionChips items={view.unlinkedInstructions} />
+    <SourceEvidence planId={planId} evidence={view.unlinkedInstructions.flatMap(item => item.evidence)} />
+    <Button label="안내문 보관함으로" onPress={() => router.navigate('/archive')} />
+  </Screen>;
 
   return <Screen footer={<>
     {candidates.length > 0 ? <Button label="이 일정에 연결하기" size="large" disabled={!selected} onPress={() => setConfirming(true)} /> : null}
@@ -44,7 +52,7 @@ export default function GuideLink() {
     <Button label="나중에 연결할게요" variant="link" onPress={() => router.navigate(select ? '/calendar' : '/archive')} />
   </>}>
     <Stack.Screen options={{ title: '안내문 연결' }} />
-    <PageTitle title="이 안내문은 어느 일정의 안내인가요?" subtitle="연결할 일정을 선택하면 준비사항을 꼼꼼히 챙겨 드려요" />
+    <PageTitle title="어느 일정의 준비인지 골라 주세요" subtitle="준비할 대상을 정하는 단계예요. 같은 병원이어도 자동으로 연결하지 않아요." />
 
     <View style={styles.guide}>
       <View style={styles.guideTop}>
@@ -57,8 +65,14 @@ export default function GuideLink() {
           <Text style={styles.guideTitle}>{name}</Text>
         </View>
       </View>
-      <InstructionChips items={view.unlinkedInstructions} />
+      <InstructionChips items={instructions} />
+      <SourceEvidence planId={planId} evidence={instructions.flatMap(item => item.evidence)} />
     </View>
+
+    <InfoBox tone="info" icon="link" title={`위 준비사항 ${count}개를 한 일정에 연결해요`}
+      message="서로 다른 검사의 준비가 섞여 있으면 한꺼번에 연결하지 말고, 나중에 연결하거나 병원에 확인해 주세요." />
+    {contentChecks > 0 ? <InfoBox tone="caution" icon="priority-high" title={`내용 확인도 ${contentChecks}개 필요해요`}
+      message="일정을 선택해도 읽기 불확실한 내용은 확인 대상으로 남아요. 위 안내문 사진과 비교해 주세요." /> : null}
 
     {candidates.length > 0 ? <>
       <SectionHeader title="내 일정에서 고르기" right={<Text style={styles.selectedCount}>{selected ? '1개 선택됨' : `${candidates.length}개의 예정 일정`}</Text>} />
@@ -93,7 +107,7 @@ export default function GuideLink() {
 
     <BottomSheet visible={confirming && !!selected} onClose={() => setConfirming(false)} icon="link"
       title={selected ? `${[selected.dateText, selected.title].filter(Boolean).join(' ')}에\n준비사항 ${count}개를 연결할까요?` : ''}
-      message="연결하면 일정 상세에서 준비사항을 함께 볼 수 있어요">
+      message="위 준비사항 전체를 이 일정에서 보여 드려요. 기존 연결이 있으면 이 일정으로 바뀌며, 내용 확인 표시는 그대로 남아요.">
       <View style={styles.sheetSummary}>
         <Icon name="description" size={22} />
         <Text style={styles.sheetSummaryText}>{name} · 준비사항 {count}개</Text>

@@ -23,13 +23,13 @@ export function RedactionCanvas({ image, masks, onChange, onDrawingChange }: Pro
     const [zoom, setZoom] = useState(1);
     const [draft, setDraft] = useState<BrushStroke | null>(null);
     const [history, setHistory] = useState<RedactionMask[][]>([]);
-    const [moveMode, setMoveMode] = useState(false);
+    const [mode, setMode] = useState<'draw' | 'erase' | 'move'>('draw');
     const gesture = useRef<{
         points: BrushPoint[]; pageX: number; pageY: number; moved: boolean;
     } | null>(null);
     const viewportWidth = Math.min(windowWidth, contentMaxWidth) - (windowWidth < 380 ? spacing.md : spacing.lg) * 2;
     const aspect = image.height / image.width;
-    const baseWidth = Math.min(viewportWidth, (windowHeight * 0.6) / aspect);
+    const baseWidth = Math.min(viewportWidth, (windowHeight * 0.38) / aspect);
     const baseHeight = baseWidth * aspect;
     const canvasWidth = baseWidth * zoom;
     const canvasHeight = baseHeight * zoom;
@@ -44,7 +44,7 @@ export function RedactionCanvas({ image, masks, onChange, onDrawingChange }: Pro
         const first = { x: clamp01(e.locationX / canvasWidth), y: clamp01(e.locationY / canvasHeight) };
         gesture.current = { points: [first], pageX: e.pageX, pageY: e.pageY, moved: false };
         setDrawingState(true);
-        setDraft(brushStroke([first], BRUSH_WIDTH / canvasWidth, 'draft'));
+        if (mode === 'draw') setDraft(brushStroke([first], BRUSH_WIDTH / canvasWidth, 'draft'));
         return true;
     };
     const sample = ({ nativeEvent: e }: GestureResponderEvent, final = false) => {
@@ -59,7 +59,7 @@ export function RedactionCanvas({ image, masks, onChange, onDrawingChange }: Pro
         const distance = Math.hypot((next.x - last.x) * canvasWidth, (next.y - last.y) * canvasHeight);
         if (distance === 0 || (!final && distance < 2)) return;
         current.points.push(next);
-        if (!final) setDraft(brushStroke(current.points, BRUSH_WIDTH / canvasWidth, 'draft'));
+        if (!final && mode === 'draw') setDraft(brushStroke(current.points, BRUSH_WIDTH / canvasWidth, 'draft'));
     };
     const stop = () => {
         gesture.current = null;
@@ -70,18 +70,49 @@ export function RedactionCanvas({ image, masks, onChange, onDrawingChange }: Pro
         const current = gesture.current;
         if (!current) return;
         sample(event, true);
-        const tapped = !current.moved && [...masks].reverse().find(mask =>
-            hitsMask(mask, current.points[0], canvasWidth, canvasHeight));
-        if (tapped) commit(masks.filter(mask => mask.id !== tapped.id));
-        else commit([...masks, brushStroke(current.points, BRUSH_WIDTH / canvasWidth, `stroke-${Date.now()}`)]);
+        if (mode === 'erase' && !current.moved) {
+            const tapped = [...masks].reverse().find(mask => hitsMask(mask, current.points[0], canvasWidth, canvasHeight));
+            if (tapped) commit(masks.filter(mask => mask.id !== tapped.id));
+        } else if (mode === 'draw') {
+            commit([...masks, brushStroke(current.points, BRUSH_WIDTH / canvasWidth, `stroke-${Date.now()}`)]);
+        }
         stop();
     };
     const canUndo = history.length > 0;
     return (<View style={styles.wrapper}>
-      <ScrollView horizontal bounces={false} scrollEnabled={moveMode && zoom > MIN_ZOOM} style={[styles.viewport, { width: viewportWidth }]} contentContainerStyle={zoom === 1 && styles.centered}>
-        <ScrollView bounces={false} scrollEnabled={moveMode && zoom > MIN_ZOOM} nestedScrollEnabled style={{ maxHeight: baseHeight }}>
+      <View style={styles.toolbar}>
+        {([['draw', '가리기'], ['erase', '가림 지우기'], ['move', '사진 이동']] as const).map(([value, label]) => (
+          <Pressable key={value} accessibilityRole="button" accessibilityLabel={label}
+            accessibilityState={{ selected: mode === value }} onPress={() => setMode(value)}
+            style={[styles.tool, mode === value && styles.selected]}>
+            <Text style={[styles.toolText, mode === value && styles.selectedText]}>{label}{mode === value ? ' ✓' : ''}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.modeHint} accessibilityLiveRegion="polite">{mode === 'draw' ? '가릴 곳에 손가락으로 선을 그어 주세요.'
+        : mode === 'erase' ? '잘못 가린 곳을 한 번 눌러 지워 주세요.'
+        : zoom > 1 ? '사진을 밀어서 보고 싶은 곳으로 옮겨 주세요.' : '아래의 크게 보기를 누르면 사진을 밀어서 볼 수 있어요.'}</Text>
+      <View style={styles.toolbar}>
+        <Pressable accessibilityRole="button" accessibilityLabel="작게 보기" accessibilityState={{ disabled: zoom <= MIN_ZOOM }} disabled={zoom <= MIN_ZOOM} onPress={() => setZoom(value => Math.max(MIN_ZOOM, value - 0.5))} style={[styles.tool, zoom <= MIN_ZOOM && styles.disabled]}>
+          <Text style={styles.toolText}>작게 보기</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="크게 보기" accessibilityState={{ disabled: zoom >= MAX_ZOOM }} disabled={zoom >= MAX_ZOOM} onPress={() => setZoom(value => Math.min(MAX_ZOOM, value + 0.5))} style={[styles.tool, zoom >= MAX_ZOOM && styles.disabled]}>
+          <Text style={styles.toolText}>크게 보기</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="되돌리기" accessibilityState={{ disabled: !canUndo }} onPress={() => {
+            const previous = history.at(-1);
+            if (!previous) return;
+            setHistory(items => items.slice(0, -1));
+            onChange(previous);
+        }} disabled={!canUndo} style={[styles.tool, !canUndo && styles.disabled]}>
+          <Text style={styles.toolText}>되돌리기</Text>
+        </Pressable>
+      </View>
+      <ScrollView horizontal bounces={false} scrollEnabled={mode === 'move' && zoom > MIN_ZOOM} style={[styles.viewport, { width: viewportWidth }]} contentContainerStyle={zoom === 1 && styles.centered}>
+        <ScrollView bounces={false} scrollEnabled={mode === 'move' && zoom > MIN_ZOOM} nestedScrollEnabled
+          style={{ maxHeight: baseHeight, width: canvasWidth, flexGrow: 0, flexShrink: 0 }}>
           <View style={{ width: canvasWidth, height: canvasHeight }}
-            onStartShouldSetResponder={() => !moveMode}
+            onStartShouldSetResponder={() => mode !== 'move'}
             onResponderGrant={startStroke} onResponderMove={sample} onResponderRelease={finish}
             onResponderTerminationRequest={() => false} onResponderTerminate={stop}>
             
@@ -93,31 +124,6 @@ export function RedactionCanvas({ image, masks, onChange, onDrawingChange }: Pro
           </View>
         </ScrollView>
       </ScrollView>
-
-      {zoom > MIN_ZOOM && <Pressable accessibilityRole="button" accessibilityState={{ selected: moveMode }}
-        onPress={() => setMoveMode(value => !value)} style={styles.tool}>
-        <Text style={styles.toolText}>{moveMode ? '다시 그리기' : '확대한 사진 이동하기'}</Text>
-      </Pressable>}
-      <View style={styles.toolbar}>
-        <Pressable accessibilityRole="button" accessibilityLabel="축소" disabled={zoom <= MIN_ZOOM} onPress={() => { if (zoom <= 1.5) setMoveMode(false); setZoom(value => Math.max(MIN_ZOOM, value - 0.5)); }} style={[styles.tool, zoom <= MIN_ZOOM && styles.disabled]}>
-          <Text style={styles.toolIcon}>−</Text>
-          <Text style={styles.toolText}>작게</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="확대" disabled={zoom >= MAX_ZOOM} onPress={() => setZoom((value) => Math.min(MAX_ZOOM, value + 0.5))} style={[styles.tool, zoom >= MAX_ZOOM && styles.disabled]}>
-          <Text style={styles.toolIcon}>＋</Text>
-          <Text style={styles.toolText}>크게</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="되돌리기" onPress={() => {
-            const previous = history.at(-1);
-            if (!previous)
-                return;
-            setHistory((items) => items.slice(0, -1));
-            onChange(previous);
-        }} disabled={!canUndo} style={[styles.tool, styles.undo, !canUndo && styles.disabled]}>
-          <Text style={styles.toolIcon}>↩︎</Text>
-          <Text style={styles.toolText}>되돌리기</Text>
-        </Pressable>
-      </View>
     </View>);
 }
 const styles = StyleSheet.create({
@@ -126,6 +132,9 @@ const styles = StyleSheet.create({
     centered: { flexGrow: 1, justifyContent: 'center' },
     clip: { overflow: 'hidden' },
     toolbar: { flexDirection: 'row', gap: spacing.xs },
+    modeHint: { color: colors.text, fontSize: fontSize.body, lineHeight: 28 },
+    selected: { backgroundColor: colors.primary, borderColor: colors.primary },
+    selectedText: { color: colors.onPrimary },
     tool: {
         flex: 1,
         minHeight: minTouchSize + 8,
@@ -138,8 +147,6 @@ const styles = StyleSheet.create({
         gap: 2,
         paddingVertical: 6,
     },
-    toolIcon: { color: colors.primary, fontSize: 22, fontWeight: '700', lineHeight: 26 },
-    toolText: { color: colors.textSub, fontSize: fontSize.caption, fontWeight: '700' },
-    undo: { marginLeft: spacing.xs },
+    toolText: { color: colors.text, fontSize: fontSize.caption, fontWeight: '700', textAlign: 'center' },
     disabled: { opacity: 0.4 },
 });

@@ -124,7 +124,7 @@ export function useSchedules() {
 
   const pendingGuides = store.archiveIds.filter(id => {
     const plan = planCache.get(id);
-    return plan && plan !== 'error' && !store.guideLinks[id] && toPlanView(plan).unlinkedInstructions.length > 0;
+    return plan && plan !== 'error' && !store.guideLinks[id] && toPlanView(plan).linkableInstructions.length > 0;
   });
   return { items, pendingGuides, hydrated: store.hydrated, loading: inflight.size > 0 };
 }

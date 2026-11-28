@@ -1,3 +1,6 @@
+import { InstructionChips } from '../../../features/plan/InstructionChips';
+import { linkedGuideInstructions } from '../../../features/plan/viewModel';
+import { SourceEvidence } from '../../../features/plan/SourceEvidence';
 import { eventSourcePages } from '../../../features/plan/sourcePages';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -23,12 +26,7 @@ import { useSchedules } from '../../../features/schedule/useSchedules';
 import { archivePlan, savePlanSelection, useScheduleStore, removePlan } from '../../../features/schedule/scheduleStore';
 import { colors, radius, spacing, typo } from '../../../theme';
 
-/**
- * 안내문 결과 화면.
- * - 저장 전: 등록 전 확인 (시안 ui_12_1~12_3). 일정 카드마다 선택·고치기·확인 필요, 같은 예약 합치기.
- * - 저장 후: 방문 일정표 (시안 ui_12_4, ui_05_2). 일정을 누르면 상세 안내로 이동한다.
- * - 병원 안내문이 아니면: 분석 실패·다음 행동 (시안 ui_11_1).
- */
+/** 저장 전에는 일정 선택, 저장 후에는 방문 일정표를 표시한다. */
 export default function ScheduleScreen() {
   const { planId, analyzed } = useLocalSearchParams<{ planId: string; analyzed?: string }>();
   const router = useRouter();
@@ -48,7 +46,7 @@ export default function ScheduleScreen() {
   useEffect(() => {
     if (view?.planId !== planId || view.outOfScope) return;
     archivePlan(planId);
-    if (analyzed === '1' && !view.events.length && view.unlinkedInstructions.length) {
+    if (analyzed === '1' && !view.events.length && view.linkableInstructions.length) {
       router.replace({ pathname: '/guide-link', params: { planId } });
     }
   }, [planId, analyzed, view, router]);
@@ -103,23 +101,37 @@ export default function ScheduleScreen() {
   const sameDay = events.length > 1 && events.every(e => e.dateKey && e.dateKey === events[0].dateKey);
   const dday = ddayText(events[0]?.dateKey ?? null, new Date());
 
+  const guides = linked ? linkedGuideInstructions(view) : view.linkableInstructions;
+  const commonInstructions = view.unlinkedInstructions.filter(item => !view.linkableInstructions.some(guide => guide.id === item.id));
   const guideSection = view.unlinkedInstructions.length > 0 ? (
     <>
-      <SectionHeader title={linked ? '일정에 연결한 준비사항' : '어느 일정의 안내인지 골라 주세요'} />
+    {commonInstructions.length > 0 ? <>
+      <SectionHeader title="일정과 별도로 볼 안내" sub="수납·운영시간·생활 안내 등을 확인해 주세요." />
+      <InstructionChips items={commonInstructions} />
+      <SourceEvidence planId={view.planId} collapsed evidence={commonInstructions.flatMap(item => item.evidence)} />
+    </> : null}
+    {guides.length > 0 ? (
+    <>
+      <SectionHeader title={linked ? '일정에 연결한 준비사항' : '준비할 일정 선택'} />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${view.hospital ?? ''} 준비 안내, 준비사항 ${view.unlinkedInstructions.length}개. ${linked ? '연결할 일정 바꾸기' : '일정 고르기'}`}
+        accessibilityLabel={`${view.hospital ?? ''} 준비 안내, 준비사항 ${guides.length}개. ${linked ? '연결할 일정 바꾸기' : '일정 고르기'}`}
         onPress={() => router.push({ pathname: '/guide-link', params: { planId } })}
         style={({ pressed }) => [styles.guide, linked && styles.guideLinked, pressed && styles.pressed]}
       >
         <View style={styles.guideIcon}><Icon name={linked ? 'link' : 'assignment-late'} size={28} /></View>
         <View style={styles.guideBody}>
           <Text style={styles.guideTitle}>{view.hospital ? `${view.hospital} 준비 안내` : '준비 안내'}</Text>
-          <Text style={styles.guideSub}>준비사항 {view.unlinkedInstructions.length}개 · {linked ? '연결됨' : '날짜 없음'}</Text>
+          <Text style={styles.guideSub}>준비사항 {guides.length}개 · {linked ? '내가 연결함' : '일정 선택 전'}</Text>
         </View>
         <Text style={styles.guideAction}>{linked ? '바꾸기' : '일정 고르기'}</Text>
         <Icon name="chevron-right" size={24} />
       </Pressable>
+      <Text style={styles.guideSub}>{linked ? '선택한 일정에서 준비사항을 볼 수 있어요.' : '어느 검사·진료의 준비인지 정해지지 않았어요. 해당 일정을 골라 주세요.'}</Text>
+      <InstructionChips items={guides} />
+      <SourceEvidence planId={view.planId} collapsed evidence={guides.flatMap(item => item.evidence)} />
+    </>
+    ) : null}
     </>
   ) : null;
 

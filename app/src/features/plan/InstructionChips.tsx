@@ -1,9 +1,11 @@
 import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
+import { Badge } from '../../components/Badge';
 import { Icon, type IconName } from '../../components/Icon';
 import { colors, radius, spacing, typo } from '../../theme';
 import type { InstructionView } from './viewModel';
+import { ReferenceInstructions } from './ReferenceInstructions';
 
 const ICON: Record<string, IconName> = {
   금식: 'restaurant',
@@ -17,13 +19,20 @@ const ICON: Record<string, IconName> = {
 export function InstructionChips({ items }: { items: InstructionView[] }) {
   return (
     <View style={styles.list}>
-      {items.map((item) => (
+      {items.filter(item => !item.referenceTitle).map((item) => (
         <View key={item.id} style={[styles.chip, item.important && styles.important]}
-          accessible accessibilityLabel={`${item.categoryLabel}, ${item.text}${item.review.needsReview ? ', 확인 필요' : ''}`}>
+          accessible accessibilityLabel={`${item.categoryLabel}, ${item.text}${item.review.needsReview ? `, ${item.review.label}. ${item.review.message}` : ''}`}>
           <Icon name={ICON[item.categoryLabel] ?? 'check-circle-outline'} size={22} color={item.important ? colors.caution : colors.primary} />
-          <Text style={[styles.text, item.important && styles.importantText]}>{item.text}</Text>
+          <View style={styles.body}>
+            <Text style={[styles.text, item.important && styles.importantText]}>{item.text}</Text>
+            {item.review.needsReview ? <>
+              <Badge label={item.review.label ?? '내용 확인'} tone={item.review.kind === 'link' ? 'primary' : 'caution'} />
+              {item.review.kind === 'content' ? <Text style={styles.reason}>{item.review.message}</Text> : null}
+            </> : null}
+          </View>
         </View>
       ))}
+      <ReferenceInstructions items={items} />
     </View>
   );
 }
@@ -33,6 +42,8 @@ export function instructionIcon(category: string): IconName {
 }
 
 const styles = StyleSheet.create({
+  body: { flex: 1, gap: spacing.xs },
+  reason: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
   list: { gap: spacing.xs, alignItems: 'flex-start' },
   chip: {
     flexDirection: 'row', alignItems: 'flex-start', gap: 6, maxWidth: '100%',

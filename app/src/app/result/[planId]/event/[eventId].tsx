@@ -1,3 +1,4 @@
+import { SourceEvidence } from '../../../../features/plan/SourceEvidence';
 import { DeleteScheduleButton } from '../../../../features/schedule/DeleteScheduleButton';
 import { removeDocumentEvent, useScheduleStore } from '../../../../features/schedule/scheduleStore';
 import { LinkedGuides } from '../../../../features/plan/LinkedGuides';
@@ -31,10 +32,7 @@ import { PlanLoadState } from '../../../../features/plan/PlanLoadState';
 import { usePlanView } from '../../../../features/plan/usePlanView';
 import { colors, fontSize, lineHeight, radius, spacing } from '../../../../theme';
 
-/**
- * 일정 상세 (시안 ui_06_2): 일정 카드(읽어주기 포함) → 확인 필요 → 꼭 지켜 주세요 → 준비 체크리스트
- * → 연결된 안내문 → 직접 수정 → 알림 → 문의처. 아래에 공유·달력 저장 버튼을 고정한다.
- */
+/** 일정 상세, 준비사항, 원문 확인과 공유·달력 연결. */
 export default function EventDetailScreen() {
   const { planId, eventId, linked } = useLocalSearchParams<{ planId: string; eventId: string; linked?: string }>();
   const [showLinked, setShowLinked] = useState(linked === '1');
@@ -93,8 +91,8 @@ export default function EventDetailScreen() {
       </EventHero>
 
       {reviewCount > 0 ? (
-        <InfoBox tone="caution" icon="priority-high" title={`확인이 필요한 내용이 ${reviewCount}개 있어요`}
-          message="안내문이나 병원에 꼭 확인해 주세요">
+        <InfoBox tone="caution" icon="priority-high" title={`내용을 확인할 항목이 ${reviewCount}개 있어요`}
+          message="잘못 읽었다는 뜻은 아니에요. 사진과 비교해 맞는지 확인해 주세요.">
           <Button label="안내문에서 확인하기" icon="fact-check" variant="outline" onPress={openConfirm} />
         </InfoBox>
       ) : null}
@@ -115,8 +113,14 @@ export default function EventDetailScreen() {
       {event.instructions.length === 0 ? (
         <InfoBox tone="neutral" icon="checklist" title="이 일정에 연결된 준비사항이 없어요" />
       ) : (
-        <Checklist items={event.instructions} isDone={isDone} onToggle={toggleDone} />
+        <Checklist items={event.instructions} isDone={isDone} onToggle={toggleDone} onReview={openConfirm} />
       )}
+
+      <SourceEvidence planId={view.planId} collapsed evidence={[
+        ...event.dateEvidence, ...event.times.flatMap(item => item.evidence),
+        ...event.details.flatMap(item => item.evidence), ...event.instructions.flatMap(item => item.evidence),
+        ...view.contacts.flatMap(item => item.evidence),
+      ]} />
 
       <LinkedGuides scheduleKey={`d:${planId}:${event.id}`} />
 

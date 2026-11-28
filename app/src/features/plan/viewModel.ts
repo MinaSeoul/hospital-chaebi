@@ -1,13 +1,4 @@
-/**
- * VisitPlan(서버/예시 JSON) → 화면용 모델 변환.
- *
- * 공통 JSON 규격이 확정되지 않았으므로, 화면은 VisitPlan을 직접 읽지 않고
- * 이 파일이 만든 PlanView만 사용한다. 규격이 바뀌면 이 파일만 수정한다.
- *
- * 원칙
- * - 원문에 없는 값(날짜·시각·안내)을 만들지 않는다. 값이 없으면 null로 두고 화면이 "확인 필요"로 표시한다.
- * - 금식·접수 시각 같은 상대 시점을 시계 시각으로 계산하지 않는다. 원문 문장을 그대로 보여 준다.
- */
+/** VisitPlan을 화면 모델로 변환한다. 누락값과 상대 시각은 추정하지 않는다. */
 import type {
   Candidate,
   Contact,
@@ -19,13 +10,15 @@ import type {
 } from '../../types/visitPlan';
 import { applyDateEdits, editKey, type DateEdits } from './planEdits';
 
+import { toReview, type ReviewInfo } from './reviewInfo';
+import { resolveEvidenceImage, type EvidenceImageRef } from './evidenceImage';
+import { needsInstructionAction, referenceTitle } from './instructionAttention';
+
+type LinkedEvidence = Evidence & { image: EvidenceImageRef | null };
+
 /* ───────── 화면용 타입 ───────── */
 
-export interface ReviewInfo {
-  needsReview: boolean;
-  /** 쉬운 한국어 안내. 확인이 필요 없으면 null */
-  message: string | null;
-}
+export type { ReviewInfo } from './reviewInfo';
 
 export interface EvidenceView {
   id: string;
@@ -36,6 +29,7 @@ export interface EvidenceView {
   page: number | null;
   /** 그 장의 가린 사진 안 위치 [왼쪽, 위, 오른쪽, 아래] (0~1). 모르면 null */
   bbox: [number, number, number, number] | null;
+  image?: EvidenceImageRef | null;
 }
 
 export interface FieldView {
@@ -65,6 +59,7 @@ export interface InstructionView {
   condition: string | null;
   review: ReviewInfo;
   evidence: EvidenceView[];
+  referenceTitle?: string | null;
 }
 
 /** 값이 두 가지 이상으로 읽힐 때의 후보 하나 */
@@ -97,6 +92,7 @@ export interface EventView {
   id: string;
   kindLabel: string;
   title: string;
+  examName?: FieldView;
   /** 날짜 묶음의 기준 값 "YYYY-MM-DD". 값이 없거나 형식이 맞지 않으면 null */
   dateKey: string | null;
   /** 첫 번째 시각의 원래 값 "HH:MM" (정렬·달력 등록용). 없으면 null */
@@ -134,8 +130,10 @@ export interface PlanView {
   planId: string;
   hospital: string | null;
   events: EventView[];
-  /** 어느 일정의 안내인지 분명하지 않은 항목 */
+  /** 특정 일정에 연결하지 않은 준비·공통·생활 안내 */
   unlinkedInstructions: InstructionView[];
+  /** 사용자가 적용할 일정을 선택해야 하는 준비 안내 */
+  linkableInstructions: InstructionView[];
   contacts: ContactView[];
   /** 문서 전체에서 확인이 필요한 항목 수 */
   reviewCount: number;
@@ -198,20 +196,6 @@ const MARK_LABEL: Record<string, string> = {
   unknown: '종류를 알 수 없음',
 };
 
-const REVIEW_MESSAGE: Record<string, string> = {
-  insufficient_evidence: '원문과 비교해서 확인해주세요.',
-  unclear_event_link: '어느 일정의 안내인지 분명하지 않아요. 병원에 확인해 주세요.',
-  incomplete: '내용이 빠져 있어요. 원문을 확인해 주세요.',
-  ambiguous: '뜻이 분명하지 않아요. 원문을 확인해 주세요.',
-  illegible: '글씨를 읽기 어려워요. 원문을 확인해 주세요.',
-  masked: '가려진 부분이 있어요. 원문을 확인해 주세요.',
-  cropped: '사진에서 잘린 부분이 있어요. 원문을 확인해 주세요.',
-  conflict: '안내문끼리 내용이 달라요. 병원에 확인해 주세요.',
-  invalid_format: '날짜나 시간 형식이 올바르지 않아요. 원문을 확인해 주세요.',
-  low_confidence: '정확하지 않을 수 있어요. 원문을 확인해 주세요.',
-};
-const REVIEW_MESSAGE_DEFAULT = '정확하지 않을 수 있어요. 원문을 확인해 주세요.';
-
 /* ───────── 포맷 ───────── */
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -248,25 +232,18 @@ export function formatTime(value: string | null): string | null {
 
 /* ───────── 변환 ───────── */
 
-function toReview(item: { needs_review: boolean; review_reason: string | null }): ReviewInfo {
-  if (!item.needs_review) return { needsReview: false, message: null };
-  return {
-    needsReview: true,
-    message: (item.review_reason && REVIEW_MESSAGE[item.review_reason]) || REVIEW_MESSAGE_DEFAULT,
-  };
-}
-
-function toEvidence(ids: string[], byId: Map<string, Evidence>): EvidenceView[] {
+function toEvidence(ids: string[], byId: Map<string, LinkedEvidence>): EvidenceView[] {
   const out: EvidenceView[] = [];
   for (const id of ids) {
     const e = byId.get(id);
     if (!e) continue;
-    out.push({ id: e.id, text: e.text, sourceLabel: SOURCE_LABEL[e.source] ?? null, page: Number.isInteger(e.page) ? e.page : null, bbox: e.bbox ?? null });
+    out.push({ id: e.id, text: e.text, sourceLabel: SOURCE_LABEL[e.source] ?? null,
+      page: Number.isInteger(e.page) ? e.page : null, bbox: e.bbox ?? null, image: e.image });
   }
   return out;
 }
 
-function toFieldView(key: string, f: Field, byId: Map<string, Evidence>): FieldView {
+function toFieldView(key: string, f: Field, byId: Map<string, LinkedEvidence>): FieldView {
   return {
     key,
     label: FIELD_LABEL[key] ?? key,
@@ -276,7 +253,7 @@ function toFieldView(key: string, f: Field, byId: Map<string, Evidence>): FieldV
   };
 }
 
-function toTimeView(t: VisitEvent['times'][number], byId: Map<string, Evidence>): TimeView {
+function toTimeView(t: VisitEvent['times'][number], byId: Map<string, LinkedEvidence>): TimeView {
   const start = formatTime(t.start);
   const end = formatTime(t.end);
   const text = start && end ? `${start} ~ ${end}` : start;
@@ -288,7 +265,7 @@ function toTimeView(t: VisitEvent['times'][number], byId: Map<string, Evidence>)
   };
 }
 
-function toInstructionView(i: Instruction, byId: Map<string, Evidence>): InstructionView {
+function toInstructionView(i: Instruction, byId: Map<string, LinkedEvidence>): InstructionView {
   return {
     id: i.instruction_id,
     categoryLabel: CATEGORY_LABEL[i.category] ?? '안내',
@@ -297,13 +274,14 @@ function toInstructionView(i: Instruction, byId: Map<string, Evidence>): Instruc
     condition: i.condition && i.condition.trim() !== '' ? i.condition : null,
     review: toReview(i),
     evidence: toEvidence(i.evidence_ids, byId),
+    referenceTitle: referenceTitle(i, [...byId.values()]),
   };
 }
 
 function toCandidateViews(
   candidates: Candidate[] | null | undefined,
   pick: CandidatePick,
-  byId: Map<string, Evidence>,
+  byId: Map<string, LinkedEvidence>,
 ): CandidateView[] {
   const out: CandidateView[] = [];
   for (const c of candidates ?? []) {
@@ -333,7 +311,7 @@ function toCandidateViews(
   return out;
 }
 
-function buildCandidateGroups(e: VisitEvent, byId: Map<string, Evidence>): CandidateGroup[] {
+function buildCandidateGroups(e: VisitEvent, byId: Map<string, LinkedEvidence>): CandidateGroup[] {
   const groups: CandidateGroup[] = [];
   // 사용자가 이미 확인하거나 고친 항목은 후보를 다시 묻지 않는다.
   const add = (id: string, label: string, pick: CandidatePick, list: Candidate[] | null | undefined, meta?: { status?: string } | null) => {
@@ -370,7 +348,7 @@ function pickStartTime(times: VisitEvent['times']): VisitEvent['times'][number] 
 function toEventView(
   e: VisitEvent,
   instructions: Instruction[],
-  byId: Map<string, Evidence>,
+  byId: Map<string, LinkedEvidence>,
   title?: string,
 ): EventView {
   const fields = e.fields ?? {};
@@ -392,7 +370,7 @@ function toEventView(
   const times = (e.times ?? []).map((t) => toTimeView(t, byId));
   const start = pickStartTime(e.times ?? []);
   const linked = instructions
-    .filter((i) => i.applies_to?.includes(e.event_id))
+    .filter((i) => i.applies_to?.includes(e.event_id) && i.review_reason !== 'unclear_event_link')
     .map((i) => toInstructionView(i, byId));
 
   const reviewCount =
@@ -400,12 +378,13 @@ function toEventView(
     (examName?.review.needsReview ? 1 : 0) +
     details.filter((d) => d.review.needsReview).length +
     times.filter((t) => t.review.needsReview).length +
-    linked.filter((i) => i.review.needsReview).length;
+    linked.filter(needsInstructionAction).length;
 
   return {
     id: e.event_id,
     kindLabel: EVENT_KIND_LABEL[e.kind] ?? '일정',
     title: title ?? eventTitle(e, examName),
+    examName,
     dateKey: formatted ? (dateField?.value ?? null) : null,
     startTime: start?.start ?? null,
     endTime: start && formatTime(start.end) ? start.end : null,
@@ -421,12 +400,12 @@ function toEventView(
   };
 }
 
-function toContactView(c: Contact, index: number, byId: Map<string, Evidence>, edits?: ContactEdits): ContactView {
+function toContactView(c: Contact, index: number, byId: Map<string, LinkedEvidence>, edits?: ContactEdits): ContactView {
   const key = JSON.stringify([index, c.label, c.value]);
   const value = edits?.[key];
   const confirmed = typeof value === 'string' && !!value.trim();
   return { key, label: c.label, value: confirmed ? value : c.value,
-    review: confirmed ? { needsReview: false, message: null } : toReview(c),
+    review: confirmed ? toReview({ needs_review: false, review_reason: null }) : toReview(c),
     evidence: toEvidence(c.evidence_ids ?? [], byId) };
 }
 
@@ -439,7 +418,7 @@ function sortKey(e: VisitEvent): string {
 
 export function toPlanView(source: VisitPlan, edits?: DateEdits, contactEdits?: ContactEdits): PlanView {
   const plan = edits ? applyDateEdits(source, edits) : source;
-  const byId = new Map(plan.evidence.map((e) => [e.id, e]));
+  const byId = new Map(plan.evidence.map((e) => [e.id, { ...e, image: resolveEvidenceImage(plan, e.id) }]));
 
   const events = [...plan.events]
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
@@ -448,17 +427,23 @@ export function toPlanView(source: VisitPlan, edits?: DateEdits, contactEdits?: 
   // 연결 정보가 없거나, 연결된 일정이 모두 문서에 없는 안내도 빠뜨리지 않고 보여 준다.
   const eventIds = new Set(plan.events.map((e) => e.event_id));
   const unlinkedInstructions = plan.instructions
-    .filter((i) => !i.applies_to || !i.applies_to.some((id) => eventIds.has(id)))
+    .filter((i) => i.review_reason === 'unclear_event_link' || !i.applies_to || !i.applies_to.some((id) => eventIds.has(id)))
     .map((i) => toInstructionView(i, byId));
+
+  const linkableIds = new Set(plan.instructions.filter(i => i.category !== 'care' && (
+    i.review_reason === 'unclear_event_link' || plan.document.doc_type === 'preparation_guide'
+    || !!i.applies_to?.length || ['fasting', 'medication'].includes(i.category)
+  )).map(i => i.instruction_id));
+  const linkableInstructions = unlinkedInstructions.filter(i => linkableIds.has(i.id) && !i.referenceTitle);
 
   const contacts = plan.contacts.map((c, index) => toContactView(c, index, byId, contactEdits));
 
   // 준비사항은 여러 일정에 연결될 수 있어 중복 집계하지 않는다.
   const eventItemCount = events.reduce(
-    (sum, e) => sum + e.reviewCount - e.instructions.filter((i) => i.review.needsReview).length,
+    (sum, e) => sum + e.reviewCount - e.instructions.filter(needsInstructionAction).length,
     0,
   );
-  const instructionCount = plan.instructions.filter((i) => i.needs_review).length;
+  const instructionCount = plan.instructions.map(i => toInstructionView(i, byId)).filter(needsInstructionAction).length;
   const reviewCount =
     eventItemCount + instructionCount + contacts.filter((c) => c.review.needsReview).length;
 
@@ -467,6 +452,7 @@ export function toPlanView(source: VisitPlan, edits?: DateEdits, contactEdits?: 
     hospital: plan.document.hospital,
     events,
     unlinkedInstructions,
+    linkableInstructions,
     contacts,
     reviewCount,
     outOfScope: plan.document.doc_type === 'out_of_scope',
@@ -478,8 +464,7 @@ export function toPlanView(source: VisitPlan, edits?: DateEdits, contactEdits?: 
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-/** 기기의 오늘 날짜(시각 제외) 기준으로 몇 일 뒤인지 말로 바꾼다. 지난 날짜면 null. */
-/** 시안의 D-day 표기. 오늘은 'D-DAY', 지난 일정은 null */
+/** 오늘은 D-DAY, 지난 일정은 null. */
 export function ddayText(dateKey: string | null, today: Date): string | null {
   if (!dateKey) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
@@ -535,4 +520,10 @@ export function allInstructions(view: PlanView): InstructionView[] {
     }
   }
   return out;
+}
+
+export function linkedGuideInstructions(view: PlanView): InstructionView[] {
+  return view.linkableInstructions.map(item => item.review.kind === 'link'
+    ? { ...item, review: toReview({ needs_review: false, review_reason: null }) }
+    : item);
 }

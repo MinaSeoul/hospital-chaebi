@@ -17,12 +17,7 @@ const destinations: readonly { name: string; label: string; icon: TabIcon; activ
   { name: 'settings', label: '설정', icon: 'cog-outline', activeIcon: 'cog' },
 ];
 
-/**
- * 하단 탭 바.
- * - 지금 있는 탭: 바 위아래를 꽉 채우는 민트 배경 + 채운 아이콘 + 진한 초록 굵은 글자
- * - 다른 탭: 테두리 아이콘 + 보조 회색 글자
- * - 촬영: 탭이 아니라 행동 버튼이므로 바 위로 솟은 둥근 버튼으로 구분한다(선택 표시와 헷갈리지 않게).
- */
+/** 현재 탭은 채운 배경, 촬영은 별도 행동 버튼으로 표시한다. */
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   return <Tabs screenOptions={{
@@ -42,9 +37,7 @@ export default function TabsLayout() {
           const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
           if (!selected && !event.defaultPrevented) navigateToTab(route.key);
         };
-        // 아이폰 홈 표시줄 여백(약 34)을 다 비우면 글자 아래가 너무 떠 보여서 절반쯤만 남긴다.
-        // 홈 표시줄과 글자가 겹치지 않을 만큼(16)은 유지한다.
-        const bottom = { paddingBottom: Math.max(6, insets.bottom - 18) };
+        const bottom = { paddingBottom: Math.max(6, insets.bottom) };
         if (capture) {
           return <Pressable key={name} onPress={open} accessibilityRole="button" accessibilityLabel="안내문 촬영하기"
             style={({ pressed }) => [styles.item, bottom, pressed && styles.pressed]}>

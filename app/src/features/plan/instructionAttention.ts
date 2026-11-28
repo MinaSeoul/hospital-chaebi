@@ -1,0 +1,20 @@
+import type { Evidence, Instruction } from '../../types/visitPlan';
+
+const TITLE = /^[\s■◆◇●※\d.)-]*(?:병원\s*)?(셔틀버스|마을버스|주차장?|와이파이|wi-?fi)\s*(?:이용\s*)?(?:안내|정보|요금|위치|비밀번호)/i;
+const IMPORTANT = /검사|진료|예약|수술|시술|금식|식사|섭취|복용|복약|약물|중단|인슐린|당뇨|혈압|도착|접수|수납|금지|필수|반드시|경우|환자|대상|\d\s*(?:일\s*전|시간\s*전|분\s*전)|\d{1,2}:\d{2}/;
+
+export function referenceTitle(item: Instruction, evidence: readonly Evidence[]): string | null {
+  if (item.category !== 'other' || item.condition?.trim() || item.timing || !item.evidence_ids.length) return null;
+  const sources = item.evidence_ids.map(id => evidence.find(e => e.id === id));
+  if (sources.some(e => !e || e.source !== 'printed')) return null;
+  const text = [item.text, ...sources.map(e => e!.text)].join('\n').replace(/https?:\/\/\S+/gi, '');
+  if (IMPORTANT.test(text)) return null;
+  const title = TITLE.exec(item.text)?.[1];
+  if (!title || !sources.some(e => TITLE.exec(e!.text)?.[1]?.toLowerCase() === title.toLowerCase())) return null;
+  if (/버스/.test(title)) return `${title} 이용 안내`;
+  return /주차/.test(title) ? '주차 안내' : '와이파이 안내';
+}
+
+export function needsInstructionAction(item: { referenceTitle?: string | null; review: { needsReview: boolean } }): boolean {
+  return item.review.needsReview && !item.referenceTitle;
+}

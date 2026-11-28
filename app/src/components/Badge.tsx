@@ -57,7 +57,7 @@ export function Badge({
 export function ReviewBadge({ count, onPress }: { count?: number; onPress?: () => void }) {
   return (
     <Badge
-      label={count && count > 1 ? `확인 필요 ${count}` : '확인 필요'}
+      label={count && count > 1 ? `내용 확인 ${count}` : '내용 확인'}
       tone="caution"
       icon="priority-high"
       onPress={onPress}

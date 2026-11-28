@@ -6,6 +6,8 @@ import { DEFAULT_MOCK_ID, mockPlans } from '../mocks';
 import type { ApiError, VisitPlan } from '../types/visitPlan';
 import { friendlyMessage, hospitalMessage, readApiError } from './planErrors';
 import { isOperationErrorDetail, recoveryMessage, type OperationStatus } from './requestRecovery';
+import { documentImagePath } from '../features/plan/evidenceImage';
+import { DocumentImageError, fetchDocumentImage } from './documentImages';
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
 const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
 const USE_MOCK = process.env.EXPO_PUBLIC_USE_MOCK === 'true' || API_BASE_URL === '';
@@ -89,6 +91,16 @@ export type DocumentOcrResult = {
 };
 export function getDocumentOcr(documentId: string): Promise<DocumentOcrResult> {
     return request(`/api/documents/${encodeURIComponent(documentId)}`, { method: 'GET' });
+}
+export function getDocumentImageSource(documentId: string, page: number) {
+    const path = documentImagePath(documentId, page);
+    if (USE_MOCK || !path) return null;
+    return { uri: `${API_BASE_URL}${path}`, headers: { 'X-API-Key': API_KEY } };
+}
+export async function getDocumentImage(documentId: string, page: number, signal?: AbortSignal): Promise<string> {
+    const source = getDocumentImageSource(documentId, page);
+    if (!source) throw new DocumentImageError('unavailable');
+    return fetchDocumentImage(source, fetch, signal);
 }
 export function getOperation(operationId: string): Promise<OperationStatus> {
     return request(`/api/operations/${encodeURIComponent(operationId)}`, { method: 'GET' });

@@ -8,11 +8,7 @@ import { colors, radius, shadow, spacing, typo } from '../../theme';
 import { useChecklist } from '../checklist/checklistStore';
 import type { EventView } from './viewModel';
 
-/**
- * 일정표의 일정 카드 (시안 ui_12_4, ui_05_2). 눌러서 상세 안내로 이동한다.
- *
- * 구성: 순서·병원 → 날짜와 시간(가장 크게) + 확인 필요 → 일정 이름 → 📍 장소 → 꼭 지킬 준비 → 출처 안내문 → 준비사항 진행
- */
+/** 일정표 카드. 선택하면 상세 안내를 연다. */
 export function EventCard({
   planId,
   event,
@@ -33,8 +29,9 @@ export function EventCard({
   onReview?: () => void;
 }) {
   const { isDone } = useChecklist(planId);
-  const total = event.instructions.length;
-  const done = event.instructions.filter((i) => isDone(i.id)).length;
+  const tasks = event.instructions.filter(i => !i.referenceTitle);
+  const total = tasks.length;
+  const done = tasks.filter((i) => isDone(i.id)).length;
 
   const times = event.times.map((t) => t.text).filter((t): t is string => !!t);
   const headline = [event.dateText, times[0]].filter(Boolean).join(' ');
@@ -45,7 +42,7 @@ export function EventCard({
 
   const a11y = [
     hospital, event.title, event.dateText ?? '날짜 확인 필요', times[0] ?? '시간 확인 필요', place,
-    event.reviewCount > 0 ? '확인 필요' : null, '자세히 보기',
+    event.reviewCount > 0 ? '내용 확인' : null, '자세히 보기',
   ].filter(Boolean).join(', ');
 
   return (

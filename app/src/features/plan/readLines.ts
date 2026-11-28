@@ -1,4 +1,4 @@
-import { allInstructions, type EventView, type PlanView } from './viewModel';
+import { allInstructions, type EventView, type InstructionView, type PlanView } from './viewModel';
 
 /**
  * "듣기" 화면에서 읽을 문장 만들기.
@@ -11,6 +11,14 @@ export interface ReadContent {
   lines: string[];
 }
 
+function instructionLines(item: InstructionView): string[] {
+  if (item.referenceTitle) return [`${item.referenceTitle}는 안내문 사진에서 볼 수 있어요.`];
+  const condition = item.condition && !item.text.replace(/\s/g, '').includes(item.condition.replace(/\s/g, ''))
+    ? item.condition : null;
+  return [item.review.needsReview ? item.review.message ?? '안내문과 비교해 주세요.' : null,
+    [condition, item.text].filter(Boolean).join('. ')].filter((line): line is string => !!line);
+}
+
 function eventLines(e: EventView): string[] {
   const time = e.times.find((t) => t.text)?.text;
   const lines = [
@@ -19,10 +27,7 @@ function eventLines(e: EventView): string[] {
   for (const d of e.details) {
     if (d.text) lines.push(`${d.label}: ${d.text}`);
   }
-  for (const i of e.instructions) {
-    if (i.review.needsReview) lines.push('확인이 필요한 준비사항이에요.');
-    lines.push([i.condition, i.text].filter(Boolean).join('. '));
-  }
+  for (const i of e.instructions) lines.push(...instructionLines(i));
   return lines;
 }
 
@@ -33,6 +38,6 @@ export function buildReadContent(view: PlanView, scope: string): ReadContent {
   }
   const lines = view.events.flatMap(eventLines);
   const linked = new Set(view.events.flatMap((e) => e.instructions.map((i) => i.id)));
-  for (const i of allInstructions(view)) if (!linked.has(i.id)) lines.push(i.text);
+  for (const i of allInstructions(view)) if (!linked.has(i.id)) lines.push(...instructionLines(i));
   return { title: view.hospital ?? '듣기', lines };
 }

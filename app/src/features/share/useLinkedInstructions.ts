@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import type { VisitPlan } from '../../types/visitPlan';
 import { loadPlan, useDateEdits } from '../plan/planStore';
-import { toPlanView, type InstructionView } from '../plan/viewModel';
+import { linkedGuideInstructions, toPlanView, type InstructionView } from '../plan/viewModel';
 import { useScheduleStore } from '../schedule/scheduleStore';
 
 /**
@@ -30,5 +30,5 @@ export function useLinkedInstructions(scheduleKey: string): InstructionView[] {
     };
   }, [idsKey]);
 
-  return useMemo(() => plans.flatMap(plan => toPlanView(plan, edits).unlinkedInstructions), [plans, edits]);
+  return useMemo(() => plans.flatMap(plan => linkedGuideInstructions(toPlanView(plan, edits))), [plans, edits]);
 }
