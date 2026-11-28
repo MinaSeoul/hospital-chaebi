@@ -174,5 +174,5 @@ class HospitalMergeApiTests(unittest.TestCase):
             response = self.post([identity])
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()['document']['hospital'], self.outputs[identity]['hospital']['value'])
-        # Separate requests are explicitly new analyses; never scheduled by error handling.
-        self.assertEqual(self.completion.call_count, 4)
+        # 병원이 달라 거절된 묶음에서 이미 해석한 문서는 저장된 해석을 다시 쓴다(추가 Vision 호출 없음).
+        self.assertEqual(self.completion.call_count, 2)
