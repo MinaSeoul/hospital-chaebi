@@ -9,9 +9,6 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "infoPlist": {
-        "LSApplicationQueriesSchemes": ["kakaolink"]
-      },
       "bundleIdentifier": "kr.ac.smu.team4.hospitalchaebi"
     },
     "android": {
@@ -58,7 +55,6 @@
         }
       ],
       "./plugins/withAndroidBuildPaths",
-      "./plugins/withKakaoShare",
       [
         "expo-calendar",
         {

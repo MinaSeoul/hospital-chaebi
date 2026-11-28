@@ -42,7 +42,7 @@
 | 업로드·OCR | Blob 저장, Azure Layout 분석, 페이지별 결과·실패 상태 반환 |
 | 해석·일정 생성 | Vision 연동은 별도 PR. 현재 `GET /api/plans/{id}`는 예시 결과 조회 |
 | 일정 관리 | 홈·달력·안내문 보관함, 등록 전 일정 선택, 직접 입력·수정, 준비 안내 연결과 기기 저장 |
-| 카카오톡 공유 | iOS 기준. 일정 한 건의 미리보기, 네이티브 대화방 선택, 열기 실패 시 문구 복사. 11/27 iPhone 개발 빌드에서 전송 확인 (Android는 이번 범위에서 제외) |
+| 카카오톡 공유 | iOS 기준. 일정 한 건(이름·날짜·시간·준비사항)의 미리보기 후 휴대폰 기본 공유 창으로 카카오톡에 일반 텍스트 전송. 11/28 공유 창 방식으로 바꿨고 바뀐 방식의 실기기 전송은 확인 전 (Android는 이번 범위에서 제외) |
 | 음성·알림 | 기기 TTS, 휴대폰 달력 등록, 로컬 알림. STT 서버 API는 Azure·faster-whisper 전환 지원 |
 | 커스텀 OCR | 추출 응답 변환 지원. 모델 학습·실제 호출 연결은 별도 작업 |
 | 배포 | `main`용 Azure App Service 배포 워크플로 포함 |
@@ -387,14 +387,9 @@ npx expo start --dev-client
 
 #### 카카오톡 일정 공유 설정
 
-설정·실기기 테스트·문제 해결은 [카카오톡 일정 공유 문서](docs/kakao-share.md)에 있습니다. 요약하면 다음과 같습니다.
+문구 규칙·실기기 테스트는 [카카오톡 일정 공유 문서](docs/kakao-share.md)에 있습니다. 카카오 SDK를 쓰지 않고 휴대폰 기본 공유 창으로 보내므로 카카오 앱 키, 카카오 콘솔 번들 ID 등록, 네트워크 검사기 설정이 필요 없습니다. 일반 개발 빌드(`npm run ios:device`)에서 일정 상세 → ‘가족에게 카카오톡 공유하기’ → ‘카카오톡으로 공유하기’ → 공유 창의 카카오톡 → 테스트 대화방 순으로 보내고, 미리보기와 수신 문구를 비교합니다.
 
-1. 카카오 앱 관리자에게 네이티브 앱 키와 소개 페이지 주소를 받고, 본인 개발용 iOS 번들 ID를 카카오 콘솔에 추가해 달라고 요청합니다. 공식 번들 ID는 다른 Apple 개발자 팀에 등록되어 있어 개인 Apple ID로는 서명할 수 없으므로, `app/app.json`의 번들 ID를 로컬에서만 바꿉니다(커밋하지 않음).
-2. `app/.env.local`에 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`와 `EXPO_PUBLIC_KAKAO_SHARE_INTRO_URL`(https)을 넣습니다. 소개 URL에는 일정 식별자나 환자 정보가 들어가지 않습니다.
-3. `npx expo prebuild --platform ios` 후 `app/ios/Podfile.properties.json`의 `EX_DEV_CLIENT_NETWORK_INSPECTOR`를 `false`로 바꾸고 `pod install`, `npm run ios:device` 순으로 빌드합니다. **이 설정을 하지 않으면 개발 빌드에서 ‘카카오톡 열기’를 누를 때 앱이 꺼집니다.**
-4. 카카오톡이 설치된 iPhone에서 테스트 대화방에 공유해 미리보기와 수신 문구를 비교합니다.
-
-Android 패키지·키 해시 등록과 Android 실기기 확인은 하지 않았습니다.
+Android 실기기 확인은 하지 않았습니다.
 
 ### 브랜치·배포
 

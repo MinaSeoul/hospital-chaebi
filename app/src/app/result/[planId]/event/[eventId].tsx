@@ -14,6 +14,7 @@ import { AddToPhoneCalendar } from '../../../../features/calendar/AddToPhoneCale
 import { draftFromEvent } from '../../../../features/calendar/phoneEventDraft';
 import { ShareSchedule } from '../../../../features/share/ShareSchedule';
 import { eventShareDraft } from '../../../../features/share/scheduleShareMessage';
+import { useLinkedInstructions } from '../../../../features/share/useLinkedInstructions';
 import { PlanReader } from '../../../../features/plan/PlanReader';
 import { Screen } from '../../../../components/Screen';
 import { useChecklist } from '../../../../features/checklist/checklistStore';
@@ -42,6 +43,7 @@ export default function EventDetailScreen() {
   const store = useScheduleStore();
   const registered = !store.mergedEvents.some(m => m.planId === planId && m.eventId === eventId) && store.planIds.includes(planId) && (!store.selections[planId] || store.selections[planId].includes(eventId));
   const edits = useDateEdits();
+  const linkedInstructions = useLinkedInstructions(`d:${planId}:${eventId}`);
 
   if (status !== 'ready' || !view) {
     return (
@@ -73,7 +75,7 @@ export default function EventDetailScreen() {
   return (
     <Screen footer={<>
       <ShareSchedule
-        draft={eventShareDraft(event, view.hospital)}
+        draft={eventShareDraft(event, view.hospital, linkedInstructions)}
         onEdit={openConfirm}
         preview={{
           title: event.title,
