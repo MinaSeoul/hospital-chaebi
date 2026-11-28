@@ -23,7 +23,7 @@ RUNTIME_FILES = (
     'server/services/layout_ocr.py',
     'server/services/ocr_support.py', 'server/services/plan_builder.py',
     'server/services/plan_inputs.py', 'server/services/plan_repository.py',
-    'server/services/vision.py',
+    'server/services/vision.py', 'server/services/vision_cache.py',
     'server/services/operations.py',
     'server/services/speech.py', 'server/services/speech_azure.py',
     'server/services/speech_tts.py', 'server/services/speech_whisper.py',

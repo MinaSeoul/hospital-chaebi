@@ -13,7 +13,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from openai import APIError, APITimeoutError, OpenAI
+from openai import APIConnectionError, APIError, APITimeoutError, OpenAI
+
 from .evidence_text import TablePosition, table_positions
 
 
@@ -46,7 +47,11 @@ class VisionNotConfigured(RuntimeError):
 
 
 class VisionFailed(RuntimeError):
-    pass
+    """해석 실패. retryable이면 일시적인 실패(시간 초과·연결 오류·요청 몰림·서버 오류)라 다시 부를 수 있다.
+    응답 형식 오류·잘린 응답·입력 없음처럼 다시 불러도 같을 실패는 retryable=False."""
+    def __init__(self, message: str = '', retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
 
 
 @dataclass
@@ -407,11 +412,13 @@ def interpret_document(document: DocumentInput, client: OpenAI | None = None) ->
             max_completion_tokens=int(os.environ.get('VISION_MAX_COMPLETION_TOKENS', '8000')),
         )
     except APITimeoutError as exc:
-        raise VisionFailed('timeout') from exc
+        raise VisionFailed('timeout', retryable=True) from exc
     except APIError as exc:
+        status = getattr(exc, 'status_code', None)
         logger.warning('Vision call failed document_id=%s error=%s status=%s',
-                       document.document_id, type(exc).__name__, getattr(exc, 'status_code', None))
-        raise VisionFailed(type(exc).__name__) from exc
+                       document.document_id, type(exc).__name__, status)
+        transient = isinstance(exc, APIConnectionError) or status == 429 or (isinstance(status, int) and status >= 500)
+        raise VisionFailed(type(exc).__name__, retryable=transient) from exc
     elapsed = time.perf_counter() - started
 
     choice = response.choices[0]
