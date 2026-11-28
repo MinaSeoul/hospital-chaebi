@@ -32,6 +32,7 @@ class ExclusionLoadTests(unittest.TestCase):
         items = self.load('문서ID,일정ID,필드,사유\nD1,1,예약 시각,오전·오후 추정\nD2,,name,일정명 기준 미정\nD3,,,문서 전체\n')
         self.assertEqual([(i.doc_id, i.event_id, i.field) for i in items],
                          [('D1', '1', 'appt'), ('D2', '', 'name'), ('D3', '', '')])
+        self.assertEqual(self.load('문서ID,일정ID,필드,사유\nD1,1,예약 끝 시각,범위 기준 미정\n')[0].field, 'appt_end')
 
     def test_reason_is_required(self):
         with self.assertRaises(ExclusionError) as caught:

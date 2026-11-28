@@ -18,6 +18,7 @@ FIELD_ALIASES = {
     'arrive_by': 'arrive_by', '도착 시각': 'arrive_by', '도착시각': 'arrive_by',
     'name': 'name', '일정명': 'name',
 }
+ALLOWED_FIELDS = set(FIELD_ORDER) | {'appt_end'}  # 예약 끝 시각은 시각 범위 정답이 있을 때만 생기는 칸
 HEADERS = {
     'doc_id': ('문서ID', '문서 ID', 'doc_id'),
     'event_id': ('일정ID', '일정 ID', 'event_id'),
@@ -64,7 +65,7 @@ def load_exclusions(path: Path) -> list[Exclusion]:
         if not reason:
             problems.append(f'{number}행: 사유가 없습니다. 제외할 때는 이유를 적어야 합니다.')
         field = FIELD_ALIASES.get(raw_field, None) if raw_field else ''
-        if field is None or (field and field not in FIELD_ORDER):
+        if field is None or (field and field not in ALLOWED_FIELDS):
             problems.append(f'{number}행: 알 수 없는 필드 "{raw_field}"')
         result.append(Exclusion(doc_id, event_id, field or '', reason))
     if problems:
