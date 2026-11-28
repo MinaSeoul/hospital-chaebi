@@ -67,7 +67,8 @@ export default function GuideLink() {
           const on = item.key === key;
           return <Pressable key={item.key} accessibilityRole="radio" accessibilityState={{ checked: on }}
             accessibilityLabel={[item.dateText, item.timeText, item.title, item.hospital, sameHospital(item) ? '같은 병원' : null].filter(Boolean).join(', ')}
-            onPress={() => choose(item.key)} style={[styles.option, on && styles.optionOn]}>
+            accessibilityHint={on ? '다시 누르면 선택을 취소해요' : undefined}
+            onPress={() => choose(on ? null : item.key)} style={[styles.option, on && styles.optionOn]}>
             <View style={styles.optionBody}>
               <View style={styles.optionTop}>
                 <Text style={[styles.optionWhen, on && styles.optionWhenOn]}>{[item.dateText, item.timeText].filter(Boolean).join(' ')}</Text>
