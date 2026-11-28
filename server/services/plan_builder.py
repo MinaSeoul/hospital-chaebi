@@ -25,6 +25,7 @@ from .event_validation import context_date_sources, context_only_event, estimate
 from .evidence_text import (
     exam_context_groups, instruction_headers, instruction_sources, name_supported, overlapping_text, same_image,
 )
+from .event_merge import merge_events
 
 
 SCHEMA_VERSION = '1.0'
@@ -488,14 +489,11 @@ def validate_hospital_merge(results: list[VisionResult]) -> None:
 
 def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int],
                file_ids: list[list[str]], completeness: str = 'unknown') -> VisitPlan:
-    """문서별 해석 결과를 검증해 하나의 VisitPlan v1.0으로 합친다.
-
-    여러 문서를 합칠 때 같은 일정이 겹치는지 판단하는 통합 단계는 아직 없다(다음 단계).
-    지금은 일정을 날짜·시각순으로 모으기만 한다.
-    """
+    """문서별 해석 결과를 검증해 하나의 VisitPlan v1.0으로 합친다."""
     validate_hospital_merge(results)
     registry = _EvidenceRegistry()
     events: list[dict] = []
+    event_docs: dict[str, int] = {}
     instructions: list[dict] = []
     contacts: list[dict] = []
     doc_types: list[str] = []
@@ -556,6 +554,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
             if isinstance(raw_event.get('event_id'), str):
                 local_to_global[raw_event['event_id']] = global_id
             kind = raw_event.get('kind') if raw_event.get('kind') in {'clinic', 'exam', 'next_visit'} else 'other'
+            event_docs[global_id] = index
             events.append({'event_id': global_id, 'kind': kind, 'fields': fields, 'times': times})
 
         raw_instructions = checker.coalesce_instructions(out.get('instructions') or [], out.get('events') or [])
@@ -625,6 +624,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
 
         page_offset += page_counts[index]
 
+    events, instructions = merge_events(events, instructions, event_docs)
     events.sort(key=_sort_key)
     in_scope = sorted({t for t in doc_types if t in {
         'clinic_appointment', 'exam_appointment', 'preparation_guide', 'care_guide'}})
