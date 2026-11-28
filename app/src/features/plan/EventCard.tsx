@@ -6,6 +6,7 @@ import { IconRow } from '../../components/Blocks';
 import { Icon } from '../../components/Icon';
 import { colors, radius, shadow, spacing, typo } from '../../theme';
 import { useChecklist } from '../checklist/checklistStore';
+import { tidyText } from './tidyText';
 import type { EventView } from './viewModel';
 
 /**
@@ -76,7 +77,7 @@ export function EventCard({
       {important ? (
         <View style={styles.important}>
           <Icon name="no-meals" size={22} color={colors.caution} />
-          <Text style={styles.importantText}>{important.text}</Text>
+          <Text style={styles.importantText}>{tidyText(important.text)}</Text>
         </View>
       ) : null}
 

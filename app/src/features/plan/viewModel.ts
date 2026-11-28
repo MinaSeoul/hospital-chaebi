@@ -55,11 +55,14 @@ export interface TimeView {
   evidence: EvidenceView[];
 }
 
+export type InstructionGroup = 'keep' | 'prepare' | 'know';
+
 export interface InstructionView {
   id: string;
   categoryLabel: string;
   /** 금식·복약·주의사항처럼 꼭 지켜야 하는 항목 */
   important: boolean;
+  group: InstructionGroup;
   text: string;
   /** "해당하는 경우" 조건. 없으면 null */
   condition: string | null;
@@ -174,6 +177,7 @@ const CATEGORY_LABEL: Record<string, string> = {
 };
 
 const IMPORTANT_CATEGORIES = new Set(['fasting', 'medication', 'caution']);
+const PREPARE_CATEGORIES = new Set(['bring', 'arrival']);
 
 const FIELD_LABEL: Record<string, string> = {
   department: '진료과',
@@ -293,6 +297,7 @@ function toInstructionView(i: Instruction, byId: Map<string, Evidence>): Instruc
     id: i.instruction_id,
     categoryLabel: CATEGORY_LABEL[i.category] ?? '안내',
     important: IMPORTANT_CATEGORIES.has(i.category),
+    group: IMPORTANT_CATEGORIES.has(i.category) ? 'keep' : PREPARE_CATEGORIES.has(i.category) ? 'prepare' : 'know',
     text: i.text,
     condition: i.condition && i.condition.trim() !== '' ? i.condition : null,
     review: toReview(i),
