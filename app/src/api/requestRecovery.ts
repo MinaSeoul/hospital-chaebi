@@ -41,6 +41,9 @@ export type RecoveryRecord = {
   consecutiveGetFailures: number;
   documentType?: string;
   documentIds?: Array<string | null>;
+  unreadPages?: number[];
+  acceptedPartial?: boolean;
+  pageGroups?: number[][];
   fileUris?: string[];
   activePage?: number | null;
 };

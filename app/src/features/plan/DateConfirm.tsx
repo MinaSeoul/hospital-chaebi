@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { Icon } from '../../components/Icon';
 import { MonthCalendar } from '../../components/MonthCalendar';
 import { parseDateKey, todayKey } from '../schedule/dateUtils';
 import { formatDate } from './viewModel';
@@ -47,9 +49,12 @@ export function DateConfirm({
   if (!open) {
     return (
       <Card style={styles.card}>
-        <Text style={styles.title}>
-          {confirmed ? '직접 확인한 날짜예요' : needsDate ? '날짜를 알 수 없어요' : '날짜를 확인해 주세요'}
-        </Text>
+        <View style={styles.head}>
+          <Icon name={confirmed ? 'event-available' : 'event-busy'} size={26} color={confirmed ? colors.primary : colors.caution} />
+          <Text style={[styles.title, !confirmed && styles.titleCaution]}>
+            {confirmed ? '직접 확인한 날짜예요' : needsDate ? '날짜를 알 수 없어요' : '날짜를 확인해 주세요'}
+          </Text>
+        </View>
         <Text style={styles.body}>
           {confirmed
             ? '날짜가 틀렸다면 다시 고를 수 있어요. 설정한 알림도 새 날짜에 맞춰 바뀌어요.'
@@ -57,7 +62,8 @@ export function DateConfirm({
         </Text>
         <Button
           label={needsDate ? '날짜 고르기' : '날짜 바꾸기'}
-          variant={confirmed ? 'outline' : 'primary'}
+          icon="calendar-month"
+          variant={confirmed ? 'secondary' : 'primary'}
           onPress={() => {
             const next = currentKey ?? guessDateFromText(evidenceText, new Date());
             const date = parseDateKey(next ?? today)!;
@@ -100,13 +106,15 @@ export function DateConfirm({
             .finally(() => setSaving(false));
         }}
       />
-      <Button label="취소" disabled={saving} variant="outline" onPress={() => setOpen(false)} />
+      <Button label="취소" disabled={saving} variant="link" onPress={() => setOpen(false)} />
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
   card: { gap: 12 },
-  title: { fontSize: fontSize.heading, lineHeight: lineHeight.heading, fontWeight: '700', color: colors.text },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  title: { flex: 1, fontSize: fontSize.heading, lineHeight: lineHeight.heading, fontWeight: '700', color: colors.text },
+  titleCaution: { color: colors.caution },
   body: { fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.text },
 });

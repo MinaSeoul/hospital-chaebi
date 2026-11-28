@@ -59,10 +59,10 @@ test('값이 갈린 시각은 사용자가 고르기 전까지 일정 시작으�
   assert.equal(toPlanView(plan()).events[0].startTime, null);
 });
 
-test('진료과처럼 저장할 곳이 없는 후보는 보여 주기만 한다', () => {
+test('진료과·검사명 후보도 골라서 고친 값으로 저장한다', () => {
   const dept = toPlanView(plan()).events[0].candidateGroups.find((g) => g.id === 'department')!;
-  assert.equal(dept.pick, null);
-  assert.equal(patchFromCandidate(dept.pick, dept.candidates[0]), null);
+  assert.deepEqual(dept.pick, { kind: 'detail', key: 'department' });
+  assert.deepEqual(patchFromCandidate(dept.pick, dept.candidates[0]), { details: { department: '내과' } });
 });
 
 test('고른 후보는 날짜·시간·장소 수정값으로 바뀌고 고른 뒤에는 후보가 사라진다', () => {

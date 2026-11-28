@@ -1,0 +1,131 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_stack" name="shell-type"><title>병원채비</title><link as="style" crossorigin="" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24..48,400..700,0..1,-50..200" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@100..900&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#ecfdf5;}body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "tertiary-container": "#254a3f", "on-secondary": "#ffffff", "on-secondary-fixed-variant": "#00513d", "on-primary-fixed-variant": "#234e41", "on-tertiary": "#ffffff", "error": "#ba1a1a", "secondary-fixed-dim": "#72d9b6", "on-tertiary-fixed": "#002018", "on-error": "#ffffff", "surface-container-high": "#dbece4", "tertiary": "#0c3329", "outline-border": "#71877D", "on-secondary-container": "#007056", "on-background": "#0f1e1a", "background-mint": "#F2FFF9", "surface-tint": "#3b6758", "surface-bright": "#ecfdf5", "on-primary-container": "#8dbaa9", "on-surface-variant": "#414845", "warning-container": "#FFF4E5", "secondary-fixed": "#8ff6d1", "on-tertiary-container": "#91b9aa", "error-container": "#FFF0EF", "primary": "#033428", "surface-card": "#FFFFFF", "on-secondary-fixed": "#002117", "inverse-surface": "#24332e", "outline-variant": "#c0c8c3", "surface": "#ecfdf5", "tertiary-fixed": "#c3ebdc", "on-primary": "#ffffff", "inverse-primary": "#a2d0bf", "surface-container-highest": "#d5e7de", "error-text": "#B3261E", "on-primary-fixed": "#002118", "outline": "#717975", "surface-container-lowest": "#ffffff", "inverse-on-surface": "#e3f5ed", "warning-text": "#8A4B00", "surface-container-low": "#e6f8ef", "surface-container": "#e0f2ea", "primary-fixed-dim": "#a2d0bf", "accent-mint": "#7ED9B7", "secondary-container": "#8cf3ce", "text-muted": "#455C53", "surface-dim": "#cdded6", "primary-fixed": "#beedda", "tertiary-fixed-dim": "#a7cfc0", "primary-container": "#1f4b3e", "surface-variant": "#d5e7de", "on-surface": "#0f1e1a", "background": "#ecfdf5", "on-tertiary-fixed-variant": "#294e42", "secondary": "#006c52", "on-error-container": "#93000a" }, borderRadius: { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, spacing: { "space-lg": "1.5rem", "space-sm": "0.75rem", "margin": "1.5rem", "gutter": "1rem", "space-xl": "2rem", "margin-sm": "1rem", "space-md": "1rem", "space-xs": "0.5rem" }, fontFamily: { "headline-md": ["Pretendard"], "label-lg": ["Pretendard"], "title-md": ["Pretendard"], "headline-lg": ["Pretendard"], "body-lg": ["Pretendard"], "label-md": ["Pretendard"] }, fontSize: { "headline-md": ["24px", { lineHeight: "34px", fontWeight: "700" }], "label-lg": ["20px", { lineHeight: "28px", fontWeight: "700" }], "title-md": ["22px", { lineHeight: "32px", fontWeight: "700" }], "headline-lg": ["30px", { lineHeight: "42px", fontWeight: "700" }], "body-lg": ["18px", { lineHeight: "29px", fontWeight: "500" }], "label-md": ["16px", { lineHeight: "24px", fontWeight: "600" }] } } } };</script></head><body class="bg-background text-on-surface antialiased flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe"><div class="h-16 px-space-sm flex items-center justify-between"><div class="flex items-center gap-space-xs"><button aria-label="뒤로가기" class="w-12 h-12 flex items-center justify-center text-primary active:scale-95 transition-transform" onclick="window.history.back()" type="button"><span class="material-symbols-outlined text-[30px]">arrow_back</span></button><h1 class="text-title-md font-title-md text-primary tracking-tight">달력 등록 완료</h1></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center mr-space-xs"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="flex-1 flex flex-col relative w-full px-margin pt-16 pb-safe bg-background"><div class="flex flex-col w-full pb-8 [word-break:keep-all]">
+<!-- 상단 모달/시트 제어 바 (닫기 및 타이틀) -->
+<div class="flex items-center justify-between py-space-sm mb-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="text-headline-md font-headline-md text-primary tracking-tight">달력 등록 안내</span>
+</div>
+<button aria-label="화면 닫기" class="w-12 h-12 flex items-center justify-center rounded-xl bg-surface-container-high text-primary active:scale-95 transition-transform" onclick="window.history.back()" type="button">
+<span class="material-symbols-outlined text-[28px]">close</span>
+</button>
+</div>
+<!-- 달력 등록 완료 축하 및 안심 일러스트 & 헤더 -->
+<div class="flex flex-col items-center text-center pt-space-xs pb-space-lg">
+<div class="relative mb-space-md flex items-center justify-center">
+<!-- 배경 소프트 민트 글로우 링 -->
+<div class="w-24 h-24 rounded-full bg-secondary-container flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-primary text-[52px]" style="font-variation-settings: 'FILL' 1;">event_available</span>
+</div>
+<!-- 반짝이는 체크 완료 뱃지 -->
+<div class="absolute -top-1 -right-1 w-9 h-9 rounded-full bg-primary flex items-center justify-center shadow-md">
+<span class="material-symbols-outlined text-on-primary text-[22px]">check</span>
+</div>
+</div>
+<h2 class="text-headline-md font-headline-md text-on-surface mb-space-xs tracking-tight">
+      휴대폰 달력에 등록되었어요
+    </h2>
+<p class="text-body-lg font-body-lg text-text-muted max-w-[320px] leading-relaxed">
+      중요한 병원 일정을 잊지 않도록 스마트폰 기본 달력에 저장했어요
+    </p>
+</div>
+<!-- 메인 등록 정보 카드 (캘린더 이벤트 명세) -->
+<div class="bg-surface-card rounded-xl p-5 shadow-sm mb-space-md">
+<!-- 일정 뱃지 및 진료명 -->
+<div class="flex items-center gap-2 mb-space-xs">
+<span class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-surface-container text-on-primary-fixed-variant text-label-md font-label-md">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+        외래 진료 예약
+      </span>
+</div>
+<h3 class="text-title-md font-title-md text-on-surface mb-space-md leading-snug">
+      분당서울대학교병원 정기 진료 및 혈액 검사
+    </h3>
+<!-- 세부 일정 리스트 -->
+<div class="flex flex-col gap-space-sm pt-space-xs">
+<!-- 날짜 및 시간 -->
+<div class="flex items-start gap-3 p-3 rounded-xl bg-surface-container-low">
+<div class="w-10 h-10 rounded-lg bg-surface-card flex items-center justify-center shrink-0 text-primary shadow-sm">
+<span class="material-symbols-outlined text-[24px]">calendar_today</span>
+</div>
+<div class="flex flex-col">
+<span class="text-label-md font-label-md text-text-muted">진료 일시</span>
+<span class="text-body-lg font-body-lg text-on-surface font-bold">2027년 3월 16일 (화) 오전 9시 30분</span>
+</div>
+</div>
+<!-- 방문 장소 -->
+<div class="flex items-start gap-3 p-3 rounded-xl bg-surface-container-low">
+<div class="w-10 h-10 rounded-lg bg-surface-card flex items-center justify-center shrink-0 text-primary shadow-sm">
+<span class="material-symbols-outlined text-[24px]">location_on</span>
+</div>
+<div class="flex flex-col">
+<span class="text-label-md font-label-md text-text-muted">방문 장소</span>
+<span class="text-body-lg font-body-lg text-on-surface font-bold">분당서울대학교병원 1동 2층 감염내과</span>
+</div>
+</div>
+<!-- 사전 알림 설정 -->
+<div class="flex items-start gap-3 p-3 rounded-xl bg-surface-container-low">
+<div class="w-10 h-10 rounded-lg bg-surface-card flex items-center justify-center shrink-0 text-secondary shadow-sm">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">notifications_active</span>
+</div>
+<div class="flex flex-col">
+<span class="text-label-md font-label-md text-text-muted">알림 설정 내역</span>
+<span class="text-body-lg font-body-lg text-on-surface">방문 1일 전 저녁 8시, 당일 2시간 전 자동 알림</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 중요 동기화 및 안내 카드 (SRS-001 FR-008 준수) -->
+<div class="bg-surface-card rounded-xl p-5 shadow-sm mb-space-xl flex flex-col gap-space-sm">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[24px]">info</span>
+<span class="text-title-md font-title-md text-primary">꼭 확인해 주세요</span>
+</div>
+<div class="space-y-3 pt-1">
+<div class="flex items-start gap-2.5">
+<span class="w-2 h-2 rounded-full bg-primary mt-2.5 shrink-0"></span>
+<p class="text-body-lg font-body-lg text-on-surface leading-relaxed">휴대폰 달력에 등록된 일정은 스마트폰 기본 캘린더 앱(삼성 캘린더/구글 캘린더)에서도 확인할 수 있어요</p>
+</div>
+<div class="flex items-start gap-2.5">
+<span class="w-2 h-2 rounded-full bg-primary mt-2.5 shrink-0"></span>
+<p class="text-body-lg font-body-lg text-on-surface leading-relaxed">일정 시간을 바꾸거나 지우시려면 병원채비 앱 또는 휴대폰 달력 앱에서 수정해 주세요</p>
+</div>
+</div>
+</div>
+<!-- 하단 액션 버튼 그룹 (고령 환자 최적화: 최소 56px, 넉넉한 터치 영역) -->
+<div class="flex flex-col gap-3 sticky bottom-4 z-20 pt-2">
+<!-- 메인 CTA: 확인 및 일정표 복귀 -->
+<button class="w-full min-h-[56px] h-14 rounded-xl bg-primary text-on-primary text-label-lg font-label-lg flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-transform" onclick="handleConfirm()" type="button">
+<span>확인 (일정표로 돌아가기)</span>
+<span class="material-symbols-outlined text-[24px]">arrow_forward</span>
+</button>
+<!-- 보조 액션: 스마트폰 기본 캘린더 앱 열기 안내 인터랙션 -->
+<button class="w-full min-h-[56px] h-14 rounded-xl bg-secondary-container text-primary text-label-lg font-label-lg flex items-center justify-center gap-2 active:scale-[0.98] transition-transform" onclick="openCalendarApp()" type="button">
+<span class="material-symbols-outlined text-[24px]">calendar_month</span>
+<span>내 휴대폰 달력 앱 열어서 확인하기</span>
+</button>
+</div>
+</div>
+<script>
+  function handleConfirm() {
+    if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      window.location.href = '#schedule';
+    }
+  }
+
+  function openCalendarApp() {
+    // 모바일 기본 달력 앱 연동 핸들러 시뮬레이션
+    const now = new Date();
+    // 캘린더 URL scheme 호출 시뮬레이션
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    if (isIOS) {
+      window.location.href = 'calshow:';
+    } else {
+      window.location.href = 'content://com.android.calendar/time/';
+    }
+  }
+</script></main>
+
+</body></html>

@@ -93,7 +93,7 @@ export function getDocumentOcr(documentId: string): Promise<DocumentOcrResult> {
 export function getOperation(operationId: string): Promise<OperationStatus> {
     return request(`/api/operations/${encodeURIComponent(operationId)}`, { method: 'GET' });
 }
-export async function sendDocument(files: RedactedPageFile[], documentType?: DocumentType): Promise<string> {
+export async function sendDocumentResult(files: RedactedPageFile[], documentType?: DocumentType): Promise<DocumentOcrResult> {
     const form = new FormData();
     for (const file of files) {
         if (Platform.OS === 'web') {
@@ -105,10 +105,10 @@ export async function sendDocument(files: RedactedPageFile[], documentType?: Doc
     }
     if (documentType)
         form.append('document_type', documentType);
-    const evidence = await request<{
-        document_id: string;
-    }>('/api/documents', { method: 'POST', body: form });
-    return evidence.document_id;
+    return request<DocumentOcrResult>('/api/documents', { method: 'POST', body: form });
+}
+export async function sendDocument(files: RedactedPageFile[], documentType?: DocumentType): Promise<string> {
+    return (await sendDocumentResult(files, documentType)).document_id;
 }
 export async function createPlanFromDocuments(documentIds: string[]): Promise<string> {
     const plan = await request<{

@@ -5,9 +5,9 @@ import { mockPlans } from '../../mocks';
 import type { VisitPlan } from '../../types/visitPlan';
 import { rescheduleReminders, type ApplyResult } from '../reminders/reminderStore';
 import { draftFromEvent } from '../calendar/phoneEventDraft';
-import { toPlanView } from './viewModel';
+import { toPlanView, type ContactEdits } from './viewModel';
 import { readStored, writeStored } from '../schedule/storage';
-import { editKey, applyDateEdits, mergeEventEdit, validateEventEdit, type EventEdit, type DateEdits } from './planEdits';
+import { editKey, mergeEventEdit, validateEventEdit, type EventEdit, type DateEdits } from './planEdits';
 
 /**
  * 안내문 결과를 기기에 보관한다.
@@ -22,10 +22,11 @@ import { editKey, applyDateEdits, mergeEventEdit, validateEventEdit, type EventE
 interface State {
   plans: Readonly<Record<string, VisitPlan>>;
   edits: DateEdits;
+  contactEdits: Record<string, ContactEdits>;
 }
 
 const FILE = 'plans';
-let state: State = { plans: {}, edits: {} };
+let state: State = { plans: {}, edits: {}, contactEdits: {} };
 const listeners = new Set<() => void>();
 let persistence = Promise.resolve();
 
@@ -50,7 +51,7 @@ async function hydrate() {
   const raw = await readStored(FILE);
   if (!raw) return;
   try {
-    const parsed = JSON.parse(raw) as { plans?: Record<string, unknown>; edits?: Record<string, unknown> };
+    const parsed = JSON.parse(raw) as { plans?: Record<string, unknown>; contactEdits?: Record<string, ContactEdits>; edits?: Record<string, unknown> };
     const plans: Record<string, VisitPlan> = {};
     for (const [id, value] of Object.entries(parsed.plans ?? {})) if (isPlan(value)) plans[id] = value;
     const edits: Record<string, EventEdit> = {};
@@ -63,7 +64,7 @@ async function hydrate() {
       } catch { /* 손상된 수정 항목만 제외한다. */ }
     }
     // 읽는 동안 새로 생긴 항목이 있으면 함께 보존한다.
-    state = { plans: { ...plans, ...state.plans }, edits: { ...edits, ...state.edits } };
+    state = { contactEdits: { ...parsed.contactEdits, ...state.contactEdits }, plans: { ...plans, ...state.plans }, edits: { ...edits, ...state.edits } };
     listeners.forEach((l) => l());
   } catch {
     // 저장된 내용이 깨져 있으면 비어 있는 것으로 시작한다.
@@ -99,7 +100,9 @@ export async function forgetPlan(planId: string): Promise<void> {
   const plans = { ...state.plans };
   delete plans[planId];
   const edits = Object.fromEntries(Object.entries(state.edits).filter(([key]) => !key.startsWith(`${planId}:`)));
-  set({ plans, edits });
+  const contactEdits = { ...state.contactEdits };
+  delete contactEdits[planId];
+  set({ plans, edits, contactEdits });
 }
 
 export async function updateEvent(planId: string, eventId: string, patch: EventEdit): Promise<ApplyResult> {
@@ -113,7 +116,7 @@ export async function updateEvent(planId: string, eventId: string, patch: EventE
   const edits = { ...state.edits, [key]: edit };
   set({ ...state, edits });
   await persistence;
-  const view = toPlanView(applyDateEdits(plan, edits));
+  const view = toPlanView(plan, edits, state.contactEdits[planId]);
   const event = view.events.find(item => item.id === eventId)!;
   const result = draftFromEvent(event, view.hospital, view.contacts);
   return rescheduleReminders(`d:${planId}:${eventId}`, result.ok ? result.draft : null,
@@ -125,6 +128,19 @@ export function confirmDate(planId: string, eventId: string, dateKey: string): P
 }
 
 /** 사용자 수정값 구독. 기존 날짜 확인 저장 형식도 지원한다. */
+export function useContactEdits(planId?: string) {
+  const snapshot = () => planId ? state.contactEdits[planId] : undefined;
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+export async function saveContactValue(planId: string, key: string, value: string) {
+  await ready;
+  if (!value.trim()) throw new Error('문의처를 입력해 주세요.');
+  set({ ...state, contactEdits: { ...state.contactEdits,
+    [planId]: { ...state.contactEdits[planId], [key]: value.trim() } } });
+  await persistence;
+}
+
 export function useDateEdits(): DateEdits {
   return useSyncExternalStore(subscribe, () => state.edits, () => state.edits);
 }

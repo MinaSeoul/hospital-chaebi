@@ -1,18 +1,21 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../components/AppText';
 import { Button } from '../components/Button';
+import { StatusHero } from '../components/Blocks';
+import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { deleteWorkingCopy } from '../features/redaction/fileCleanup';
 import { cleanupFiles } from '../features/redaction/workFiles';
 import { documentCapture, CaptureError } from '../features/documentCapture';
-import { getImageSession, getSessionGeneration, MAX_PAGES, addImages, setPendingImage, useImageSession } from '../features/redaction/imageSession';
+import { setContinuation, documentPageGroups, getImageSession, getSessionGeneration, MAX_PAGES, addImages, setPendingImage, useImageSession } from '../features/redaction/imageSession';
 import { pickDocumentImage } from '../features/redaction/pickImage';
 import { discardPendingImage, discardPage, sweepInactiveFiles } from '../features/redaction/sessionFiles';
 import { colors, fontSize, lineHeight, radius, spacing } from '../theme';
 export default function Upload() {
     const { pages } = useImageSession();
-    const [preparing, setPreparing] = useState(false);
+    const [preparing, setPreparing] = useState<'camera' | 'photo' | null>(null);
     const busy = useRef(false);
     const mounted = useRef(true);
     const canAddMore = pages.length < MAX_PAGES;
@@ -29,10 +32,12 @@ export default function Upload() {
         if (busy.current || getImageSession().pages.length >= MAX_PAGES) return;
         busy.current = true;
         const generation = getSessionGeneration();
-        setPreparing(true);
+        setPreparing(from === 'camera' ? 'camera' : 'photo');
         try {
             if (from === 'camera') {
-                const result = await documentCapture.capture(MAX_PAGES - getImageSession().pages.length);
+                const result = await documentCapture.capture(MAX_PAGES - getImageSession().pages.length, () => {
+                    if (mounted.current) setPreparing('photo');
+                });
                 reportCleanup(result.cleanupFailures);
                 if (result.status === 'cancelled') return;
                 if (!mounted.current || generation !== getSessionGeneration() || !addImages(result.pages)) {
@@ -54,7 +59,7 @@ export default function Upload() {
             if (error instanceof CaptureError) reportCleanup(error.cleanupFailures);
         } finally {
             busy.current = false;
-            if (mounted.current) setPreparing(false);
+            if (mounted.current) setPreparing(null);
         }
     };
     const confirmRemove = (index: number) => {
@@ -67,25 +72,26 @@ export default function Upload() {
     if (preparing)
         return (<Screen>
       <View style={styles.loading}>
+        <StatusHero icon="document-scanner" shape="square" title={preparing === 'camera' ? '카메라를 열고 있어요' : '사진을 준비하고 있어요'} message="사진은 휴대폰 안에서만 처리해요."/>
         <ActivityIndicator size="large" color={colors.primary}/>
-        <Text style={styles.loadingTitle}>사진을 준비하고 있어요</Text>
-        <Text style={styles.description}>사진은 휴대폰 안에서만 처리해요.</Text>
       </View>
     </Screen>);
     if (!pages.length)
         return (<Screen>
-      <View style={styles.hero}>
-        <Text style={styles.title}>병원에서 받은{'\n'}안내문을 찍어 주세요</Text>
-        <Text style={styles.description}>종이 테두리를 맞춰 찍어요.{'\n'}여러 장을 이어서 찍을 수 있어요.</Text>
+      <Text accessibilityRole="header" style={styles.guideTitle}>안내문 전체가 화면에{'\n'}들어오게 찍어 주세요</Text>
+      <View style={styles.frame} accessible accessibilityLabel="안내문 모서리를 초록 모서리 안에 맞춰 주세요">
+        <View style={[styles.corner, styles.cornerTL]}/>
+        <View style={[styles.corner, styles.cornerTR]}/>
+        <View style={[styles.corner, styles.cornerBL]}/>
+        <View style={[styles.corner, styles.cornerBR]}/>
+        <View style={styles.frameIcon}><Icon name="description" size={44}/></View>
+        <Text style={styles.frameText}>안내문 모서리를{'\n'}<Text style={styles.frameStrong}>초록 모서리 안</Text>에 맞춰 주세요</Text>
       </View>
       <View style={styles.buttonGroup}>
-        <Button label="📷  안내문 찍기" onPress={() => void take('camera')}/>
-        <Button label="앨범에서 고르기" variant="secondary" onPress={() => void take('library')}/>
+        <Button label="촬영하기" icon="photo-camera" size="large" onPress={() => void take('camera')}/>
+        <Button label="앨범에서 선택하기" icon="photo-library" size="large" variant="secondary" onPress={() => void take('library')}/>
       </View>
-      <View style={styles.securityCard}>
-        <Text style={styles.securityTitle}>사진은 휴대폰 안에서만 처리해요</Text>
-        <Text style={styles.securityText}>이름과 번호를 먼저 가린 뒤에만 보내요. 가리기 전 사진은 밖으로 나가지 않아요.</Text>
-      </View>
+      <Text style={styles.hint}>여러 장을 이어서 찍을 수 있어요. 가리기 전 사진은 휴대폰 밖으로 나가지 않아요.</Text>
     </Screen>);
     const allTaken = !canAddMore;
     return (<Screen>
@@ -100,9 +106,30 @@ export default function Upload() {
             <View style={styles.thumbBadge}><Text style={styles.thumbBadgeText}>{index + 1}</Text></View>
           </Pressable>))}
         {canAddMore ? (<Pressable accessibilityRole="button" accessibilityLabel="한 장 더 찍기" onPress={() => void take('camera')} style={[styles.thumb, styles.addThumb]}>
-            <Text style={styles.addText}>＋</Text>
+            <Icon name="add" size={40} color={colors.textSub}/>
           </Pressable>) : null}
       </View>
+
+      {pages.length > 1 && <View style={styles.securityCard}>
+        <View style={styles.groupHead}>
+          <Icon name="collections-bookmark" size={24}/>
+          <Text style={styles.securityTitle}>같은 안내문의 다음 장인가요?</Text>
+        </View>
+        <Text style={styles.description}>앞 사진에 이어지는 장이면 눌러서 묶어 주세요.</Text>
+        {pages.slice(1).map((page, i) => (
+          <Pressable key={page.id} accessibilityRole="checkbox"
+            accessibilityState={{ checked: !!page.continuesPrevious }}
+            onPress={() => setContinuation(page.id, !page.continuesPrevious)}
+            style={styles.groupOption}>
+            <Image source={{ uri: page.source.uri }} style={styles.mini} />
+            <Text style={[styles.description, { flex: 1 }]}>{i + 2}장째 · {page.continuesPrevious ? '앞 장과 같은 안내문' : '별도 안내문'}</Text>
+            <Icon name={page.continuesPrevious ? 'check-box' : 'check-box-outline-blank'} size={30}/>
+          </Pressable>
+        ))}
+        <Text accessibilityLiveRegion="polite" style={styles.description}>
+          {documentPageGroups(pages).map((group, i) => `안내문 ${i + 1} · 사진 ${group.map(index => index + 1).join(', ')}번`).join('\n')}
+        </Text>
+      </View>}
 
       <Text style={styles.question}>
         {allTaken ? `안내문 ${pages.length}장을\n모두 찍으셨나요?` : '다른 안내문이\n더 있으신가요?'}
@@ -110,17 +137,27 @@ export default function Upload() {
       {allTaken ? <Text style={styles.limit}>한 번에 {MAX_PAGES}장까지 정리할 수 있어요.</Text> : null}
 
       <View style={styles.buttonGroup}>
-        {canAddMore ? <Button label="📷  한 장 더 찍기" onPress={() => void take('camera')}/> : null}
-        <Button label={`다 찍었어요 (${pages.length}장)`} variant={canAddMore ? 'secondary' : 'primary'} onPress={() => router.push('/redact')}/>
-        {canAddMore ? (<Pressable accessibilityRole="button" onPress={() => void take('library')} style={styles.linkButton}>
-            <Text style={styles.linkText}>앨범에서 고르기</Text>
-          </Pressable>) : null}
+        {canAddMore ? <Button label="한 장 더 찍기" icon="photo-camera" size="large" variant="secondary" onPress={() => void take('camera')}/> : null}
+        <Button label={`다 찍었어요 (${pages.length}장)`} size="large" onPress={() => router.push('/redact')}/>
+        {canAddMore ? <Button label="앨범에서 고르기" variant="link" onPress={() => void take('library')}/> : null}
       </View>
       <Text style={styles.hint}>잘못 찍은 사진은 눌러서 뺄 수 있어요.</Text>
     </Screen>);
 }
 const styles = StyleSheet.create({
-    hero: { paddingTop: spacing.lg, gap: spacing.sm },
+    groupOption: { minHeight: 64, padding: 8, backgroundColor: colors.card, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+    mini: { width: 40, height: 50 },
+    groupHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+    guideTitle: { color: colors.text, fontSize: 26, lineHeight: 36, fontWeight: '800', textAlign: 'center', paddingTop: spacing.md },
+    frame: { minHeight: 360, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
+    corner: { position: 'absolute', width: 44, height: 44, borderColor: colors.brand },
+    cornerTL: { top: 32, left: 32, borderTopWidth: 5, borderLeftWidth: 5, borderTopLeftRadius: 10 },
+    cornerTR: { top: 32, right: 32, borderTopWidth: 5, borderRightWidth: 5, borderTopRightRadius: 10 },
+    cornerBL: { bottom: 32, left: 32, borderBottomWidth: 5, borderLeftWidth: 5, borderBottomLeftRadius: 10 },
+    cornerBR: { bottom: 32, right: 32, borderBottomWidth: 5, borderRightWidth: 5, borderBottomRightRadius: 10 },
+    frameIcon: { width: 88, height: 88, borderRadius: 20, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+    frameText: { color: colors.text, fontSize: fontSize.bodyLarge, lineHeight: 28, fontWeight: '700', textAlign: 'center' },
+    frameStrong: { color: colors.success },
     title: { color: colors.text, fontSize: 28, lineHeight: 38, fontWeight: '800' },
     description: { color: colors.textSub, fontSize: fontSize.body, lineHeight: lineHeight.body },
     buttonGroup: { gap: spacing.sm, marginTop: spacing.md },
@@ -132,33 +169,35 @@ const styles = StyleSheet.create({
     countRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 4, paddingTop: spacing.md },
     countNumber: { color: colors.primary, fontSize: 56, lineHeight: 64, fontWeight: '800' },
     countUnit: { color: colors.text, fontSize: fontSize.title, fontWeight: '700' },
-    thumbs: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm },
+    thumbs: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: spacing.sm, rowGap: spacing.lg, paddingBottom: spacing.sm },
     thumb: {
-        width: 84,
-        height: 112,
-        borderRadius: radius.button,
-        borderWidth: 1,
+        width: 96,
+        height: 128,
+        borderRadius: 18,
+        borderWidth: 1.5,
         borderColor: colors.border,
         backgroundColor: colors.card,
     },
-    thumbImage: { width: '100%', height: '100%', borderRadius: radius.button },
+    thumbImage: { width: '100%', height: '100%', borderRadius: 16 },
     thumbBadge: {
         position: 'absolute',
         bottom: -10,
         alignSelf: 'center',
-        width: 28,
-        height: 28,
-        borderRadius: 14,
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        borderWidth: 2,
+        borderColor: colors.card,
         backgroundColor: colors.primary,
         alignItems: 'center',
         justifyContent: 'center',
     },
     thumbBadgeText: { color: colors.onPrimary, fontSize: fontSize.caption, fontWeight: '800' },
-    addThumb: { borderStyle: 'dashed', borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+    addThumb: { borderStyle: 'dashed', borderWidth: 2, borderColor: colors.textSub, alignItems: 'center', justifyContent: 'center' },
     addText: { color: colors.textSub, fontSize: 32, fontWeight: '600' },
     question: { color: colors.text, fontSize: 24, lineHeight: 34, fontWeight: '800', textAlign: 'center', marginTop: spacing.md },
     limit: { color: colors.textSub, fontSize: fontSize.body, textAlign: 'center' },
     linkButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
     linkText: { color: colors.primary, fontSize: fontSize.body, fontWeight: '700' },
-    hint: { color: colors.textSub, fontSize: fontSize.caption, textAlign: 'center' },
+    hint: { color: colors.textSub, fontSize: fontSize.caption, lineHeight: 22, textAlign: 'center' },
 });
