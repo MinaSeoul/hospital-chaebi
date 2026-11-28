@@ -17,6 +17,7 @@ RUNTIME_FILES = (
     'server/schemas/visit_plan.py', 'server/services/__init__.py',
     'server/services/blob.py', 'server/services/custom_fields.py',
     'server/services/document_analysis.py', 'server/services/document_intelligence.py',
+    'server/services/document_images.py',
     'server/services/evidence_validation.py', 'server/services/evidence_text.py',
     'server/services/event_validation.py',
     'server/services/instruction_validation.py',

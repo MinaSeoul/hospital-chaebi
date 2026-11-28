@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 from azure.core.exceptions import AzureError, ResourceNotFoundError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import WithJsonSchema
 from starlette.concurrency import run_in_threadpool
 
@@ -14,6 +14,9 @@ from ..services.blob import (
 )
 from ..services.document_analysis import analyze_document
 from ..services.document_intelligence import OcrNotConfigured, layout_settings
+from ..services.document_images import (
+    DocumentImageInvalid, DocumentImageNotFound, load_document_image,
+)
 
 
 router = APIRouter(prefix='/api/documents', tags=['documents'])
@@ -114,3 +117,25 @@ async def read_document(document_id: str) -> dict:
         raise HTTPException(status_code=404, detail='문서 인식 결과를 찾을 수 없습니다.') from None
     except (BlobNotConfigured, AzureError):
         raise HTTPException(status_code=503, detail='문서 저장소에 연결하지 못했습니다.') from None
+
+
+@router.get(
+    '/{document_id}/pages/{page}/image',
+    response_class=Response,
+    responses={
+        200: {'content': {'image/jpeg': {'schema': {'type': 'string', 'format': 'binary'}}}},
+        401: {'description': '인증 필요'},
+        404: {'description': '문서 또는 사진 없음'},
+        410: {'description': '기존 문서 보관 기간 만료'},
+        503: {'description': '저장소 또는 저장된 사진 정보 오류'},
+    },
+)
+async def read_document_image(document_id: str, page: int) -> Response:
+    headers = {'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'}
+    try:
+        data = await run_in_threadpool(load_document_image, document_id, page)
+    except (DocumentImageNotFound, ResourceNotFoundError):
+        raise HTTPException(status_code=404, detail='가린 안내문 사진을 찾을 수 없습니다.', headers=headers) from None
+    except (BlobNotConfigured, AzureError, DocumentImageInvalid):
+        raise HTTPException(status_code=503, detail='가린 안내문 사진을 불러오지 못했습니다.', headers=headers) from None
+    return Response(content=data, media_type='image/jpeg', headers=headers)
