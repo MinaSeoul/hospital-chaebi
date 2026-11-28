@@ -31,6 +31,10 @@ export interface EvidenceView {
   text: string;
   /** 인쇄 / 손글씨 */
   sourceLabel: string | null;
+  /** 결과의 몇 번째 장(document.pages[].number)에서 읽었는지 */
+  page: number | null;
+  /** 그 장의 가린 사진 안 위치 [왼쪽, 위, 오른쪽, 아래] (0~1). 모르면 null */
+  bbox: [number, number, number, number] | null;
 }
 
 export interface FieldView {
@@ -248,7 +252,7 @@ function toEvidence(ids: string[], byId: Map<string, Evidence>): EvidenceView[] 
   for (const id of ids) {
     const e = byId.get(id);
     if (!e) continue;
-    out.push({ id: e.id, text: e.text, sourceLabel: SOURCE_LABEL[e.source] ?? null });
+    out.push({ id: e.id, text: e.text, sourceLabel: SOURCE_LABEL[e.source] ?? null, page: Number.isInteger(e.page) ? e.page : null, bbox: e.bbox ?? null });
   }
   return out;
 }

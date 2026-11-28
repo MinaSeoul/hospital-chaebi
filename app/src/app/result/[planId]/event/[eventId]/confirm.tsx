@@ -6,6 +6,10 @@ import { IconRow, InfoBox } from '../../../../../components/Blocks';
 import { Button } from '../../../../../components/Button';
 import { Icon } from '../../../../../components/Icon';
 import { Screen } from '../../../../../components/Screen';
+import { daysLeft, encodeBoxes, photoIndexFor, type GuidePhotoEntry } from '../../../../../features/archive/guidePhotoRules';
+import type { DocumentPage } from '../../../../../types/visitPlan';
+import type { EvidenceView } from '../../../../../features/plan/viewModel';
+import { useGuidePhotos } from '../../../../../features/archive/guidePhotos';
 import { CandidatePicker } from '../../../../../features/plan/CandidatePicker';
 import { dial, firstDialNumber } from '../../../../../features/plan/ContactsCard';
 import { PlanLoadState } from '../../../../../features/plan/PlanLoadState';
@@ -15,12 +19,14 @@ import { colors, radius, shadow, spacing, typo } from '../../../../../theme';
 /**
  * 확인 필요 해결 (시안 ui_13_1, ui_13_3, ui_13_5).
  * 항목마다: ‘일정 · 항목’ → 현재 값(크게, ?) + 확인 필요 → 확인 이유 상자 → 인식된 원문 기록.
- * 후보가 여럿이면 후보 중에서 고른다. 원문 사진은 아직 불러올 수 없어 원문 문장으로 대신 보여 준다.
+ * 후보가 여럿이면 후보 중에서 고른다. 원문 기록 아래에 ‘원문 사진 보기’를 두어, 이 휴대폰에 30일 동안 남긴
+ * 가린 사진을 열 수 있게 한다. 사진이 없으면(기간이 지났거나 예전 결과) 원문 문장만 보여 준다.
  * 행동: 이 값으로 확인했어요(후보) · 직접 고치기 · 병원에 전화하기(번호가 있을 때) · 나중에 확인할게요
  */
 export default function ConfirmFields() {
   const { planId, eventId } = useLocalSearchParams<{ planId: string; eventId: string }>();
-  const { status, view, retry, errorMessage } = usePlanView(planId);
+  const { status, view, plan, retry, errorMessage } = usePlanView(planId);
+  const photos = useGuidePhotos()[planId ?? ''];
   if (!view) return <PlanLoadState status={status === 'error' ? 'error' : 'loading'} onRetry={retry} errorMessage={errorMessage} />;
   const event = view.events.find(item => item.id === eventId);
   if (!event) return <Screen><InfoBox tone="neutral" icon="event-busy" title="일정을 찾을 수 없어요" /></Screen>;
@@ -59,6 +65,12 @@ export default function ConfirmFields() {
           {field.evidence.length ? field.evidence.map(e => (
             <IconRow key={e.id} icon="history-edu" tone="default">{e.text}</IconRow>
           )) : <Text style={styles.sourceEmpty}>확인할 수 있는 원문 문장이 없어요.</Text>}
+          {photos ? (
+            <SourcePhotoButton planId={planId} photos={photos} pages={plan?.document.pages ?? []} evidence={field.evidence} />
+          ) : (
+            <Text style={styles.photoNote}>원문 사진은 이 휴대폰에 30일 동안만 남아요. 받으신 종이 안내문으로 확인해 주세요.</Text>
+          )}
+          {photos ? <Text style={styles.photoNote}>{daysLeft(photos, Date.now()) ? `${daysLeft(photos, Date.now())}일 뒤` : '오늘'} 사진이 자동으로 지워져요.</Text> : null}
         </View>
       </View>
     ))}
@@ -67,6 +79,25 @@ export default function ConfirmFields() {
       <InfoBox tone="caution" icon="warning" title="금식·약 안내는 앱에서 바꾸지 않아요" message="병원에 꼭 확인해 주세요." />
     ) : null}
   </Screen>;
+}
+
+/**
+ * 이 값을 읽은 장이 보관한 사진 중 몇 번째인지 찾아 그 장으로 바로 연다. 장을 모르면 첫 장부터 연다.
+ * 같은 장에서 읽은 문장들의 위치(bbox)를 함께 넘겨 사진 위에 테두리를 그린다.
+ */
+function SourcePhotoButton({ planId, photos, pages, evidence }: {
+  planId: string;
+  photos: GuidePhotoEntry;
+  pages: readonly DocumentPage[];
+  evidence: readonly EvidenceView[];
+}) {
+  const page = evidence.map(e => e.page).find((p): p is number => p !== null) ?? null;
+  const index = page !== null ? photoIndexFor(photos, pages, page) : null;
+  const boxes = index !== null ? encodeBoxes(evidence.filter(e => e.page === page).map(e => e.bbox)) : '';
+  const params = index === null ? { planId } : boxes ? { planId, page: String(index + 1), boxes } : { planId, page: String(index + 1) };
+  return <Button label={index !== null ? `원문 사진 ${index + 1}장째 보기` : `원문 사진 보기 (${photos.files.length}장)`}
+    icon="image" variant="outline"
+    onPress={() => router.push({ pathname: '/guide-photos/[planId]', params })} />;
 }
 
 const styles = StyleSheet.create({
@@ -78,5 +109,6 @@ const styles = StyleSheet.create({
   source: { gap: spacing.sm, padding: spacing.md, borderRadius: 20, backgroundColor: colors.card, ...shadow.card },
   sourceHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   sourceTitle: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.text },
+  photoNote: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.textSub },
   sourceEmpty: { padding: spacing.sm, borderRadius: radius.button, backgroundColor: colors.surface, fontSize: typo.body.fontSize, color: colors.textSub },
 });

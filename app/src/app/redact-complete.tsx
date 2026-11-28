@@ -15,6 +15,7 @@ import { documentPageGroups, replacePage, getImageSession, getRedactedFiles, use
 import { documentCapture } from '../features/documentCapture';
 import { deleteWorkingCopy } from '../features/redaction/fileCleanup';
 import { discardPreviews, discardImageSession } from '../features/redaction/sessionFiles';
+import { keepGuidePhotos } from '../features/archive/guidePhotos';
 import { folderSaveTarget, isFolderSaveEnabled, saveRedactedToFolder } from '../features/redaction/saveToFolder';
 import { colors, fontSize, radius, spacing } from '../theme';
 const MAX_PARALLEL = 1;
@@ -70,7 +71,12 @@ export default function RedactComplete() {
     } | null>(null);
     const documentIds = useRef<(string | null)[]>([]);
     const savedToFolder = useRef(false);
-    const openResult = async (planId: string) => {
+    /**
+     * 결과 화면을 연다. 보낸 가린 사진은 보관함에서 30일 동안 다시 볼 수 있게 먼저 남겨 둔다(원본은 남기지 않는다).
+     * 복구 기록을 지우면 그 사진 파일도 지워지므로, 반드시 복구 기록을 지우기 전에 keepGuidePhotos를 부른다.
+     */
+    const openResult = async (planId: string, files: readonly string[]) => {
+        await keepGuidePhotos(planId, files);
         if (recovery) await removeRecoveryRecord(recovery.id);
         leaving.current = true;
         router.dismissAll();
@@ -94,7 +100,7 @@ export default function RedactComplete() {
                 savedToFolder.current = true;
             }
             if (API_MOCK_MODE) {
-                await openResult(await createPlan([]));
+                await openResult(await createPlan([]), files);
                 return;
             }
             if (!activeRecovery) {
@@ -187,9 +193,10 @@ export default function RedactComplete() {
             await saveRecoveryRecord(activeRecovery);
             setRecovery(activeRecovery);
             const planId = await createPlanFromDocuments(documentIds.current as string[]);
+            await keepGuidePhotos(planId, files, groups.map((pages, i) => ({ id: documentIds.current[i] ?? null, pages })));
             await removeRecoveryRecord(activeRecovery.id);
             setRecovery(null);
-            await openResult(planId);
+            await openResult(planId, []);
         } catch (error) {
             if (error instanceof PlanApiError && activeRecovery && isOperationErrorDetail(error.detail)) {
                 activeRecovery = { ...activeRecovery, operationId: error.detail.operation_id, state: error.detail.state, errorCode: error.code };
@@ -213,9 +220,10 @@ export default function RedactComplete() {
                     if (outcome.reason === 'status') {
                         if (outcome.status.state === 'completed' && outcome.status.result_id) {
                             if (activeRecovery.kind === 'plan') {
+                                await keepGuidePhotos(outcome.status.result_id, activeRecovery.fileUris ?? [], withDocuments(activeRecovery));
                                 await removeRecoveryRecord(activeRecovery.id);
                                 setRecovery(null);
-                                await openResult(outcome.status.result_id);
+                                await openResult(outcome.status.result_id, []);
                                 return;
                             }
                             const ids = [...(activeRecovery.documentIds ?? [])];
@@ -259,7 +267,10 @@ export default function RedactComplete() {
             await saveRecoveryRecord(updated);
             setRecovery(updated);
             if (status.state === 'completed' && status.result_id) {
-                if (updated.kind === 'plan') await openResult(status.result_id);
+                if (updated.kind === 'plan') {
+                    await keepGuidePhotos(status.result_id, updated.fileUris ?? [], withDocuments(updated));
+                    await openResult(status.result_id, []);
+                }
                 else {
                     const ids = [...(updated.documentIds ?? [])];
                     const index = updated.activePage ?? ids.findIndex(id => !id);
@@ -438,7 +449,7 @@ export default function RedactComplete() {
         </View> : null}
         {__DEV__ && savedToFolder.current ? (<Text style={styles.devInfo}>개발용 폴더 저장은 완료됐어요 (data/redacted). 서버 전송 단계만 실패했어요.</Text>) : null}
         {failure?.failedPages.map(i => pages[i] && <Button key={i} label={`${i + 1}장째 다시 찍기`} icon="photo-camera" variant="secondary" onPress={() => void retake(i)} />)}
-        {failure?.notReady ? (<Button label="예시 결과 먼저 보기" variant="secondary" onPress={() => void openResult(MOCK_PLAN_ID)}/>) : null}
+        {failure?.notReady ? (<Button label="예시 결과 먼저 보기" variant="secondary" onPress={() => void openResult(MOCK_PLAN_ID, [])}/>) : null}
         {recovery?.operationId ? (<Button label="처리 상태 확인" icon="sync" variant="secondary" onPress={() => void checkRecoveryStatus()}/>) : null}
         {recovery?.state === 'retryable' && recovery.userRetries >= MAX_USER_RETRIES ? (
           <InfoBox tone="caution" icon="error-outline" message="계속 처리되지 않아 확인이 필요해요. 담당자에게 문의해 주세요."/>
@@ -463,6 +474,7 @@ export default function RedactComplete() {
           <ConsentLine title={`가린 사진 ${visiblePreviews.length}장만 보내요`} text="이름·번호가 가려졌는지 사진에서 한 번 더 확인해 주세요."/>
           <ConsentLine title="일정을 찾는 데만 써요" text="날짜·장소·준비물을 찾는 데만 씁니다."/>
           <ConsentLine title="서버 보관 안내" text="가린 사진·결과는 서버에 저장되며, 자동 삭제는 아직 보장되지 않아요."/>
+          <ConsentLine title="이 휴대폰에 30일 보관" text="가린 사진은 보관함에서 30일 동안 다시 볼 수 있고, 그 뒤 자동으로 지워져요."/>
         </View>
       </>}
 
@@ -500,6 +512,10 @@ function Step({ n, text }: { n: number; text: string }) {
       <View style={styles.stepNum}><Text style={styles.stepNumText}>{n}</Text></View>
       <Text style={styles.stepText}>{text}</Text>
     </View>;
+}
+/** 복구 기록에 남은 문서 ID와 장 묶음을 사진 보관용 목록으로 바꾼다 */
+function withDocuments(record: RecoveryRecord) {
+    return (record.pageGroups ?? []).map((pages, i) => ({ id: record.documentIds?.[i] ?? null, pages }));
 }
 function ConsentLine({ title, text }: { title: string; text: string }) {
     return <View style={styles.consentRow}>

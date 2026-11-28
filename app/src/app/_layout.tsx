@@ -47,6 +47,7 @@ export default function RootLayout() {
         <Stack.Screen name="result/[planId]/event/[eventId]" options={{ title: '상세 안내' }}/>
         <Stack.Screen name="result/[planId]/event/[eventId]/edit" options={{ title: '일정 수정' }}/>
         <Stack.Screen name="result/[planId]/read" options={{ title: '듣기' }}/>
+        <Stack.Screen name="guide-photos/[planId]" options={{ title: '가린 안내문 사진' }}/>
       </Stack>
     </>);
 }

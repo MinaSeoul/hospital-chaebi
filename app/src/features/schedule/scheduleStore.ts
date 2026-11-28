@@ -4,6 +4,7 @@ import { clearChecklist } from '../checklist/checklistStore';
 import { forgetPlan } from '../plan/planStore';
 import { clearReminders, clearRemindersByPrefix, rescheduleReminders, type ApplyResult } from '../reminders/reminderStore';
 import { readStored, writeStored } from './storage';
+import { removeGuidePhotos } from '../archive/guidePhotos';
 import { draftFromManual } from '../calendar/phoneEventDraft';
 import { replaceManual, type ManualSchedule, type ManualScheduleInput } from './manualSchedule';
 export type { ManualSchedule } from './manualSchedule';
@@ -128,6 +129,7 @@ export function addPlan(planId: string) {
 }
 
 export function removePlan(planId: string) {
+  removeGuidePhotos(planId);
   void clearRemindersByPrefix(`d:${planId}:`);
   void forgetPlan(planId);
   clearChecklist(planId);

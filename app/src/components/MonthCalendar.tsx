@@ -12,7 +12,7 @@ const MAX_YEAR = 2100;
 /**
  * 한 달 달력 (시안 UI-07). 날짜를 누르면 선택되고, 일정이 있는 날은 칸이 민트색이 되며 ‘진료·검사’ 라벨이 붙는다.
  * 오늘은 골랐을 때도 ‘오늘’, 그 밖의 고른 날은 ‘선택’ 라벨로도 알려 준다(색에만 기대지 않는다).
- * 달 이동: "2026년 11월" 바로 옆의 ‹ 오늘 › 로, 왼쪽 "2026년 11월 ▾"을 누르면 그 자리에서 연도·달 고르기가 펼쳐진다.
+ * 달 이동: "2026년 11월"과 같은 줄 오른쪽 끝의 ‹ 오늘 › 로, 왼쪽 "2026년 11월 ▾"을 누르면 그 자리에서 연도·달 고르기가 펼쳐진다.
  * 캘린더 탭(일정 보기)과 일정 직접 입력(날짜 고르기)에서 함께 쓴다.
  */
 export function MonthCalendar({
@@ -210,7 +210,8 @@ const styles = StyleSheet.create({
   titleButtonOn: { backgroundColor: colors.primarySoft },
   title: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight, fontWeight: '700', color: colors.text },
   caret: { fontSize: 16, color: colors.primary },
-  arrows: { flexDirection: 'row', gap: 4 },
+  // ‹ 오늘 ›은 같은 줄 오른쪽 끝(아래 날짜 칸이 끝나는 선)에 붙인다
+  arrows: { flexDirection: 'row', gap: 4, marginLeft: 'auto' },
   arrow: { width: 40, height: 48, borderRadius: radius.button, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   todayButton: { height: 48, paddingHorizontal: 10, borderRadius: radius.button, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   todayText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.primary },
