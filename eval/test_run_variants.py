@@ -107,6 +107,8 @@ class RawConversionTests(unittest.TestCase):
         self.assertFalse(event['fields']['exam_name']['needs_review'])
         self.assertFalse(event['times'][0]['needs_review'])
         self.assertNotIn('department', event['fields'])
+        self.assertFalse(event['fields']['location']['needs_review'])  # 문서에 없는 필드는 확인 필요가 아니다
+        self.assertIsNone(event['fields']['location']['value'])
 
 
 class RunnerTests(unittest.TestCase):

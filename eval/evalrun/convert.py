@@ -6,7 +6,8 @@
 
 def _item(raw: dict | None) -> dict:
     item = dict(raw or {})
-    item['needs_review'] = item.get('status') != 'extracted'
+    # absent(문서에 없음)는 확인할 것이 아니다. extracted·absent 밖의 값은 확인 필요로 본다.
+    item['needs_review'] = item.get('status') not in ('extracted', 'absent')
     return item
 
 
