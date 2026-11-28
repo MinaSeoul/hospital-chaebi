@@ -71,6 +71,9 @@ class TruthDoc:
     usage: str = ''           # 학습 / 기존양식 / dev / test
     confirm_status: str = ''  # 미확인 / 검토 중 / 확정
     events: list[TruthEvent] = field(default_factory=list)
+    # 준비사항 요약 정답 (① 문서별 시트). None이면 시트에 그 열이 없어 채점하지 않는다. '-'·빈칸은 "안내 없음".
+    fasting_text: str | None = None
+    medication_text: str | None = None
 
 
 @dataclass
@@ -85,11 +88,19 @@ class PredEvent:
     arrive_by: PredValue = MISSING_PRED
 
 
+@dataclass(frozen=True)
+class PredInstruction:
+    category: str = ''        # fasting / medication / caution / ... (모델·서버가 붙인 분류)
+    text: str = ''
+    needs_review: bool = False
+
+
 @dataclass
 class PredDoc:
     doc_id: str
     doc_type: str = ''
     events: list[PredEvent] = field(default_factory=list)
+    instructions: list[PredInstruction] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

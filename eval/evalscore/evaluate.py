@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 
 from .classify import WRONG_OUTCOMES, classify_field
+from .instructions import evaluate_instructions
 from .match import match_events
 from .model import (
     FIELD_IMPORTANCE, FIELD_ORDER, IMPORTANCE_BASIC, MISSING_PRED, TIME_FIELDS, PredDoc, TruthDoc,
@@ -45,6 +46,7 @@ class DocResult:
     spurious_events: list[str] = field(default_factory=list)   # 예측에만 있는 일정
     ambiguous_events: list[str] = field(default_factory=list)  # 일정명을 못 써서 구별되지 않아 매칭하지 않은 정답
     cases: list[FieldCase] = field(default_factory=list)
+    instruction_cases: list = field(default_factory=list)  # 준비사항(금식·복약) 보조 채점
 
 
 def judge_doc(scope: str, pred_doc: PredDoc | None) -> str:
@@ -75,6 +77,7 @@ def evaluate_doc(variant: str, truth_doc: TruthDoc, pred_doc: PredDoc | None) ->
         spurious_events=[preds[j].event_id for j in matched.unmatched_pred],
         ambiguous_events=[truth_doc.events[i].event_id for i in matched.ambiguous_truth],
     )
+    result.instruction_cases = evaluate_instructions(variant, truth_doc, pred_doc)
     for ti, truth in enumerate(truth_doc.events):
         pred = preds[pair[ti]] if ti in pair else None
         names = list(FIELD_ORDER) + (['appt_end'] if truth.appt_end.kind is TruthKind.VALUE else [])

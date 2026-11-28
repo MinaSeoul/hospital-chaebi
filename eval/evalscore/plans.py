@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from .model import MISSING_PRED, PredDoc, PredEvent, PredState, PredValue
+from .model import MISSING_PRED, PredDoc, PredEvent, PredInstruction, PredState, PredValue
 from .normalize import norm_date, norm_text, norm_time
 
 _TIME_KIND_FIELD = {'appointment': 'appt', 'check_in': 'check_in', 'arrive_by': 'arrive_by'}
@@ -75,6 +75,13 @@ def plan_from_dict(doc_id: str, data: dict) -> PredDoc:
         doc_id=doc_id,
         doc_type=str(document.get('doc_type') or ''),
         events=[event_from_dict(e) for e in data.get('events') or [] if isinstance(e, dict)],
+        instructions=[
+            PredInstruction(
+                category=str(item.get('category') or ''),
+                text=str(item.get('text') or ''),
+                needs_review=bool(item.get('needs_review', False)),
+            )
+            for item in data.get('instructions') or [] if isinstance(item, dict) and item.get('text')],
     )
 
 

@@ -23,6 +23,8 @@ DOC_HEADERS = {
     'scope': ('범위',),
     'usage': ('용도',),
     'confirm_status': ('확인 상태', '확인상태'),
+    'fasting': ('금식·식사 안내', '금식 안내'),
+    'medication': ('복약 안내',),
 }
 
 
@@ -97,6 +99,11 @@ def load_events(path: Path) -> tuple[dict[str, list[TruthEvent]], list[TruthProb
     return events, problems
 
 
+def _optional_text(cell) -> str | None:
+    """열이 없으면 None(채점 안 함), 있으면 앞뒤 공백을 뺀 글."""
+    return None if cell is None else str(cell).strip()
+
+
 def load_docs(path: Path) -> dict[str, TruthDoc]:
     """① 문서별 시트에서 범위·용도·확인 상태만 읽는다."""
     docs: dict[str, TruthDoc] = {}
@@ -109,6 +116,8 @@ def load_docs(path: Path) -> dict[str, TruthDoc]:
             scope=(_pick(row, DOC_HEADERS['scope']) or '').strip(),
             usage=(_pick(row, DOC_HEADERS['usage']) or '').strip(),
             confirm_status=(_pick(row, DOC_HEADERS['confirm_status']) or '').strip(),
+            fasting_text=_optional_text(_pick(row, DOC_HEADERS['fasting'])),
+            medication_text=_optional_text(_pick(row, DOC_HEADERS['medication'])),
         )
     return docs
 

@@ -17,8 +17,10 @@ FIELD_ALIASES = {
     'check_in': 'check_in', '접수 시각': 'check_in', '접수시각': 'check_in',
     'arrive_by': 'arrive_by', '도착 시각': 'arrive_by', '도착시각': 'arrive_by',
     'name': 'name', '일정명': 'name',
+    'fasting': 'fasting', '금식': 'fasting', '금식·식사': 'fasting', '금식·식사 안내': 'fasting',
+    'medication': 'medication', '복약': 'medication', '복약 안내': 'medication',
 }
-ALLOWED_FIELDS = set(FIELD_ORDER) | {'appt_end'}  # 예약 끝 시각은 시각 범위 정답이 있을 때만 생기는 칸
+ALLOWED_FIELDS = set(FIELD_ORDER) | {'appt_end', 'fasting', 'medication'}  # 예약 끝 시각은 시각 범위 정답이 있을 때만 생기는 칸
 HEADERS = {
     'doc_id': ('문서ID', '문서 ID', 'doc_id'),
     'event_id': ('일정ID', '일정 ID', 'event_id'),
@@ -90,4 +92,15 @@ def apply_exclusions(results: dict, exclusions: list[Exclusion]) -> tuple[list[d
                     'variant': variant, 'doc_id': case.doc_id, 'truth_event_id': case.truth_event_id,
                     'field': case.field, 'outcome_before': case.outcome, 'reason': hit.reason})
             doc.cases = kept
+            kept_instructions = []
+            for case in doc.instruction_cases:
+                hit = next((e for e in exclusions if e.matches(case)), None)
+                if hit is None:
+                    kept_instructions.append(case)
+                    continue
+                used.add(hit)
+                removed.append({
+                    'variant': variant, 'doc_id': case.doc_id, 'truth_event_id': '', 'field': case.field,
+                    'outcome_before': case.outcome, 'reason': hit.reason})
+            doc.instruction_cases = kept_instructions
     return removed, [e for e in exclusions if e not in used]
