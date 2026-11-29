@@ -267,6 +267,19 @@ Linux 무료 검증 환경은 WSL Ubuntu 26.04의 사용자 영역 uv Python 3.1
 
 ## 환경변수와 배포 전 합의
 
+### Vision 호출 한도(429) 재시도 대기 — 2026-11-30 미배포 변경
+
+429를 일반 연결 오류와 똑같이 즉시 재시도하면 최대 3회가 수 초 안에 소진될 수 있어, 공급자 대기 시간을 작업 기록에 저장합니다. 이 절은 로컬 구현 상태이며 Azure에 적용한 기록이 아닙니다.
+
+- 공급자 `retry-after-ms`, `x-ms-retry-after-ms`, `Retry-After`(초 또는 HTTP 날짜) 순서로 읽고, 값이 없거나 잘못됐으면 60초를 사용합니다. 저장하는 대기 시간은 올림한 1~86400초이며 공급자 원문 헤더·오류 본문은 로그에 남기지 않습니다.
+- 실제 호출에서 429가 발생하면 기존 내부 상태 `retryable`에 `retry_not_before`를 추가합니다. 대기 중 API 응답 상태는 `preparing`, `retryable=false`로 제공하여 기존 앱이 상태 조회를 이어가게 합니다. 실제 AI 호출이 실행 중이라는 뜻은 아닙니다.
+- 첫 응답은 503 `service_unavailable`, 실패 문서 코드는 기존 `vision_unavailable`을 유지합니다. `Retry-After` 헤더와 `detail.retry_after_seconds`를 제공합니다. 대기 중 같은 POST는 409 `analysis_in_progress`이며 Vision 재호출·실패 횟수 증가·저장 변경이 없습니다.
+- 상태 GET에도 남은 초와 `retry_not_before`를 제공합니다. 상태 조회는 저장 내용을 바꾸거나 AI를 호출하지 않습니다. 대기가 끝나면 기존 `retryable=true`로 돌아가 같은 POST로 이어갈 수 있습니다. 자동 실행 작업이나 서버 내 장시간 sleep은 추가하지 않았습니다.
+- SDK 자동 재시도 0, 실제 실패 최대 3회는 유지합니다. 대기 요청 자체는 횟수를 소모하지 않지만 대기 후 실제 호출도 실패하면 횟수가 증가합니다. 이미 `uncertain`인 과거 요청을 자동 해제하지 않습니다.
+- 성공한 문서의 해석 캐시는 유지하며 실패 문서만 재호출합니다. 결과·체크포인트가 이미 있으면 AI 호출이 필요 없으므로 대기를 적용하지 않고 기존 결과·저장 복구를 우선합니다. 429 이외 오류와 OCR 재시도 동작은 유지합니다.
+- 앱 상태 조회는 기존 90초 예산을 유지합니다. 대기 시간이 길어 조회가 끝나면 사용자가 ‘처리 상태 확인’을 눌러 확인하고, 다시 시도 가능해진 뒤 ‘이어서 처리’를 사용할 수 있습니다. 실제 앱·Azure·429 통합 검증은 별도입니다.
+- 자동 검증: `server/tests/test_vision_retry_delay.py` 신규 8개를 포함해 WSL Python 3.11 서버 테스트 432개 통과. 추출 배포 ZIP에서 서버·OCR 등 오프라인 테스트 471개 통과, 외부 호출 0회, 런타임 파일 34개 확인. 증빙: `data/build/vision-retry-delay-checks.log`, `data/build/vision-retry-delay-package.log` (Git 제외). ZIP: `data/build/hospitalchaebi-api-vision-retry-delay.zip`. 실제 Azure·앱 검증은 미실행입니다.
+
 - 기본: API_KEY, CORS_ORIGINS
 - 문서: BLOB_CONNECTION_STRING, DI_ENDPOINT, DI_KEY
 - 계획: AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_KEY, AZURE_OPENAI_DEPLOYMENT

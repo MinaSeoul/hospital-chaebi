@@ -64,8 +64,9 @@ def create_app() -> FastAPI:
             'error_code': exc.code,
             'message': HospitalMergeError.MESSAGES.get(exc.code)
                 or OPERATION_MESSAGES.get(exc.code, DEFAULT_OPERATION_MESSAGE),
-            'detail': {'operation_id': exc.operation_id, 'state': exc.state, 'retryable': exc.retryable},
-        })
+            'detail': {'operation_id': exc.operation_id, 'state': exc.state, 'retryable': exc.retryable,
+                       **({'retry_after_seconds': exc.retry_after_seconds} if exc.retry_after_seconds else {})},
+        }, headers={'Retry-After': str(exc.retry_after_seconds)} if exc.retry_after_seconds else None)
 
     @application.exception_handler(Exception)
     async def internal_error(_request: Request, exc: Exception) -> JSONResponse:
