@@ -16,6 +16,7 @@ from server.tests.storage_fakes import UnitClaim
 
 class PlanDiagnosticsTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(plans, 'check_document_access'))
         self.secret = 'synthetic-private-value-never-log'
         self.enterContext(patch.dict(os.environ, {
             name: self.secret for name in (

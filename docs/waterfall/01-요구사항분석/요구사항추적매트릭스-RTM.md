@@ -25,9 +25,15 @@
 | NFR-002 | UI-03~04 · 서버 | TC-NF-002 | 미실행 |
 | NFR-003 | UI-04·11 | TC-NF-003 | 미실행 |
 
+### 기기 토큰 추가 추적 (2026-11-30)
+
+| 요구사항 | 설계·유스케이스 | 검증 | 상태 |
+| --- | --- | --- | --- |
+| NFR-004 | UC-006 · UI-11·13 · server/README.md 기기 토큰 절 | TC-NF-004 · server/tests/test_device_access.py | 2026-11-30 미커밋 작업본: 기기 테스트 12개 포함 추출 ZIP 오프라인 테스트 475개 통과, 외부 호출 0회. WSL Python 3.11, 증빙 data/build/device-token-package.log. 앱·Azure·실기기 수용은 미실행 |
+
 ## 3. 커버리지와 갱신
 
-기능 요구사항 11개와 비기능 요구사항 3개가 각각 테스트에 연결돼 있다. 실행 후에는 검증한 커밋과 기기, 결과 증빙을 기록한다. 요구사항이 바뀌면 해당 유스케이스·화면·테스트를 함께 갱신한다.
+기능 요구사항 11개와 비기능 요구사항 4개가 각각 테스트에 연결돼 있다. 실행 후에는 검증한 커밋과 기기, 결과 증빙을 기록한다. 요구사항이 바뀌면 해당 유스케이스·화면·테스트를 함께 갱신한다.
 
 2026-11-27, `1243571` 기반 미커밋 작업본에서 TC-FN-010-A의 서버 처리 9개와 앱 데이터 변환 1개 테스트를 확인했다. 구현은 `server/services/vision.py`, `server/services/plan_builder.py`, 자동 테스트는 `server/tests/test_preparation_guide.py`, `app/src/features/plan/__tests__/preparationGuide.test.ts`에 있다. 자동 테스트의 모델 응답은 가상 값이며 실제 모델 성능이나 실기기 검증을 의미하지 않는다.
 
