@@ -1,82 +1,75 @@
-import { StyleSheet, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
+import { Icon } from '../../components/Icon';
 import { Badge } from '../../components/Badge';
-import { Card } from '../../components/Card';
-import { EvidenceToggle } from '../../components/EvidenceToggle';
-import { KeyValueRow } from '../../components/KeyValueRow';
-import { colors, fontSize, lineHeight, spacing } from '../../theme';
-import type { EvidenceView, EventView } from './viewModel';
+import { IconRow } from '../../components/Blocks';
+import { colors, shadow, spacing } from '../../theme';
+import { ddayText, type EventView } from './viewModel';
 
 /**
- * 상세 화면 맨 위의 일정 정보 카드.
- * 제목 아래에 "날짜 / 예약 시간 / 진료과 / 장소"를 한 줄씩 보여 준다.
- * 근거가 된 원문은 카드 아래의 "원문 보기" 하나로 모아 보여 준다.
+ * 상세 화면 맨 위의 일정 카드 (시안 ui_06_2).
+ * 🏥 병원 칩 · D-day 칩 → 일정 이름(가장 크게) → 📅 날짜·시간 → 📍 장소 → 🩺 진료과 → (children: 읽어주기 막대)
+ * 확인이 필요한 값은 로즈색과 ‘확인 필요’ 글자로 함께 알린다. 확인 필요 개수는 카드 아래 ‘확인이 필요한 내용’ 상자에서 따로 보여 준다.
  */
-export function EventHero({ event, hospital }: { event: EventView; hospital: string | null }) {
-  const dateValue = event.dateText
-    ? `${event.yearText ? `${event.yearText} ` : ''}${event.dateText}`
-    : null;
-
-  const evidence = dedupe([
-    ...event.dateEvidence,
-    ...event.times.flatMap((t) => t.evidence),
-    ...event.details.flatMap((d) => d.evidence),
-  ]);
+export function EventHero({
+  event,
+  hospital,
+  onEditTitle,
+  children,
+}: {
+  event: EventView;
+  hospital: string | null;
+  onEditTitle: () => void;
+  children?: ReactNode;
+}) {
+  const dday = ddayText(event.dateKey, new Date());
+  const first = event.times[0];
+  const date = event.dateText ? `${event.yearText ? `${event.yearText} ` : ''}${event.dateText}` : '날짜 확인 필요';
+  const when = [date, first?.text ?? (event.times.length ? '시간 확인 필요' : null)].filter(Boolean).join(' ');
+  const whenReview = !event.dateText || event.dateReview.needsReview || !!first?.review.needsReview || (event.times.length > 0 && !first?.text);
 
   return (
-    <Card>
-      <View style={styles.top}>
-        <Text style={styles.kind}>{event.kindLabel}</Text>
-        {event.reviewCount > 0 ? <Badge label={`확인 필요 ${event.reviewCount}`} tone="caution" /> : null}
+    <View style={styles.card}>
+      <View style={styles.chips}>
+        <Badge label={hospital ?? event.kindLabel} icon="local-hospital" tone="neutral" />
+        {dday ? <Badge label={dday === 'D-DAY' ? '오늘' : `${dday}일 전`} tone="success" /> : null}
       </View>
 
-      <Text style={styles.title}>{event.title}</Text>
-      {hospital ? <Text style={styles.hospital}>{hospital}</Text> : null}
+      <View style={styles.titleRow}>
+        <Text accessibilityRole="header" style={styles.title}>{event.title}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="일정 이름 수정" onPress={onEditTitle} style={styles.editTitle}>
+          <Icon name="edit" size={20} />
+        </Pressable>
+      </View>
 
       <View style={styles.rows}>
-        <KeyValueRow label="날짜" value={dateValue} needsReview={event.dateReview.needsReview} />
-        {event.times.length > 0 ? (
-          event.times.map((t, idx) => (
-            <KeyValueRow
-              key={`${t.label}-${idx}`}
-              label={t.label}
-              value={t.text}
-              needsReview={t.review.needsReview}
-            />
-          ))
-        ) : (
-          <KeyValueRow label="시간" value={null} />
-        )}
+        <IconRow icon="calendar-today" size="heading" strong tone={whenReview ? 'caution' : 'default'}>
+          {when}{whenReview && event.dateText ? ' · 확인 필요' : ''}
+        </IconRow>
+        {event.times.slice(1).map((t, idx) => (
+          <IconRow key={`${t.label}-${idx}`} icon="schedule" tone={t.review.needsReview || !t.text ? 'caution' : 'default'}>
+            {t.label} {t.text ?? '확인 필요'}{t.review.needsReview && t.text ? ' · 확인 필요' : ''}
+          </IconRow>
+        ))}
         {event.details.map((d) => (
-          <KeyValueRow key={d.label} label={d.label} value={d.text} needsReview={d.review.needsReview} />
+          <IconRow key={d.label} icon={d.label === '장소' ? 'place' : 'medical-services'}
+            tone={d.review.needsReview || !d.text ? 'caution' : d.label === '장소' ? 'default' : 'sub'}>
+            {d.label === '장소' ? '' : `${d.label}: `}{d.text ?? '확인이 필요해요'}{d.review.needsReview && d.text ? ' · 확인 필요' : ''}
+          </IconRow>
         ))}
       </View>
-
-      <EvidenceToggle evidence={evidence} />
-    </Card>
+      {children}
+    </View>
   );
 }
 
-function dedupe(items: EvidenceView[]): EvidenceView[] {
-  const seen = new Set<string>();
-  return items.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)));
-}
-
 const styles = StyleSheet.create({
-  top: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.xs,
-  },
-  kind: { fontSize: fontSize.caption, lineHeight: lineHeight.caption, fontWeight: '700', color: colors.primary },
-  title: {
-    marginTop: spacing.xs,
-    fontSize: fontSize.title,
-    lineHeight: lineHeight.title,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  hospital: { marginTop: 2, fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.textSub },
-  rows: { marginTop: spacing.md, gap: spacing.sm },
+  card: { gap: spacing.sm, padding: 20, borderRadius: 20, backgroundColor: colors.card, ...shadow.card },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.xs },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  editTitle: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  title: { flexShrink: 1, fontSize: 28, lineHeight: 38, fontWeight: '700', color: colors.text },
+  rows: { gap: spacing.xs },
 });

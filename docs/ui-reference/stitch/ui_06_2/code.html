@@ -1,0 +1,290 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_stack" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24..48,100..700,0..1,-50..200" rel="stylesheet"><link as="style" crossorigin="" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#ecfdf5;}body{overscroll-behavior:none;font-family:Pretendard,-apple-system,BlinkMacSystemFont,system-ui,Roboto,sans-serif;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: 'class', theme: { extend: { colors: { 'background-mint': '#F2FFF9', 'surface-container-low': '#e6f8ef', 'text-muted': '#455C53', 'outline-border': '#71877D', 'surface-variant': '#d5e7de', 'on-tertiary': '#ffffff', 'error-container': '#ffdad6', 'surface-container-lowest': '#ffffff', 'on-background': '#0f1e1a', 'surface-card': '#FFFFFF', 'on-tertiary-fixed': '#002018', 'tertiary': '#0c3329', 'secondary-container': '#8cf3ce', 'on-surface': '#0f1e1a', 'on-secondary-container': '#007056', 'on-primary': '#ffffff', 'on-primary-fixed-variant': '#234e41', 'surface-dim': '#cdded6', 'primary-fixed': '#beedda', 'on-tertiary-fixed-variant': '#294e42', 'tertiary-container': '#254a3f', 'background': '#ecfdf5', 'warning-text': '#8A4B00', 'inverse-primary': '#a2d0bf', 'on-error': '#ffffff', 'on-secondary': '#ffffff', 'secondary-fixed': '#8ff6d1', 'primary-container': '#1f4b3e', 'outline': '#717975', 'surface-tint': '#3b6758', 'error': '#ba1a1a', 'tertiary-fixed': '#c3ebdc', 'on-secondary-fixed-variant': '#00513d', 'tertiary-fixed-dim': '#a7cfc0', 'surface': '#ecfdf5', 'on-surface-variant': '#414845', 'surface-container-highest': '#d5e7de', 'surface-container-high': '#dbece4', 'primary': '#033428', 'on-primary-container': '#8dbaa9', 'primary-fixed-dim': '#a2d0bf', 'on-error-container': '#93000a', 'inverse-on-surface': '#e3f5ed', 'secondary': '#006c52', 'on-secondary-fixed': '#002117', 'inverse-surface': '#24332e', 'on-tertiary-container': '#91b9aa', 'accent-mint': '#7ED9B7', 'warning-container': '#FFF4E5', 'surface-bright': '#ecfdf5', 'on-primary-fixed': '#002118', 'outline-variant': '#c0c8c3', 'error-text': '#B3261E', 'secondary-fixed-dim': '#72d9b6', 'surface-container': '#e0f2ea' }, borderRadius: { 'DEFAULT': '0.125rem', 'lg': '0.25rem', 'xl': '0.5rem', 'full': '0.75rem' }, spacing: { 'margin': '1.5rem', 'space-md': '1rem', 'space-xl': '2rem', 'gutter': '1rem', 'margin-sm': '1rem', 'space-xs': '0.5rem', 'space-sm': '0.75rem', 'space-lg': '1.5rem' }, fontFamily: { 'label-lg': ['Pretendard'], 'label-md': ['Pretendard'], 'headline-lg': ['Pretendard'], 'title-md': ['Pretendard'], 'headline-md': ['Pretendard'], 'body-lg': ['Pretendard'] }, fontSize: { 'label-lg': ['20px', { lineHeight: '28px', fontWeight: '700' }], 'label-md': ['16px', { lineHeight: '24px', fontWeight: '600' }], 'headline-lg': ['30px', { lineHeight: '42px', fontWeight: '700' }], 'title-md': ['22px', { lineHeight: '32px', fontWeight: '700' }], 'headline-md': ['24px', { lineHeight: '34px', fontWeight: '700' }], 'body-lg': ['18px', { lineHeight: '29px', fontWeight: '500' }] } } } };</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head><body class="bg-surface font-body-lg text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/90 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-space-xs flex items-center justify-between"><button aria-label="이전 화면으로 돌아가기" class="min-w-[48px] min-h-[48px] flex items-center justify-center text-primary rounded-full hover:bg-surface-variant transition-colors" onclick="history.back()"><span class="material-symbols-outlined text-[32px]">arrow_back</span></button><h1 class="font-headline-md text-headline-md text-on-surface truncate px-space-xs tracking-tight">일정 상세</h1><div class="flex items-center gap-1"><button aria-label="음성으로 크게 듣기" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-primary rounded-full hover:bg-surface-variant transition-colors"><span class="material-symbols-outlined text-[28px]">record_voice_over</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center mr-1"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-48 bg-surface min-h-screen"><div class="flex flex-col w-full px-margin pb-10 gap-space-xl">
+<!-- 1. Top Summary Banner Card -->
+<section class="flex flex-col bg-surface-card rounded-full p-5 shadow-sm gap-4">
+<div class="flex items-center justify-between gap-2 flex-wrap">
+<div class="inline-flex items-center gap-1.5 bg-surface-container px-3 py-1.5 rounded-full">
+<span class="material-symbols-outlined text-[20px] text-primary" style="font-variation-settings: 'FILL' 1;">local_hospital</span>
+<span class="font-label-md text-label-md text-primary tracking-tight font-semibold">분당서울대학교병원</span>
+</div>
+<div class="inline-flex items-center bg-secondary-container px-3 py-1.5 rounded-full">
+<span class="font-label-md text-label-md text-on-secondary-container tracking-tight font-bold">D-3일 전</span>
+</div>
+</div>
+<div class="flex flex-col gap-2 mt-1">
+<h2 class="text-[28px] font-bold text-on-surface leading-tight tracking-tight">채혈 및 혈액 검사</h2>
+<div class="flex flex-col gap-2 mt-1">
+<div class="flex items-center gap-2.5 text-primary">
+<span class="material-symbols-outlined text-[24px] shrink-0">calendar_today</span>
+<span class="font-label-lg text-label-lg font-bold text-primary">2027년 3월 16일 (화) 오전 10:10</span>
+</div>
+<div class="flex items-start gap-2.5 text-text-muted">
+<span class="material-symbols-outlined text-[24px] text-secondary shrink-0 mt-0.5" style="font-variation-settings: 'FILL' 1;">location_on</span>
+<span class="font-body-lg text-body-lg text-on-surface font-semibold">1동 1층 채혈실 <span class="font-normal text-text-muted">(중앙검사실 옆)</span></span>
+</div>
+<div class="flex items-center gap-2.5 text-text-muted">
+<span class="material-symbols-outlined text-[24px] shrink-0 text-text-muted">stethoscope</span>
+<span class="font-body-lg text-body-lg text-on-surface-variant font-medium">처방의: 호흡기내과 문해솔 교수</span>
+</div>
+</div>
+</div>
+<div class="mt-1 w-full bg-primary-container text-on-primary rounded-full p-3 flex items-center justify-between shadow-md">
+<div class="flex items-center gap-2.5 pl-2 min-w-0">
+<span class="material-symbols-outlined text-[28px] text-accent-mint animate-pulse shrink-0" id="ttsIcon">volume_up</span>
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-primary tracking-tight font-bold truncate">일정과 준비사항 음성 안내</span>
+<span class="text-[13px] text-on-primary-container leading-tight">어르신을 위한 큰 소리 읽어주기</span>
+</div>
+</div>
+<button aria-label="일정 및 주의사항 음성으로 듣기" class="min-w-[52px] h-[52px] px-4 rounded-full bg-surface-card text-primary font-label-md text-label-md flex items-center justify-center gap-1 active:scale-95 transition-all shadow-sm shrink-0" id="ttsButton" onclick="toggleTtsAudio()" type="button">
+<span class="material-symbols-outlined text-[24px]" id="ttsBtnIcon">play_arrow</span>
+<span class="font-bold" id="ttsBtnText">읽기</span>
+</button>
+</div>
+</section>
+<!-- 2. Critical Pre-visit Warning Box (금식 주의사항) -->
+<section class="flex flex-col bg-[#FDF0F5] rounded-full p-5 shadow-sm gap-2 text-[#A61B5B]" style="box-shadow: inset 0 0 0 2px #F9D2E2;">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-full bg-[#A61B5B] text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">warning</span>
+</div>
+<span class="font-label-lg text-label-lg font-bold text-[#A61B5B]">꼭 지켜 주세요</span>
+</div>
+<h3 class="font-headline-md text-headline-md text-[#A61B5B] mt-1 font-bold">주의: 금식 필수 (물 포함 8시간)</h3>
+<p class="font-body-lg text-body-lg text-[#691139] leading-relaxed mt-0.5">정확한 혈액 수치 검사를 위해 <strong class="text-[#A61B5B] underline decoration-2 underline-offset-4">전날 밤 12시부터 물을 포함해 일체 금식</strong>해 주세요. 혈압약 복용 여부는 아래 안내문을 확인해 주세요</p>
+<div class="mt-2 bg-surface-card/95 rounded-full px-4 py-3 flex items-center gap-2.5 text-[#A61B5B] shadow-sm">
+<span class="material-symbols-outlined text-[22px] shrink-0 text-[#A61B5B]">water_drop</span>
+<span class="font-label-md text-label-md font-semibold text-[#A61B5B]">생수, 차, 커피, 사탕도 드시면 안 됩니다</span>
+</div>
+</section>
+<!-- 3. Interactive Preparation Checklist -->
+<section class="flex flex-col gap-3">
+<div class="flex flex-col px-1">
+<div class="flex items-center justify-between">
+<h3 class="font-title-md text-title-md text-on-surface font-bold">방문 전 준비 체크리스트</h3>
+<span class="font-label-md text-label-md text-secondary bg-surface-container-high px-3 py-1 rounded-full font-bold" id="checklistCounter">1/4 완료</span>
+</div>
+<p class="font-body-lg text-body-lg text-text-muted mt-0.5">터치해서 챙긴 항목을 체크해 보세요</p>
+</div>
+<div class="flex flex-col gap-2.5 mt-1" role="list">
+<button aria-checked="true" class="check-item w-full min-h-[64px] bg-surface-card rounded-full p-4 flex items-center justify-between gap-3 shadow-sm active:scale-[0.99] transition-all text-left" onclick="toggleCheckItem(this)" role="checkbox" type="button">
+<div class="flex items-center gap-3 min-w-0">
+<div class="check-box w-10 h-10 rounded-full bg-accent-mint flex items-center justify-center text-primary shrink-0 transition-colors">
+<span class="material-symbols-outlined text-[28px] font-bold">check</span>
+</div>
+<span class="check-label font-body-lg text-body-lg text-on-surface font-bold leading-snug">신분증 또는 환자 진료카드 챙기기</span>
+</div>
+<span class="check-status font-label-md text-label-md text-primary bg-surface-container px-3 py-1.5 rounded-full shrink-0 font-semibold">완료</span>
+</button>
+<button aria-checked="false" class="check-item w-full min-h-[64px] bg-surface-card rounded-full p-4 flex items-center justify-between gap-3 shadow-sm active:scale-[0.99] transition-all text-left" onclick="toggleCheckItem(this)" role="checkbox" type="button">
+<div class="flex items-center gap-3 min-w-0">
+<div class="check-box w-10 h-10 rounded-full bg-surface-variant flex items-center justify-center text-text-muted shrink-0 transition-colors">
+<span class="material-symbols-outlined text-[28px] opacity-30">check</span>
+</div>
+<span class="check-label font-body-lg text-body-lg text-on-surface font-medium leading-snug">전날 밤 12시부터 금식 유지하기</span>
+</div>
+<span class="check-status font-label-md text-label-md text-text-muted bg-surface-container-high px-3 py-1.5 rounded-full shrink-0 font-medium">확인 전</span>
+</button>
+<button aria-checked="false" class="check-item w-full min-h-[64px] bg-surface-card rounded-full p-4 flex items-center justify-between gap-3 shadow-sm active:scale-[0.99] transition-all text-left" onclick="toggleCheckItem(this)" role="checkbox" type="button">
+<div class="flex items-center gap-3 min-w-0">
+<div class="check-box w-10 h-10 rounded-full bg-surface-variant flex items-center justify-center text-text-muted shrink-0 transition-colors">
+<span class="material-symbols-outlined text-[28px] opacity-30">check</span>
+</div>
+<span class="check-label font-body-lg text-body-lg text-on-surface font-medium leading-snug">이전 복용 약 처방전 지참하기</span>
+</div>
+<span class="check-status font-label-md text-label-md text-text-muted bg-surface-container-high px-3 py-1.5 rounded-full shrink-0 font-medium">확인 전</span>
+</button>
+<button aria-checked="false" class="check-item w-full min-h-[64px] bg-surface-card rounded-full p-4 flex items-center justify-between gap-3 shadow-sm active:scale-[0.99] transition-all text-left" onclick="toggleCheckItem(this)" role="checkbox" type="button">
+<div class="flex items-center gap-3 min-w-0">
+<div class="check-box w-10 h-10 rounded-full bg-surface-variant flex items-center justify-center text-text-muted shrink-0 transition-colors">
+<span class="material-symbols-outlined text-[28px] opacity-30">check</span>
+</div>
+<span class="check-label font-body-lg text-body-lg text-on-surface font-medium leading-snug">편안한 소매가 넓은 옷 입기 (채혈 편의)</span>
+</div>
+<span class="check-status font-label-md text-label-md text-text-muted bg-surface-container-high px-3 py-1.5 rounded-full shrink-0 font-medium">확인 전</span>
+</button>
+</div>
+</section>
+<!-- 4. Extracted Document Evidence Card -->
+<section class="flex flex-col bg-surface-card rounded-full p-space-lg shadow-sm gap-space-sm">
+<div class="flex items-center gap-space-xs text-primary">
+<span class="material-symbols-outlined text-[24px]">description</span>
+<h3 class="font-title-md text-title-md text-on-surface">안내문 원문 확인</h3>
+</div>
+<p class="font-body-lg text-body-lg text-text-muted">병원에서 받은 검사 안내문에서 AI가 자동으로 읽어낸 핵심 내용입니다</p>
+<!-- Quoted OCR text area -->
+<div class="w-full bg-[#F4F7F6] rounded-full p-space-md flex flex-col gap-1 text-on-surface" style="box-shadow: inset 4px 0 0 0 #006C52;">
+<span class="font-label-md text-label-md text-secondary">자동 추출된 원문</span>
+<p class="font-body-lg text-body-lg text-on-surface leading-relaxed">
+        “검사명: 혈액검사 | 일시: 2027-03-16 10:10 | 장소: 1동 1층 채혈실 | 금식: 당일 아침 금식(물 포함 8시간) 필수”
+      </p>
+</div>
+<!-- Button: View original photo -->
+<button class="w-full h-14 bg-surface-container-low text-primary rounded-full px-space-md flex items-center justify-between active:bg-surface-variant transition-colors mt-1" onclick="openOriginalDocumentModal()" type="button">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[24px]">image</span>
+<span class="font-label-lg text-label-lg">안내문 사진 원본 보기</span>
+</div>
+<span class="material-symbols-outlined text-[24px] text-text-muted">chevron_right</span>
+</button>
+</section>
+<!-- 5. Action & Support Info Section -->
+<section class="flex flex-col gap-space-md">
+<!-- Schedule Edit Button (Supplementary) -->
+<button class="w-full h-14 bg-secondary-container text-on-secondary-container font-label-lg text-label-lg rounded-full flex items-center justify-center gap-space-xs hover:bg-secondary-fixed transition-colors active:scale-[0.99] shadow-sm" onclick="alert('일정 수정 화면으로 이동합니다.')" type="button">
+<span class="material-symbols-outlined text-[24px]">edit_calendar</span>
+<span>일정 정보 직접 수정하기</span>
+</button>
+<!-- Hospital Call Center Assistance Info -->
+<div class="w-full bg-surface-card rounded-full p-space-md flex flex-col gap-1 text-center shadow-sm">
+<div class="flex items-center justify-center gap-1.5 text-text-muted">
+<span class="material-symbols-outlined text-[20px]">phone_in_talk</span>
+<span class="font-label-md text-label-md text-on-surface">분당서울대병원 고객센터</span>
+</div>
+<a class="font-headline-md text-headline-md text-primary font-bold tracking-wider hover:underline" href="tel:1588-3369">
+        1588-3369
+      </a>
+<span class="text-[14px] text-text-muted">운영시간: 평일 08:30 ~ 17:30 (주말·공휴일 휴무)</span>
+</div>
+</section>
+<!-- Simple Image Modal Overlay (Simulated) -->
+<div aria-label="안내문 원본 사진" aria-modal="true" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden flex-col items-center justify-center p-margin" id="imageDocModal" role="dialog">
+<div class="bg-surface-card rounded-full w-full max-w-md overflow-hidden flex flex-col shadow-2xl">
+<div class="p-space-md flex items-center justify-between bg-surface-container">
+<span class="font-label-lg text-label-lg text-on-surface">촬영된 원본 안내문</span>
+<button aria-label="닫기" class="w-10 h-10 flex items-center justify-center text-text-muted rounded-full hover:bg-surface-variant" onclick="closeOriginalDocumentModal()" type="button">
+<span class="material-symbols-outlined text-[28px]">close</span>
+</button>
+</div>
+<div class="p-space-md flex flex-col items-center gap-2">
+<img class="w-full h-72 object-cover rounded-full" data-alt="A clean top-down mobile photograph of a printed Korean general hospital paper appointment slip on a bright table, showing clear hangul text reading Seoul National University Bundang Hospital blood test guidance and fasting reminder in green tint" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD5kPVxU949gqgNUy6-nThHIgz6D55pwoWq8SAIalbhRD0fAU2H93iRr7IiI6Igxd7WpI5In8Srof90GDLShcUQkPV1eLsysxlEua9yu15a4d4ULh2VaVYgb05pYgrkFeMR4NyUm8NfyiHKUODOUwmf03fteUCBV5cZKi-RAhFWMgfJfa2kMvnKQRw93GieSRZSZGz5158XuHqefy653nv__MqyTJL-pq7rm5pSAGo">
+<p class="font-body-lg text-body-lg text-text-muted text-center mt-1">2027년 3월 10일 촬영 보관됨</p>
+</div>
+<div class="p-space-md pt-0">
+<button class="w-full h-12 bg-primary text-on-primary font-label-lg text-label-lg rounded-full" onclick="closeOriginalDocumentModal()" type="button">닫기</button>
+</div>
+</div>
+</div>
+</div>
+<script>
+  let isTtsPlaying = false;
+  let ttsUtterance = null;
+
+  function toggleTtsAudio() {
+    const btn = document.getElementById('ttsButton');
+    const btnIcon = document.getElementById('ttsBtnIcon');
+    const btnText = document.getElementById('ttsBtnText');
+    const ttsIcon = document.getElementById('ttsIcon');
+
+    if (!('speechSynthesis' in window)) {
+      alert('이 기기는 음성 읽어주기 기능을 지원하지 않습니다.');
+      return;
+    }
+
+    if (isTtsPlaying) {
+      window.speechSynthesis.cancel();
+      isTtsPlaying = false;
+      btnIcon.textContent = 'play_arrow';
+      btnText.textContent = '읽기';
+      ttsIcon.classList.remove('animate-bounce');
+      ttsIcon.classList.add('animate-pulse');
+    } else {
+      window.speechSynthesis.cancel();
+      const speakText = "분당서울대학교병원 채혈 및 혈액 검사 일정 안내입니다. 검사 일시는 2027년 3월 16일 화요일 오전 10시 10분이며, 1동 1층 채혈실입니다. 중요한 주의사항입니다. 정확한 검사를 위해 전날 밤 12시부터 물을 포함하여 일체 금식하셔야 합니다. 방문 전 신분증을 꼭 지참해 주십시오.";
+      
+      ttsUtterance = new SpeechSynthesisUtterance(speakText);
+      ttsUtterance.lang = 'ko-KR';
+      ttsUtterance.rate = 0.88; // 어르신을 위한 편안한 속도
+
+      ttsUtterance.onend = function() {
+        isTtsPlaying = false;
+        btnIcon.textContent = 'play_arrow';
+        btnText.textContent = '읽기';
+        ttsIcon.classList.remove('animate-bounce');
+        ttsIcon.classList.add('animate-pulse');
+      };
+
+      ttsUtterance.onerror = function() {
+        isTtsPlaying = false;
+        btnIcon.textContent = 'play_arrow';
+        btnText.textContent = '읽기';
+      };
+
+      window.speechSynthesis.speak(ttsUtterance);
+      isTtsPlaying = true;
+      btnIcon.textContent = 'pause';
+      btnText.textContent = '멈춤';
+      ttsIcon.classList.remove('animate-pulse');
+      ttsIcon.classList.add('animate-bounce');
+    }
+  }
+
+  function toggleCheckItem(button) {
+    const isChecked = button.getAttribute('aria-checked') === 'true';
+    const newChecked = !isChecked;
+    button.setAttribute('aria-checked', newChecked.toString());
+
+    const box = button.querySelector('.check-box');
+    const checkIcon = box.querySelector('.material-symbols-outlined');
+    const label = button.querySelector('.check-label');
+    const status = button.querySelector('.check-status');
+
+    if (newChecked) {
+      box.classList.remove('bg-surface-variant', 'text-text-muted');
+      box.classList.add('bg-accent-mint', 'text-primary');
+      checkIcon.classList.remove('opacity-30');
+      label.classList.add('font-bold');
+      status.textContent = '완료';
+      status.classList.remove('text-text-muted', 'bg-surface-container-high');
+      status.classList.add('text-primary', 'bg-surface-container');
+    } else {
+      box.classList.add('bg-surface-variant', 'text-text-muted');
+      box.classList.remove('bg-accent-mint', 'text-primary');
+      checkIcon.classList.add('opacity-30');
+      label.classList.remove('font-bold');
+      status.textContent = '확인 전';
+      status.classList.add('text-text-muted', 'bg-surface-container-high');
+      status.classList.remove('text-primary', 'bg-surface-container');
+    }
+
+    updateCounter();
+  }
+
+  function updateCounter() {
+    const items = document.querySelectorAll('.check-item');
+    let completed = 0;
+    items.forEach(el => {
+      if (el.getAttribute('aria-checked') === 'true') {
+        completed++;
+      }
+    });
+    const counter = document.getElementById('checklistCounter');
+    if (counter) {
+      counter.textContent = `${completed}/${items.length} 완료`;
+    }
+  }
+
+  function openOriginalDocumentModal() {
+    const modal = document.getElementById('imageDocModal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+  }
+
+  function closeOriginalDocumentModal() {
+    const modal = document.getElementById('imageDocModal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+  }
+</script></main><aside class="fixed bottom-0 inset-x-0 z-50 pb-safe bg-surface-card/95 backdrop-blur-xl shadow-[0_-4px_16px_rgba(24,39,34,0.06)]"><div class="p-margin flex flex-col gap-space-sm max-w-md mx-auto"><button class="w-full h-14 bg-primary text-on-primary font-label-lg text-label-lg rounded-full flex items-center justify-center gap-space-xs shadow-[0_2px_8px_rgba(3,52,40,0.2)] hover:bg-tertiary transition-colors active:scale-[0.99]" type="button"><span class="material-symbols-outlined text-[24px]">share</span><span>가족에게 카카오톡 공유하기</span></button><button class="w-full h-14 bg-secondary-container text-on-secondary-container font-label-lg text-label-lg rounded-full flex items-center justify-center gap-space-xs hover:bg-secondary-fixed transition-colors active:scale-[0.99]" type="button"><span class="material-symbols-outlined text-[24px]">calendar_add_on</span><span>일정 달력에 저장하기</span></button></div></aside>
+
+
+</body></html>

@@ -106,7 +106,7 @@ test('unlinked preparation remains visible without being attached to another eve
   assert.equal(view.unlinkedInstructions[0].text, plan.instructions[0].text);
 });
 
-test('KakaoTalk preview uses edited schedule values and limits shared information', () => {
+test('the share message uses edited schedule values and the linked preparation', () => {
   const original = sample();
   original.events[0].fields.exam_name!.value = '가상검사';
   original.events[0].times[1].needs_review = true;
@@ -122,8 +122,13 @@ test('KakaoTalk preview uses edited schedule values and limits shared informatio
   const draft = eventShareDraft(view.events[0], view.hospital);
   assert.equal(draft.status, 'ready');
   if (draft.status !== 'ready') return;
-  assert.equal(shareMessage(draft, false), '병원 일정\n2026년 12월 4일 (금)\n오후 2:15 ~ 오후 3:00');
-  assert.equal(shareMessage(draft, true), '병원 일정\n2026년 12월 4일 (금)\n오후 2:15 ~ 오후 3:00\n장소 가상병원 별관 1층');
+  assert.equal(shareMessage(draft, false), [
+    '[병원채비] 병원 일정을 알려 드려요',
+    '🩺 가상검사\n📅 2026년 12월 4일 (금)\n⏰ 오후 2:15 ~ 오후 3:00',
+    '• 신분증을 가져오세요.',
+    '정확한 내용은 안내문을 확인해 주세요.',
+  ].join('\n\n'));
+  assert.match(shareMessage(draft, true), /⏰ 오후 2:15 ~ 오후 3:00\n📍 가상병원 별관 1층\n\n/);
 });
 
 test('confirming the original date and time unlocks sharing without changing the schedule', () => {
@@ -141,18 +146,28 @@ test('confirming the original date and time unlocks sharing without changing the
   const draft = eventShareDraft(view.events[0], view.hospital);
   assert.equal(draft.status, 'ready');
   if (draft.status !== 'ready') return;
-  assert.equal(shareMessage(draft, false), '병원 일정\n2026년 11월 25일 (수)\n오전 9:30');
+  assert.match(shareMessage(draft, false), /\n📅 2026년 11월 25일 \(수\)\n⏰ 오전 9:30\n/);
 });
 
-test('KakaoTalk preview preserves unknown times and truncates only the optional place', () => {
-  const schedule = { id: 'example', dateKey: '2026-12-04', time: null, title: '환자 이름', memo: '비공개 메모', place: '🏥'.repeat(110) };
+test('a manual share keeps unknown times explained and never includes the memo', () => {
+  const schedule = { id: 'example', dateKey: '2026-12-04', time: null, title: '정형외과 진료', memo: '비공개 메모', place: '본관 2층' };
   assert.equal(manualShareDraft({ ...schedule, dateKey: '2026-02-30' }).status, 'review');
   const draft = manualShareDraft(schedule);
   assert.equal(draft.status, 'ready');
   if (draft.status !== 'ready') return;
-  const summary = '병원 일정\n2026년 12월 4일 (금)\n시간 미정';
-  assert.equal(shareMessage(draft, false), summary);
-  const withPlace = shareMessage(draft, true);
-  assert.ok(withPlace.length <= 200);
-  assert.match(withPlace, /^병원 일정\n2026년 12월 4일 \(금\)\n시간 미정\n장소 (?:🏥)+…$/u);
+  const message = shareMessage(draft, true);
+  assert.match(message, /🩺 정형외과 진료\n📅 2026년 12월 4일 \(금\)\n⏰ 시간은 아직 정해지지 않았어요\n📍 본관 2층/);
+  assert.doesNotMatch(message, /비공개/);
+});
+
+test('a saved display name replaces the generic title without changing the extracted event', () => {
+  const plan = sample();
+  const source = plan.events[0];
+  source.kind = 'unknown';
+  delete source.fields.exam_name;
+  const key = editKey(plan.document_id, source.event_id);
+  const edits = JSON.parse(JSON.stringify({ [key]: { title: 'MRI 검사' } }));
+  assert.equal(toPlanView(plan, edits).events[0].title, 'MRI 검사');
+  assert.equal(toPlanView(plan).events[0].title, '일정');
+  assert.equal(source.fields.exam_name, undefined);
 });

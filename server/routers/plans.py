@@ -1,10 +1,11 @@
 import logging
+import json
 import os
 import time
 import threading
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from azure.core.exceptions import AzureError
@@ -22,6 +23,8 @@ from ..services.plan_repository import (
 )
 from ..services.vision import VisionFailed, VisionNotConfigured, create_client, interpret_document
 from ..services.vision_cache import load_cached_result, save_cached_result
+from ..services.device_access import current_device_hash, check_document_access, check_plan_access
+from ..services.blob import BlobNotConfigured
 
 
 logger = logging.getLogger(__name__)
@@ -212,7 +215,7 @@ class CreatePlanRequest(BaseModel):
     response_model_exclude_unset=True,
     responses={code: {'model': ApiError} for code in (401, 404, 409, 422, 502, 503, 504)},
 )
-def create_plan(request: CreatePlanRequest) -> VisitPlan:
+def create_plan(request: CreatePlanRequest, device_hash: str | None = Depends(current_device_hash)) -> VisitPlan:
     document_ids = list(dict.fromkeys(request.document_ids))
     started = time.perf_counter()
 
@@ -221,7 +224,10 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
     stage = 'claim_request'
     try:
         # Reuse completed/staged results BEFORE reading images or paying again.
-        claim = claim_plan_request(document_ids)
+        # Check every input before acquiring, returning cached output or calling AI.
+        for document_id in document_ids:
+            check_document_access(document_id, device_hash, require_owned=True)
+        claim = claim_plan_request(document_ids, device_hash)
         plan_id, existing = claim
         if existing is not None:
             return existing
@@ -280,6 +286,10 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
         if claim is not None:
             try:
                 if isinstance(exc, HospitalMergeError):
+                    logger.warning('Hospital merge rejected operation=%s code=%s cached_positions=%s diagnostics=%s',
+                                   claim.operation_id, exc.code,
+                                   [index + 1 for index in range(len(results)) if index not in pending],
+                                   json.dumps(exc.checks, sort_keys=True))
                     claim.reject(exc.code)
                 else:
                     claim.failed()
@@ -296,7 +306,7 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
         if isinstance(exc, OperationError):
             raise
         if isinstance(exc, DocumentNotFound):
-            raise HTTPException(status_code=404, detail='안내문 인식 결과를 찾을 수 없습니다.') from None
+            raise HTTPException(status_code=404, detail='결과를 찾을 수 없습니다.') from None
         if isinstance(exc, DocumentOcrFailed):
             # 다시 요청해도 결과가 같으므로 '아직'이 아니라 다시 촬영하도록 안내한다.
             return JSONResponse(status_code=422, content={
@@ -312,7 +322,7 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
             raise HTTPException(status_code=503, detail='다른 안내문을 처리 중입니다. 잠시 후 다시 보내 주세요.') from None
         if isinstance(exc, VisionFailed):
             raise HTTPException(status_code=502, detail='안내문 내용을 해석하지 못했습니다.') from None
-        if isinstance(exc, (InputsNotConfigured, InputsUnavailable, PlanStoreNotConfigured,
+        if isinstance(exc, (BlobNotConfigured, InputsNotConfigured, InputsUnavailable, PlanStoreNotConfigured,
                             VisionNotConfigured, AzureError, PlanRepositoryError)):
             raise HTTPException(status_code=503, detail='분석 서비스 또는 저장소 설정을 확인해 주세요.') from None
         raise
@@ -351,9 +361,12 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
     response_model_exclude_unset=True,
     responses={code: {'model': ApiError} for code in (401, 404, 500)},
 )
-def read_plan(plan_id: str) -> VisitPlan:
+def read_plan(plan_id: str, device_hash: str | None = Depends(current_device_hash)) -> VisitPlan:
     try:
+        check_plan_access(plan_id, device_hash)
         return get_plan(plan_id)
+    except (AzureError, PlanStoreNotConfigured):
+        raise HTTPException(status_code=503, detail='결과 저장소에 연결하지 못했습니다.') from None
     except PlanNotFoundError:
         raise HTTPException(status_code=404, detail='결과를 찾을 수 없습니다.') from None
     except PlanRepositoryError:

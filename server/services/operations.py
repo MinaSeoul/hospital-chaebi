@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
 import math
+import logging
 import re
 from uuid import uuid4
 
@@ -16,6 +17,7 @@ from azure.core.exceptions import AzureError, ResourceExistsError, ResourceModif
 from azure.storage.blob import ContentSettings
 
 LEASE_SECONDS = 180
+logger = logging.getLogger(__name__)
 # 결과·체크포인트·가림 이미지의 보관 기간. 예약이 보통 2~4주 뒤라 방문 전까지 원문을 다시 볼 수 있게 30일로 둔다.
 RESULT_RETENTION_SECONDS = 30 * 24 * 60 * 60
 _ID = re.compile(r'^(ocr|plan)_[0-9a-f]{64}$')
@@ -154,7 +156,8 @@ class Claim:
                         **({'result_policy': result_policy} if result_policy else {}))
 
     def reject(self, code):
-        self.transition('rejected', error_code=code, lease_until=stamp())
+        self.transition('rejected', error_code=code, lease_until=stamp(),
+                        rejection_source='hospital_validation')
 
     def complete(self):
         self.transition('completed')
@@ -200,6 +203,10 @@ def acquire(container, kind, digest, result_id, read_result, publish_result, leg
             code = record.get('error_code')
             if code not in {'hospital_mismatch', 'hospital_unconfirmed'}:
                 raise OperationError(422, 'operation_record_invalid', operation_id, 'uncertain')
+            source = record.get('rejection_source')
+            source = source if isinstance(source, str) and source in {'hospital_validation', 'unverified_stored_result'} else 'legacy_unknown'
+            logger.warning('Hospital merge rejection reused operation=%s code=%s source=%s',
+                           operation_id, code, source)
             raise OperationError(422, code, operation_id, 'rejected')
         if record and record.get('expires_at') and datetime.fromisoformat(record['expires_at']) <= now():
             raise OperationError(410, 'analysis_expired', operation_id, 'expired')
@@ -215,11 +222,15 @@ def acquire(container, kind, digest, result_id, read_result, publish_result, leg
                     'version': 1, 'operation_id': operation_id, 'result_id': result_id,
                     'owner': None, 'created_at': stamp(),
                 }
-                rejected.update(state='rejected', error_code='hospital_unconfirmed', updated_at=stamp())
+                rejected.update(state='rejected', error_code='hospital_unconfirmed', updated_at=stamp(),
+                                rejection_source='unverified_stored_result')
                 try:
                     _write(container, name, rejected, etag)
                 except (ResourceExistsError, ResourceModifiedError):
                     continue
+                logger.warning('Hospital merge blocked unverified stored result operation=%s '
+                               'stored_result=%s staged_result=%s',
+                               operation_id, result is not None, staged is not None)
                 raise OperationError(422, 'hospital_unconfirmed', operation_id, 'rejected')
         if result is not None:
             if record is None:

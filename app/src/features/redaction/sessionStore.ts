@@ -6,6 +6,7 @@ export const MAX_PAGES = 5;
 export type OcrStatus = 'pending' | 'processing' | 'succeeded' | 'empty' | 'failed';
 export type CapturedPage = {
   id: string;
+  continuesPrevious?: boolean;
   source: LocalImage;
   ocrStatus: OcrStatus;
   ocrError: LocalOcrError['code'] | null;
@@ -58,9 +59,36 @@ export function acceptPreparedImage(expectedUri: string, image: LocalImage) {
   publish({ ...session, pending: null, pages: [...session.pages, newPage(image)] });
   return true;
 }
+export function setContinuation(id: string, continuesPrevious: boolean) {
+  publish({ ...session, pages: session.pages.map((page, index) =>
+    index > 0 && page.id === id ? { ...page, continuesPrevious } : page) });
+}
+
+export function documentPageGroups(pages: readonly Pick<CapturedPage, 'continuesPrevious'>[]): number[][] {
+  const groups: number[][] = [];
+  pages.forEach((page, index) => {
+    if (!index || !page.continuesPrevious) groups.push([]);
+    groups[groups.length - 1].push(index);
+  });
+  return groups;
+}
+
+export function replacePage(id: string, image: LocalImage) {
+  const previous = session.pages.find(page => page.id === id);
+  if (!previous) return null;
+  const replacement = { ...newPage(image), continuesPrevious: previous.continuesPrevious };
+  publish({ ...session, pages: session.pages.map(page => page.id === id ? replacement : page) });
+  return previous;
+}
+
 export function removePage(id: string) {
   const page = session.pages.find(page => page.id === id);
-  publish({ ...session, pages: session.pages.filter(page => page.id !== id) });
+  const next = session.pages.filter(item => item.id !== id);
+  const index = session.pages.findIndex(item => item.id === id);
+  if (index >= 0 && next[index] && !page?.continuesPrevious) {
+    next[index] = { ...next[index], continuesPrevious: false };
+  }
+  publish({ ...session, pages: next });
   return page;
 }
 export function claimPendingOcr() {

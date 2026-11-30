@@ -1,8 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText as Text } from './AppText';
 
 import { colors, fontSize, lineHeight, radius, spacing } from '../theme';
+import { Icon } from './Icon';
 
-/** 화면 위쪽의 한 줄 안내. 확인이 필요한 내용이 있을 때만 쓴다. */
+/** 화면 위쪽의 한 줄 안내. 확인이 필요한 내용이 있을 때만 쓴다. 설명은 아이콘 아래에서 아이콘 왼쪽 끝에 맞춰 시작한다. */
 export function Notice({ title, message }: { title: string; message?: string | null }) {
   return (
     <View
@@ -11,21 +13,22 @@ export function Notice({ title, message }: { title: string; message?: string | n
       accessibilityRole="alert"
       accessibilityLabel={message ? `${title}. ${message}` : title}
     >
-      <Text style={styles.icon}>!</Text>
-      <View style={styles.body}>
+      <View style={styles.head}>
+        <Icon name="error-outline" size={24} color={colors.caution} />
         <Text style={styles.title}>{title}</Text>
-        {message ? <Text style={styles.message}>{message}</Text> : null}
       </View>
+      {message ? <Text style={styles.message}>{message}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   box: {
-    flexDirection: 'row',
-    gap: spacing.sm,
+    gap: 4,
     padding: spacing.md,
     borderRadius: radius.button,
+    borderWidth: 1,
+    borderColor: colors.cautionBorder,
     backgroundColor: colors.cautionBg,
   },
   icon: {
@@ -41,8 +44,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.caution,
     marginTop: 1,
   },
-  body: { flex: 1, gap: 2 },
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
   title: {
+    flex: 1,
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
     fontWeight: '700',

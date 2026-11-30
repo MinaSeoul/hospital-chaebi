@@ -1,0 +1,206 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_stack" name="shell-type"><title>Kakao Share Preview - 병원채비</title><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24..48,400..700,0..1,-50..200" rel="stylesheet"><link as="style" crossorigin="" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@100..900&amp;display=swap" rel="stylesheet"><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-secondary-fixed-variant": "#00513d", "on-primary-container": "#8dbaa9", "secondary": "#006c52", "outline-border": "#71877D", "inverse-surface": "#24332e", "tertiary-fixed-dim": "#a7cfc0", "tertiary-container": "#254a3f", "on-surface": "#0f1e1a", "primary-fixed-dim": "#a2d0bf", "background": "#ecfdf5", "error-container": "#FFF0EF", "error": "#ba1a1a", "surface-dim": "#cdded6", "on-secondary-fixed": "#002117", "on-error-container": "#93000a", "on-tertiary-fixed": "#002018", "surface-container-low": "#e6f8ef", "primary-fixed": "#beedda", "on-surface-variant": "#414845", "surface-tint": "#3b6758", "on-tertiary": "#ffffff", "secondary-container": "#8cf3ce", "primary-container": "#1f4b3e", "on-primary-fixed": "#002118", "surface": "#ecfdf5", "inverse-primary": "#a2d0bf", "tertiary-fixed": "#c3ebdc", "secondary-fixed-dim": "#72d9b6", "on-tertiary-container": "#91b9aa", "primary": "#033428", "on-error": "#ffffff", "accent-mint": "#7ED9B7", "surface-container-highest": "#d5e7de", "surface-variant": "#d5e7de", "warning-text": "#8A4B00", "surface-container": "#e0f2ea", "warning-container": "#FFF4E5", "surface-bright": "#ecfdf5", "on-background": "#0f1e1a", "outline-variant": "#c0c8c3", "secondary-fixed": "#8ff6d1", "surface-card": "#FFFFFF", "on-primary": "#ffffff", "background-mint": "#F2FFF9", "outline": "#717975", "on-secondary-container": "#007056", "error-text": "#B3261E", "surface-container-lowest": "#ffffff", "inverse-on-surface": "#e3f5ed", "surface-container-high": "#dbece4", "on-secondary": "#ffffff", "text-muted": "#455C53", "on-tertiary-fixed-variant": "#294e42", "on-primary-fixed-variant": "#234e41", "tertiary": "#0c3329" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "margin-sm": "1rem", "space-xs": "0.5rem", "space-sm": "0.75rem", "space-md": "1rem", "margin": "1.5rem", "gutter": "1rem", "space-xl": "2rem", "space-lg": "1.5rem" }, "fontFamily": { "body-lg": ["Pretendard"], "label-lg": ["Pretendard"], "headline-md": ["Pretendard"], "label-md": ["Pretendard"], "title-md": ["Pretendard"], "headline-lg": ["Pretendard"] }, "fontSize": { "body-lg": ["18px", { "lineHeight": "29px", "fontWeight": "500" }], "label-lg": ["20px", { "lineHeight": "28px", "fontWeight": "700" }], "headline-md": ["24px", { "lineHeight": "34px", "fontWeight": "700" }], "label-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }], "title-md": ["22px", { "lineHeight": "32px", "fontWeight": "700" }], "headline-lg": ["30px", { "lineHeight": "42px", "fontWeight": "700" }] } } } };</script><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#ecfdf5;}body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style></head><body class="bg-background font-body-lg text-body-lg text-on-surface flex flex-col min-h-screen selection:bg-secondary-container"><header class="fixed top-0 inset-x-0 z-50 bg-background/85 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.03)]"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-xs"><button aria-label="뒤로 가기" class="min-w-[48px] min-h-[48px] -ml-2 flex items-center justify-center text-primary rounded-full hover:bg-secondary-container/40 active:bg-secondary-container/60 transition-colors" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[32px]">arrow_back</span></button><h1 class="font-title-md text-title-md text-primary tracking-tight truncate">Kakao Share Preview</h1></div><div class="flex items-center gap-space-xs shrink-0"><button aria-label="닫기" class="min-w-[48px] min-h-[48px] flex items-center justify-center text-on-surface-variant rounded-full hover:bg-secondary-container/40 active:bg-secondary-container/60 transition-colors" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[28px]">close</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full pt-16 pb-safe px-margin bg-background"><div class="flex flex-col w-full pb-10" style="word-break: keep-all;">
+<!-- Section 1: Target Appointment Overview Card -->
+<div role="tablist" aria-label="공유 방식 선택" class="mt-4 grid grid-cols-2 p-1 rounded-[12px] bg-[#E0F2EA]"><button type="button" role="tab" aria-selected="true" class="min-h-[48px] rounded-[8px] bg-surface-card text-primary font-bold text-[18px] flex items-center justify-center shadow-sm transition-all">카카오톡</button><button type="button" role="tab" aria-selected="false" class="min-h-[48px] rounded-[8px] bg-transparent text-text-muted font-medium text-[18px] flex items-center justify-center transition-all">문자(SMS)</button></div><section class="mt-4 mb-6">
+<div class="bg-surface-card rounded-xl p-5 shadow-sm flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container text-on-secondary-container font-label-md text-label-md">
+<span class="material-symbols-outlined text-[18px]">event_available</span>
+          공유할 일정
+        </span>
+<span class="font-label-md text-label-md text-text-muted">D-3</span>
+</div>
+<div>
+<h2 class="font-headline-md text-headline-md text-on-surface leading-tight">
+          채혈 및 혈액 검사
+        </h2>
+<p class="font-body-lg text-body-lg text-text-muted mt-1">
+          분당서울대학교병원
+        </p>
+</div>
+<div class="flex items-center gap-2 text-primary font-label-md text-label-md py-1">
+<span class="material-symbols-outlined text-[22px] text-primary">schedule</span>
+<span>2027년 3월 16일 (화) 오전 10:10</span>
+</div>
+<!-- Critical Notice Badge (Warm Alert Box) -->
+<div class="rounded-xl p-3.5 bg-error-container text-on-error-container flex items-start gap-2.5" style="background-color: rgb(253, 240, 245); border: 1px solid rgb(251, 207, 232); color: rgb(166, 27, 91);">
+<span class="material-symbols-outlined text-[24px] text-error shrink-0 mt-0.5" style="color: rgb(166, 27, 91);">warning</span>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-error leading-snug" style="color: rgb(166, 27, 91);">주의: 금식 필수 (물 포함 8시간)</span>
+<span class="font-label-md text-label-md text-on-error-container font-normal text-[15px] leading-relaxed mt-0.5" style="color: rgb(166, 27, 91);">전날 자정부터 물이나 약을 드시면 안 돼요</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 2: Sharing Option Setting Area (Toggle Switch) -->
+<section class="mb-6"></section>
+<!-- Section 3: KakaoTalk Chat Preview Card -->
+<section class="mb-8">
+<div class="flex items-center justify-between mb-3 px-1">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[22px]">visibility</span>
+<span class="font-label-lg text-label-lg text-on-surface">가족에게 전송될 메시지 모양</span>
+</div>
+<span class="font-label-md text-label-md text-text-muted">미리보기</span>
+</div>
+<!-- Kakao Bubble Wrapper -->
+<div class="rounded-xl p-4 shadow-sm bg-[#FEE500] text-[#191919]">
+<div class="flex items-center justify-between mb-3 pb-2 border-b border-black/10">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-md bg-[#191919] flex items-center justify-center">
+<span class="material-symbols-outlined text-[16px] text-[#FEE500]">calendar_month</span>
+</div>
+<span class="font-label-md text-label-md text-[#191919] font-bold">병원채비 일정 안내</span>
+</div>
+<span class="text-[13px] text-[#191919]/70 font-medium">카카오 알림</span>
+</div>
+<!-- Bubble Body Content -->
+<div class="bg-surface-card rounded-xl p-4 shadow-sm mb-3 text-[#191919]">
+<h3 class="font-label-lg text-label-lg text-[#191919] font-bold mb-1">
+          [병원 방문 일정 안내]
+        </h3>
+<p class="font-body-lg text-body-lg text-[#333333] leading-relaxed mb-4">정지훈님의 다가오는 병원 일정을 알려드려요</p>
+<div class="space-y-2 bg-surface-container-low p-3.5 rounded-lg mb-4 text-[#191919]"><div class="flex items-start gap-2"><span class="font-label-md text-label-md text-text-muted shrink-0">• 검사명:</span><span class="font-label-md text-label-md font-bold text-on-surface">채혈 및 혈액 검사</span></div><div class="flex items-start gap-2"><span class="font-label-md text-label-md text-text-muted shrink-0">• 일시:</span><span class="font-label-md text-label-md font-bold text-on-surface">2027년 3월 16일 (화) 오전 10:10</span></div><div class="flex items-start gap-2"><span class="font-label-md text-label-md text-text-muted shrink-0">• 장소:</span><span class="font-label-md text-label-md font-bold text-on-surface">분당서울대학교병원 (본관 1동 1층 채혈실)</span></div><div class="flex items-start gap-2 pt-1 text-error" style="color: rgb(166, 27, 91);"><span class="font-label-md text-label-md text-error shrink-0 font-bold">• 주의사항:</span><span class="font-label-md text-label-md text-error font-bold">전날 밤 12시부터 물 포함 8시간 금식 필수</span></div></div>
+<p class="font-body-lg text-body-lg text-on-surface-variant leading-relaxed">
+          함께 가시거나 챙겨주실 때 참고해 주세요!
+        </p>
+</div>
+<!-- Preview Mock Button inside Kakao Card -->
+<div class="w-full bg-[#191919]/5 rounded-lg py-3 text-center text-[#191919] font-label-md text-label-md flex items-center justify-center gap-1">
+<span>앱에서 일정 자세히 보기</span>
+<span class="material-symbols-outlined text-[18px]">open_in_new</span>
+</div>
+</div>
+</section>
+<!-- Section 4: Action Buttons and Auxiliary Options -->
+<section class="mt-auto pt-2 flex flex-col gap-3">
+<!-- Notice Help Text -->
+<div class="flex items-center justify-center gap-1.5 text-text-muted text-center px-2 py-1">
+<span class="material-symbols-outlined text-[20px] text-primary">info</span>
+<span class="font-label-md text-label-md">버튼을 누르면 보낼 가족을 선택할 수 있어요</span>
+</div>
+<!-- Primary Action Button: Send to KakaoTalk -->
+<button aria-label="카카오톡으로 일정 공유하기" class="w-full min-h-[56px] py-4 px-6 rounded-full bg-[#FEE500] active:bg-[#e0ca00] text-[#191919] font-label-lg text-label-lg flex items-center justify-center gap-2.5 shadow-sm transition-transform active:scale-[0.99]" onclick="handleKakaoShare()" type="button">
+<!-- Kakao Speech Bubble Silhouette -->
+<span class="material-symbols-outlined text-[26px]" style="font-variation-settings: &quot;FILL&quot; 1;">chat_bubble</span>
+<span>카카오톡으로 공유하기</span>
+</button>
+<!-- Secondary Action Button: Copy Text -->
+<button aria-label="메시지 내용 복사하기" class="w-full min-h-[56px] py-4 px-6 rounded-full bg-secondary-container active:bg-secondary-fixed-dim text-on-secondary-container font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors" id="copyBtn" onclick="handleCopyMessage()" type="button">
+<span class="material-symbols-outlined text-[24px]" id="copyIcon">content_copy</span>
+<span id="copyText">메시지 문구 복사</span>
+</button>
+</section>
+<!-- Interactive Feedback Toast (Hidden by default) -->
+<div aria-live="polite" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-inverse-surface text-inverse-on-surface px-6 py-3.5 rounded-full shadow-lg font-label-md text-label-md flex items-center gap-2 opacity-0 pointer-events-none transition-opacity duration-300 z-50 max-w-[90%] text-center" id="toastMessage" role="status">
+<span class="material-symbols-outlined text-accent-mint text-[22px]">check_circle</span>
+<span id="toastText">메시지가 클립보드에 복사되었습니다.</span>
+</div>
+</div>
+<script>
+  let isLocationIncluded = false;
+
+  function toggleLocationOption() {
+    isLocationIncluded = !isLocationIncluded;
+    const toggleBtn = document.getElementById('locationToggle');
+    const toggleKnob = document.getElementById('toggleKnob');
+    const locationRow = document.getElementById('previewLocationRow');
+
+    if (isLocationIncluded) {
+      toggleBtn.setAttribute('aria-checked', 'true');
+      toggleBtn.classList.remove('bg-surface-variant');
+      toggleBtn.classList.add('bg-primary-container');
+      toggleKnob.classList.remove('translate-x-0');
+      toggleKnob.classList.add('translate-x-7');
+      locationRow.classList.remove('hidden');
+      showToast('상세 위치가 미리보기에 포함되었습니다.');
+    } else {
+      toggleBtn.setAttribute('aria-checked', 'false');
+      toggleBtn.classList.remove('bg-primary-container');
+      toggleBtn.classList.add('bg-surface-variant');
+      toggleKnob.classList.remove('translate-x-7');
+      toggleKnob.classList.add('translate-x-0');
+      locationRow.classList.add('hidden');
+    }
+  }
+
+  function handleKakaoShare() {
+    const locInfo = isLocationIncluded ? '\n• 상세위치: 본관 1동 1층 채혈실' : '';
+    const shareMessage = `[병원 방문 일정 안내]\n정지훈님의 병원 일정을 알려드려요.\n\n• 검사명: 채혈 및 혈액 검사\n• 일시: 2027년 3월 16일 (화) 오전 10:10\n• 병원: 분당서울대학교병원${locInfo}\n• 주의사항: 전날 밤 12시부터 물 포함 8시간 금식 필수\n\n함께 가시거나 챙겨주실 때 참고해 주세요!`;
+
+    // Visual feedback for interaction
+    showToast('카카오톡 대화 상대를 선택해 주세요.');
+  }
+
+  function handleCopyMessage() {
+    const locInfo = isLocationIncluded ? '\n• 상세위치: 본관 1동 1층 채혈실' : '';
+    const textToCopy = `[병원 방문 일정 안내]\n정지훈님의 병원 일정을 알려드려요.\n\n• 검사명: 채혈 및 혈액 검사\n• 일시: 2027년 3월 16일 (화) 오전 10:10\n• 병원: 분당서울대학교병원${locInfo}\n• 주의사항: 전날 밤 12시부터 물 포함 8시간 금식 필수\n\n함께 가시거나 챙겨주실 때 참고해 주세요!`;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(textToCopy).then(() => {
+        animateCopySuccess();
+      }).catch(() => {
+        fallbackCopy(textToCopy);
+      });
+    } else {
+      fallbackCopy(textToCopy);
+    }
+  }
+
+  function fallbackCopy(text) {
+    const textArea = document.createElement("textarea");
+    textArea.value = text;
+    textArea.style.position = "fixed";
+    textArea.style.left = "-9999px";
+    document.body.appendChild(textArea);
+    textArea.focus();
+    textArea.select();
+    try {
+      document.execCommand('copy');
+      animateCopySuccess();
+    } catch (err) {
+      showToast('복사에 실패했습니다. 직접 선택해 복사해 주세요.');
+    }
+    document.body.removeChild(textArea);
+  }
+
+  function animateCopySuccess() {
+    const copyIcon = document.getElementById('copyIcon');
+    const copyText = document.getElementById('copyText');
+    copyIcon.innerText = 'done';
+    copyText.innerText = '복사 완료!';
+
+    showToast('메시지 문구가 복사되었습니다.');
+
+    setTimeout(() => {
+      copyIcon.innerText = 'content_copy';
+      copyText.innerText = '메시지 문구 복사';
+    }, 2000);
+  }
+
+  let toastTimer = null;
+  function showToast(message) {
+    const toast = document.getElementById('toastMessage');
+    const toastText = document.getElementById('toastText');
+    toastText.innerText = message;
+
+    if (toastTimer) clearTimeout(toastTimer);
+
+    toast.classList.remove('opacity-0', 'pointer-events-none');
+    toast.classList.add('opacity-100');
+
+    toastTimer = setTimeout(() => {
+      toast.classList.remove('opacity-100');
+      toast.classList.add('opacity-0', 'pointer-events-none');
+    }, 2200);
+  }
+</script></main>
+
+
+
+
+
+
+
+</body></html>

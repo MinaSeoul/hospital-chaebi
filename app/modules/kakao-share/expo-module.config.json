@@ -1,5 +1,0 @@
-{
-  "platforms": ["ios", "android"],
-  "apple": { "modules": ["KakaoShareModule"] },
-  "android": { "modules": ["kr.ac.smu.team4.kakaoshare.KakaoShareModule"] }
-}

@@ -13,6 +13,7 @@ from .routers.operations import router as operations_router
 from .routers.speech import router as speech_router
 from .services.operations import OperationError
 from .services.plan_builder import HospitalMergeError
+from .services.device_access import current_device_hash
 
 
 logger = logging.getLogger(__name__)
@@ -85,10 +86,11 @@ def create_app() -> FastAPI:
     def health() -> dict[str, str]:
         return {'status': 'ok'}
 
-    application.include_router(plans_router, dependencies=[Depends(require_api_key)])
-    application.include_router(documents_router, dependencies=[Depends(require_api_key)])
-    application.include_router(operations_router, dependencies=[Depends(require_api_key)])
-    application.include_router(speech_router, dependencies=[Depends(require_api_key)])
+    dependencies = [Depends(require_api_key), Depends(current_device_hash)]
+    application.include_router(plans_router, dependencies=dependencies)
+    application.include_router(documents_router, dependencies=dependencies)
+    application.include_router(operations_router, dependencies=dependencies)
+    application.include_router(speech_router, dependencies=dependencies)
 
     origins = [origin.strip() for origin in os.environ.get('CORS_ORIGINS', '').split(',') if origin.strip()]
     if origins:
@@ -96,7 +98,7 @@ def create_app() -> FastAPI:
             CORSMiddleware,
             allow_origins=origins,
             allow_methods=['GET', 'POST'],
-            allow_headers=['X-API-Key', 'Content-Type'],
+            allow_headers=['X-API-Key', 'Content-Type', 'X-Device-Token'],
         )
     return application
 
