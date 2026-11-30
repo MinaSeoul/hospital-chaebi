@@ -80,6 +80,40 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(validate(MEDICINE, plain), 'condition_missing')
         self.assertIsNone(validate(MEDICINE, '당뇨약을 드시는 경우, ' + plain))
 
+    def test_prohibition_moved_to_other_target_is_rejected(self):
+        item = GuideItem('n', 'medication', '검사 전날 금식하십시오. 아스피린은 복용하지 마십시오.', None)
+        self.assertEqual(validate(item, '검사 전날 음식을 드시지 마세요. 아스피린은 드세요.'), 'negation_changed')
+        self.assertIsNone(validate(item, '검사 전날에는 음식을 드시지 마세요. 아스피린도 드시지 마세요.'))
+
+    def test_prohibition_swapped_with_exception_is_rejected(self):
+        item = GuideItem('s', 'medication', '아스피린은 드시지 마십시오. 단, 다른 약은 드셔도 됩니다.', None)
+        self.assertEqual(validate(item, '아스피린은 드세요. 단, 다른 약은 드시지 마세요.'), 'negation_changed')
+        self.assertIsNone(validate(item, '아스피린은 드시지 마세요. 단, 다른 약은 드셔도 돼요.'))
+
+    def test_prohibition_between_two_medicines_must_not_swap(self):
+        item = GuideItem('w', 'medication', '와파린은 드시지 마시고 아스피린은 드십시오.', None)
+        self.assertEqual(validate(item, '와파린은 드시고 아스피린은 드시지 마세요.'), 'negation_changed')
+        self.assertIsNone(validate(item, '와파린은 드시지 마시고 아스피린은 드세요.'))
+
+    def test_prohibition_between_other_targets_must_not_swap(self):
+        food = GuideItem('f', 'fasting', '검사 전날 음식은 드시고 물은 드시지 마십시오.', None)
+        self.assertEqual(validate(food, '검사 전날 음식은 드시지 말고 물은 드세요.'), 'negation_changed')
+        self.assertEqual(validate(food, '검사 전날 음식을 드시지 말고 물을 드세요.'), 'negation_changed')
+        self.assertIsNone(validate(food, '검사 전날 음식은 드시고 물은 드시지 마세요.'))
+        care = GuideItem('c', 'care', '검사 후 샤워는 하지 마시고 세수는 하셔도 됩니다.', None)
+        self.assertEqual(validate(care, '검사 후 샤워는 하셔도 되고 세수는 하지 마세요.'), 'negation_changed')
+
+    def test_rephrased_prohibition_on_same_target_passes(self):
+        water = GuideItem('w', 'fasting', '탈수 방지를 위해 소량의 물은 드셔도 됩니다.', None)
+        self.assertIsNone(validate(water, '몸에 물이 부족해지지 않도록 물은 조금 드셔도 됩니다.'))
+        arm = GuideItem('a', 'care', '검사 당일 검사 한 쪽 팔을 되도록이면 심하게 사용하지 마십시오.', None)
+        self.assertIsNone(validate(arm, '검사 당일 검사한 쪽 팔은 되도록 심하게 쓰지 마세요.'))
+
+    def test_exception_meaning_must_not_flip(self):
+        item = GuideItem('e', 'care', '검사 후 샤워를 피하십시오. 단, 다음날부터는 샤워해도 됩니다.', None)
+        self.assertEqual(validate(item, '검사 후 샤워를 피하세요. 단, 다음날부터도 샤워하지 마세요.'), 'exception_changed')
+        self.assertIsNone(validate(item, '검사 후에는 샤워를 피하세요. 단, 다음날부터는 샤워해도 돼요.'))
+
     def test_empty_or_runaway_text_is_rejected(self):
         self.assertEqual(validate(FASTING, '  '), 'empty')
         self.assertEqual(validate(FASTING, '단, 오후 9시 이후 전날 드시지 마세요. ' * 20), 'too_long')
@@ -154,7 +188,7 @@ class SimplifyTests(unittest.TestCase):
     def setUp(self):
         plain_guide.cache.clear()
         self.addCleanup(plain_guide.cache.clear)
-        self.enterContext(patch.dict(os.environ, {'AZURE_OPENAI_DEPLOYMENT': 'test-only'}))
+        self.enterContext(patch.dict(os.environ, {'AZURE_OPENAI_PLAIN_DEPLOYMENT': 'test-only'}))
 
     def test_valid_rewrite_is_returned_and_cached(self):
         plain = '검사 전날 오후 9시 이후에는 아무것도 드시지 마세요. 단, 물은 조금 드셔도 돼요.'
@@ -203,7 +237,7 @@ class SimplifyTests(unittest.TestCase):
 class PlainApiTests(unittest.TestCase):
     def setUp(self):
         self.key = secrets.token_urlsafe(24)
-        self.enterContext(patch.dict(os.environ, {'API_KEY': self.key, 'AZURE_OPENAI_DEPLOYMENT': 'test-only'}))
+        self.enterContext(patch.dict(os.environ, {'API_KEY': self.key, 'AZURE_OPENAI_PLAIN_DEPLOYMENT': 'test-only'}))
         plain_guide.cache.clear()
         self.addCleanup(plain_guide.cache.clear)
         self.client = self.enterContext(TestClient(create_app(), raise_server_exceptions=False))
@@ -235,6 +269,14 @@ class PlainApiTests(unittest.TestCase):
         with patch.dict(os.environ, {'AZURE_OPENAI_ENDPOINT': '', 'AZURE_OPENAI_KEY': ''}):
             response = self.post({'items': [{'id': 'i1', 'text': FASTING.text}]})
         self.assertEqual((response.status_code, response.json()['error_code']), (503, 'plain_not_configured'))
+
+    def test_vision_deployment_is_not_used_for_plain_guides(self):
+        client = fake_client({'i1': '검사 전날 오후 9시 이후에는 드시지 마세요. 단, 물은 조금 드셔도 돼요.'})
+        env = {'AZURE_OPENAI_PLAIN_DEPLOYMENT': '', 'AZURE_OPENAI_DEPLOYMENT': 'vision-only'}
+        with patch.dict(os.environ, env), patch.object(plain_guide, 'create_client', return_value=client):
+            response = self.post({'items': [{'id': 'i1', 'text': FASTING.text}]})
+        self.assertEqual((response.status_code, response.json()['error_code']), (503, 'plain_not_configured'))
+        client.chat.completions.create.assert_not_called()
 
 
 if __name__ == '__main__':

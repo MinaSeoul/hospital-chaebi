@@ -19,6 +19,15 @@ _SPACES = re.compile(r'\s+')
 _LIST_MARK = re.compile(r'^[\s■□●○◆◇▶▷►★☆※•·*\-]*(?:\d{1,2}[.)](?!\d))?\s*')
 _NEGATIONS = ('않', '마세요', '마십시오', '말고', '말아', '금지', '금식', '불가', '없', '제외', '중단', '못', '멈추', '끊', '삼가', '안 ')
 _EXCEPTIONS = ('단,', '단 ', '다만', '예외', '제외', '빼고')
+_NEGATION = re.compile(r'지\s*(?:마|말)|안\s*(?:되|돼|됩)|안 |않|마세요|마십시오|말고|말아|금지|금식|불가|없|제외|빼고'
+                       r'|중단|못|멈추|끊|삼가')
+_EXCEPTION = re.compile(r'(?<![가-힣])단\s*,|(?<![가-힣])단\s|다만|예외|제외|빼고')
+_SENTENCE_END = re.compile(r'[.!?。]+(?:\s|$)')
+_CLAUSE_END = re.compile(r'[.!?。]+(?:\s|$)|(?<=[가-힣])(?:고|며|면서|지만|(?<!되)도록)\s')
+_TOPIC = re.compile(r'(?<![가-힣])([가-힣]{1,6}?)(?:은|는|도|을|를)(?=[\s,.)]|$)(?!\s*위(?:해|하여))')
+_TOPIC_SKIP = frozenset(('것', '수', '때', '분', '이', '그', '저', '데', '바', '중', '후', '전', '날', '정'))
+_VERB_ENDINGS = tuple('하되있없시드받주오가보게히')
+_PROHIBITION = re.compile(r'지\s*(?:마|말)|안\s*(?:되|돼|됩)|않|마세요|마십시오|말고|말아|금지|금식|삼가|중단|제외|빼고|피하|피해')
 _TERM = re.compile(r'[A-Za-z][A-Za-z0-9]*(?:[-+][A-Za-z0-9]+)*')
 _INTAKE = ('물', '음료', '커피', '우유', '주스', '껌', '사탕', '술', '담배')
 _PERIODS = ('오전', '오후', '전날', '당일', '다음날', '이후', '이전', '부터', '까지', '기준')
@@ -149,6 +158,37 @@ def _numbers(text: str) -> list[str]:
     return sorted(n.replace(':', '').replace('.', '') for n in _NUMBER.findall(text or ''))
 
 
+def _negated(text: str) -> bool:
+    return _NEGATION.search(text) is not None
+
+
+def _medicine_polarity(text: str) -> dict[int, set[bool]]:
+    found: dict[int, set[bool]] = {}
+    for clause in _CLAUSE_END.split(text):
+        for group in _medicines(clause):
+            found.setdefault(group, set()).add(_negated(clause))
+    return found
+
+
+def _topic_polarity(text: str) -> dict[str, set[bool]]:
+    found: dict[str, set[bool]] = {}
+    for clause in _CLAUSE_END.split(text):
+        for stem in _TOPIC.findall(clause):
+            if stem in _TOPIC_SKIP or stem.endswith(_VERB_ENDINGS) or stem.endswith('에'):
+                continue
+            found.setdefault(stem, set()).add(_PROHIBITION.search(clause) is not None)
+    return found
+
+
+def _exception_polarity(text: str) -> list[bool]:
+    found = []
+    for sentence in _SENTENCE_END.split(text):
+        marker = _EXCEPTION.search(sentence)
+        if marker:
+            found.append(_negated(sentence[marker.end():]))
+    return sorted(found)
+
+
 def validate(item: GuideItem, plain: str | None) -> str | None:
     if not plain or not plain.strip():
         return 'empty'
@@ -182,6 +222,16 @@ def validate(item: GuideItem, plain: str | None) -> str | None:
         return 'medicine_missing'
     if _medicines(plain) - _medicines(source):
         return 'medicine_added'
+    body = _SPACES.sub(' ', _LIST_MARK.sub('', item.text))
+    body_medicines, plain_medicines = _medicine_polarity(body), _medicine_polarity(plain)
+    if any(plain_medicines.get(group) != polarity for group, polarity in body_medicines.items()):
+        return 'negation_changed'
+    plain_exceptions = _exception_polarity(plain)
+    if any(plain_exceptions.count(p) < _exception_polarity(body).count(p) for p in (True, False)):
+        return 'exception_changed'
+    body_topics, plain_topics = _topic_polarity(body), _topic_polarity(plain)
+    if any(stem in plain_topics and plain_topics[stem] != polarity for stem, polarity in body_topics.items()):
+        return 'negation_changed'
     if _dropped(_ACTION_WORDS, source, plain):
         return 'action_missing'
     if _added(_SCOPE_WORDS, source, plain):
@@ -225,7 +275,7 @@ cache = _Cache(CACHE_MAX_ITEMS)
 
 
 def deployment_name() -> str:
-    deployment = os.environ.get('AZURE_OPENAI_PLAIN_DEPLOYMENT') or os.environ.get('AZURE_OPENAI_DEPLOYMENT', '')
+    deployment = os.environ.get('AZURE_OPENAI_PLAIN_DEPLOYMENT', '').strip()
     if not deployment:
         raise PlainGuideError(503, 'plain_not_configured', '쉬운 설명 기능이 아직 설정되지 않았어요.')
     return deployment
