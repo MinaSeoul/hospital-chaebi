@@ -7,6 +7,7 @@ policy. Losing *all* journal and result data destroys deduplication evidence.
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
+import math
 import logging
 import re
 from uuid import uuid4
@@ -31,10 +32,17 @@ def stamp(value=None):
 
 
 class OperationError(RuntimeError):
-    def __init__(self, status_code, code, operation_id, state, retryable=False):
+    def __init__(self, status_code, code, operation_id, state, retryable=False, retry_after_seconds=0):
         super().__init__(code)
         self.status_code, self.code = status_code, code
         self.operation_id, self.state, self.retryable = operation_id, state, retryable
+        self.retry_after_seconds = retry_after_seconds
+
+
+def retry_delay_seconds(record) -> int:
+    if not record or record.get('state') != 'retryable' or not record.get('retry_not_before'):
+        return 0
+    return max(0, math.ceil((datetime.fromisoformat(record['retry_not_before']) - now()).total_seconds()))
 
 
 def _read(container, name):
@@ -158,14 +166,16 @@ class Claim:
         record, _ = _read(self.container, self.name)
         return int((record or {}).get('failed_attempts', 0))
 
-    def release_for_retry(self, error_code):
+    def release_for_retry(self, error_code, *, retry_after_seconds=0):
         """The provider answered with a known transient failure (no result to keep).
 
         Only failed pages are retried later; successful pages are kept in a
         checkpoint by the caller, so a retry never pays for them again.
         """
         self.transition('retryable', lease_until=stamp(), safe_retry_after_intent=True,
-                        failed_attempts=self.failed_attempts() + 1, error_code=error_code)
+                        failed_attempts=self.failed_attempts() + 1, error_code=error_code,
+                        retry_not_before=stamp(now() + timedelta(seconds=retry_after_seconds))
+                            if retry_after_seconds else None)
 
     def failed(self):
         # Storage failure while writing this transition is safe: a stale calling
@@ -279,6 +289,10 @@ def acquire(container, kind, digest, result_id, read_result, publish_result, leg
             return Claim(container, operation_id, result_id, None, result)
         if record:
             state = record['state']
+            delay = retry_delay_seconds(record)
+            if delay:
+                raise OperationError(409, 'analysis_in_progress', operation_id, 'preparing',
+                                     retry_after_seconds=delay)
             if state in {'completed', 'persisting', 'expired'}:
                 raise OperationError(410, 'analysis_result_missing', operation_id, 'expired')
             if state == 'uncertain':
@@ -342,8 +356,12 @@ def get_status(operation_id):
     state = record['state']
     if record.get('expires_at') and datetime.fromisoformat(record['expires_at']) <= now():
         state = 'expired'
+    elif retry_delay_seconds(record):
+        # Existing apps poll preparing/calling and do not consume user retries.
+        state = 'preparing'
     elif state in {'preparing', 'calling'} and datetime.fromisoformat(record['lease_until']) <= now():
         state = 'retryable' if state == 'preparing' else 'uncertain'
+    delay = retry_delay_seconds(record) if state == 'preparing' else 0
     return {key: record.get(key) for key in ('operation_id', 'result_id', 'created_at', 'updated_at', 'expires_at')} | {
         'state': state, 'retryable': state in {'retryable', 'persisting'}, 'requires_reconciliation': state == 'uncertain',
-    }
+    } | ({'retry_after_seconds': delay, 'retry_not_before': record['retry_not_before']} if delay else {})

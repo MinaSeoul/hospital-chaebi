@@ -92,6 +92,10 @@ def _resave(documents, unsaved: dict) -> bool:
     return all([save_cached_result(documents[index], result) for index, result in unsaved.items()])
 
 
+def _retry_delay(failures: dict) -> int:
+    return max((getattr(exc, 'retry_after_seconds', 0) for exc in failures.values()), default=0)
+
+
 def _close_attempt(claim, failures: dict, saved: bool, called: bool) -> tuple[str, bool]:
     """이번 시도를 마무리하고 (state, retryable)을 돌려준다.
 
@@ -102,7 +106,12 @@ def _close_attempt(claim, failures: dict, saved: bool, called: bool) -> tuple[st
     try:
         if saved and not any(_is_final(exc) for exc in failures.values()):
             if called and (not failures or claim.failed_attempts() + 1 < MAX_VISION_ATTEMPTS):
-                claim.release_for_retry(_vision_code(next(iter(failures.values()))) if failures else 'vision_running')
+                code = _vision_code(next(iter(failures.values()))) if failures else 'vision_running'
+                delay = _retry_delay(failures)
+                if delay:
+                    claim.release_for_retry(code, retry_after_seconds=delay)
+                    return 'preparing', False
+                claim.release_for_retry(code)
                 return 'retryable', True
             if not called:
                 claim.failed()  # 호출 전 실패: 비용이 없으므로 다시 시도 가능
@@ -160,6 +169,7 @@ def _vision_failure_response(claim, failure: PartialVisionFailure, documents, do
                        'failed_documents': failed},
         })
     state, retryable = _close_attempt(claim, failure.failures, _resave(documents, failure.unsaved), called)
+    delay = _retry_delay(failure.failures) if state == 'preparing' else 0
     codes = {item['code'] for item in failed}
     if codes & {'vision_timeout', 'vision_not_started'}:
         status, code, message = 504, 'upstream_timeout', '안내문 해석 시간이 초과되었습니다.'
@@ -167,6 +177,8 @@ def _vision_failure_response(claim, failure: PartialVisionFailure, documents, do
         status, code, message = 503, 'service_unavailable', '다른 안내문을 처리 중입니다. 잠시 후 다시 보내 주세요.'
     else:
         status, code, message = 502, 'upstream_failed', '안내문 내용을 해석하지 못했습니다.'
+    if delay:
+        status, code, message = 503, 'service_unavailable', '요청이 몰려 잠시 기다리고 있어요. 잠시 뒤 처리 상태를 확인해 주세요.'
     if not retryable and any(_is_final(exc) for exc in failure.failures.values()):
         message += ' 사진을 다시 찍어 보내 주세요.'
     elif retryable and len(failed) < len(document_ids):
@@ -174,8 +186,8 @@ def _vision_failure_response(claim, failure: PartialVisionFailure, documents, do
     return JSONResponse(status_code=status, content={
         'error_code': code, 'message': message,
         'detail': {'operation_id': claim.operation_id, 'state': state, 'retryable': retryable,
-                   'failed_documents': failed},
-    })
+                   'failed_documents': failed, **({'retry_after_seconds': delay} if delay else {})},
+    }, headers={'Retry-After': str(delay)} if delay else None)
 
 
 def _interpret_with_budget(document, client, deadline, start_calls):

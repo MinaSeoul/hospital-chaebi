@@ -34,6 +34,10 @@
 
 ## 3. 커버리지와 갱신
 
+2026-12-01 PR #40 통합 검증: `89d6588`에 `main`의 `c3a542f`를 병합 중인 작업본에서 서버 import와 SRS·RTM·화면설계 충돌을 해결했다. WSL Python 3.11 전체 서버·평가 테스트 648개 통과, 배포 ZIP 검증 통과(런타임 파일 36개, 추출 코드 테스트 648개 중 Git 저장소 확인 2개 제외), 두 실행의 외부 통신 시도 0회. 증빙: `data/review/pr40/offline-checks-wsl.log`, `data/review/pr40/package-checks-wsl.log`, `data/review/pr40/hospitalchaebi-api-pr40.zip`(Git 제외). 실제 앱의 120초 대기·화면 재진입·상태 확인 후 재개 검증은 팀원 확인 예정이며, 이번 자동 검사나 배포 완료로 간주하지 않는다.
+
+2026-11-30 FR-003 → UC-001 · UI-04·11 → TC-FN-003-R 추가: Vision 429의 재시도 대기, 대기 중 반복 요청의 추가 호출·횟수 소모 차단, 대기 이후 부분 성공 캐시 재사용을 `server/tests/test_vision_retry_delay.py`로 검증했다. 미커밋 작업본 WSL Python 3.11 서버 테스트 432개 및 추출 배포 ZIP의 전체 오프라인 테스트 471개 통과, 외부 호출 0회. 증빙은 `data/build/vision-retry-delay-checks.log`, `data/build/vision-retry-delay-package.log`이며 앱·Azure 수용 검증은 미실행이다.
+
 2026-11-30 FR-003·004 → UC-001 → TC-FN-003-HOSP 추가: 병원 검증 정책을 바꾸지 않고 병원명 거절의 안전한 진단과 구형 결과·거절 재사용의 원인을 분류한다. 합성 응답의 병원명 누락, 2장 504 복구와 사용자가 확인한 실제 Blob의 병원 추출 편차를 재현했다. 병원명을 명시한 새 이미지 2장을 생성했다. 미커밋 작업본 WSL Python 3.11에서 신규 진단·재현 12개 포함 추출 배포 ZIP 오프라인 테스트 475개 통과, 외부 호출 0회. 이후 사용자 요청으로 기존 배포 서버에서 새 이미지 2장의 OCR 및 한 묶음 일정 생성 200을 확인했다. 증빙: `data/build/hospital-diagnostics-package.log`, `data/live-recovery/20261130T120533Z/`, `data/live-recovery/20261130T120648Z/`. 상세는 `server/README.md` 분석 절에 기록했다. AI 호출 수·과금과 앱 화면·이미지 조회 검증은 남아 있다.
 
 기능 요구사항 12개와 비기능 요구사항 4개가 각각 테스트에 연결돼 있다. 실행 후에는 검증한 커밋과 기기, 결과 증빙을 기록한다. 요구사항이 바뀌면 해당 유스케이스·화면·테스트를 함께 갱신한다.
