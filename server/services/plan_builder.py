@@ -50,8 +50,9 @@ class HospitalMergeError(ValueError):
         'hospital_unconfirmed': '병원이 같은지 확인할 수 없어요. 안내문을 한 장씩 보내 주세요.',
     }
 
-    def __init__(self, code):
+    def __init__(self, code, checks=None):
         self.code = code
+        self.checks = checks or []
         super().__init__(self.MESSAGES[code])
 
 
@@ -474,17 +475,34 @@ def _sort_key(event: dict) -> tuple[str, str]:
 def validate_hospital_merge(results: list[VisionResult]) -> None:
     if len(results) <= 1:
         return  # single-document behavior, including unknown hospital, is unchanged
-    keys = []
-    for result in results:
-        checked = _check_field(_Checker(result.evidence), result.output.get('hospital') or {}, 'hospital')
+    keys, checks = [], []
+    for position, result in enumerate(results, 1):
+        raw = result.output.get('hospital') or {}
+        checker = _Checker(result.evidence)
+        checked = _check_field(checker, raw, 'hospital')
         key = None
         if checked and checked[0] and not checked[1]['needs_review']:
             key = _hospital_key(checked[0])
         keys.append(key)
+        reason = 'missing' if checked is None else 'invalid_hospital_name'
+        if key is not None:
+            reason = 'confirmed'
+        elif checked and checked[1]['needs_review']:
+            review_reason = checked[1].get('review_reason')
+            reason = review_reason if review_reason in REVIEW_REASONS else 'review_required'
+        ids = checker.ids(raw.get('evidence_ids'))
+        status = raw.get('status')
+        # Only fixed codes, booleans and counts: never names, values, quotes,
+        # evidence IDs, candidate contents or model-provided free text.
+        checks.append({'position': position, 'reason': reason,
+            'model_status': status if status in {'extracted', 'needs_review', 'absent'} else 'unknown',
+            'evidence_count': len(ids),
+            'invalid_evidence_refs': not ids or any(i not in result.evidence for i in raw.get('evidence_ids') or []),
+            'input_review': any(result.evidence[i].input_needs_review for i in ids)})
     if len({key for key in keys if key is not None}) > 1:
-        raise HospitalMergeError('hospital_mismatch')
+        raise HospitalMergeError('hospital_mismatch', checks)
     if any(key is None for key in keys):
-        raise HospitalMergeError('hospital_unconfirmed')
+        raise HospitalMergeError('hospital_unconfirmed', checks)
 
 
 def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int],
