@@ -255,7 +255,7 @@ export default function RedactComplete() {
                             await removeRecoveryRecord(activeRecovery.id);
                             setRecovery(null);
                         }
-                        if (mounted.current) fail([outcome.error], []);
+                        shownError = outcome.error;
                     }
                 }
             }
