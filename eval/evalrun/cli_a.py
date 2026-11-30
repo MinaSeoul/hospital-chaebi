@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import variant_a
-from .cli import ROOT, add_selection_args, git_state, select_documents, usage_cost_krw
+from .cli import ROOT, add_selection_args, prepare_git, select_documents, usage_cost_krw
 from .stages import sha256_bytes, sha256_file, write_json
 
 
@@ -66,6 +66,10 @@ def main(argv=None, call=None) -> int:
     if not selected:
         print('실행할 문서가 없습니다. --ids, --usage를 확인하세요.')
         return 2
+    git, refusal = prepare_git(args)
+    if refusal:
+        print(refusal)
+        return 2
 
     rows = [(doc, args.masked_root / doc['masked']) for doc in selected]
     need = sum(1 for doc, _ in rows if load_cached(raw_dir, doc['doc_id'], None) is None)
@@ -120,7 +124,7 @@ def main(argv=None, call=None) -> int:
     done = sum(1 for r in records if not r['error'])
     manifest = {
         'created_at': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
-        'git': git_state(), 'python': sys.version.split()[0],
+        'git': git, 'python': sys.version.split()[0],
         'variant': 'A', 'deployment': deployment, 'detail': args.detail,
         'prompt_sha256': variant_a.A_PROMPT_SHA, 'schema_sha256': variant_a.A_SCHEMA_SHA,
         'ocr_used': False, 'server_validation_used': False,

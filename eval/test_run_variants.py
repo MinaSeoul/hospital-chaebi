@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -13,7 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from evalrun import cli as cli_module  # noqa: E402
 from evalrun.cli import main  # noqa: E402
+
+REAL_GIT_STATE = cli_module.git_state
 from evalrun.convert import raw_to_plan  # noqa: E402
 from evalrun.stages import Services  # noqa: E402
 from server.services import vision  # noqa: E402
@@ -130,6 +134,11 @@ class RunnerTests(unittest.TestCase):
             writer.writerow(['문서ID', '용도'])
             writer.writerows([['DUM_0001', 'dev'], ['DUM_0002', 'dev'], ['DUM_0003', 'test']])
 
+        patcher = mock.patch('evalrun.cli.git_state', return_value={
+            'head': 'a' * 40, 'branch': 'test', 'uncommitted_changes': False, 'included_commits': {}})
+        patcher.start()  # 작업 폴더의 실제 git 상태(커밋 전 변경 등)에 시험이 흔들리지 않게 고정한다
+        self.addCleanup(patcher.stop)
+
     def tearDown(self):
         self.tmp.cleanup()
 
@@ -216,6 +225,48 @@ class RunnerTests(unittest.TestCase):
             del sys.modules['fake_layer']
         self.assertTrue(self.plan('C', 'DUM_0001')['events'][0]['times'][0]['needs_review'])
         self.assertFalse(self.plan('B', 'DUM_0001')['events'][0]['times'][0]['needs_review'])
+
+
+    def git(self, **overrides):
+        state = {'head': 'a' * 40, 'branch': 'test', 'uncommitted_changes': False, 'included_commits': {}}
+        return {**state, **overrides}
+
+    def test_manifest_records_branch_and_whether_required_commits_are_included(self):
+        state = self.git(included_commits={'0d83be6': {'resolved': 'b' * 40, 'included': False}})
+        with mock.patch('evalrun.cli.git_state', return_value=state):
+            self.assertEqual(self.run_cli('--execute', '--require-commit', '0d83be6'), 0)  # 포함되지 않아도 막지 않는다
+        manifest = json.loads(next((self.root / 'runs' / 'manifests').glob('run*-*.json')).read_text(encoding='utf-8'))
+        self.assertEqual(manifest['git']['branch'], 'test')
+        self.assertEqual(manifest['git']['included_commits']['0d83be6'], {'resolved': 'b' * 40, 'included': False})
+        self.assertEqual(manifest['succeeded'], 2)
+
+    def test_head_is_reported_as_included_with_real_git(self):
+        head = __import__('subprocess').run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout
+        if not head.strip():
+            self.skipTest('git 저장소가 아님')
+        with mock.patch('evalrun.cli.git_state', REAL_GIT_STATE):
+            self.run_cli('--execute', '--require-commit', 'HEAD')
+        manifest = json.loads(next((self.root / 'runs' / 'manifests').glob('run*-*.json')).read_text(encoding='utf-8'))
+        self.assertTrue(manifest['git']['included_commits']['HEAD']['included'])
+        self.assertEqual(manifest['git']['included_commits']['HEAD']['resolved'], head.strip())
+
+    def test_unknown_required_commit_stops_even_a_dry_run(self):
+        state = self.git(included_commits={'zzz': {'resolved': None, 'included': False}})
+        with mock.patch('evalrun.cli.git_state', return_value=state):
+            self.assertEqual(self.run_cli('--require-commit', 'zzz', services=False), 2)
+        self.assertFalse((self.root / 'runs').exists())
+
+    def test_final_test_refuses_uncommitted_changes_only_when_executing(self):
+        dirty, clean = self.git(uncommitted_changes=True), self.git()
+        with mock.patch('evalrun.cli.git_state', return_value=dirty):
+            self.assertEqual(self.run_cli('--execute', '--usage', 'test', '--final-test'), 2)
+            self.assertEqual(self.counters.vision, 0)                                   # 호출하기 전에 거절
+            self.assertEqual(self.run_cli('--usage', 'test', '--final-test', services=False), 0)  # 점검만은 허용
+        with mock.patch('evalrun.cli.git_state', return_value=clean):
+            self.assertEqual(self.run_cli('--execute', '--usage', 'test', '--final-test'), 0)
+            self.assertEqual(self.counters.vision, 1)
+        with mock.patch('evalrun.cli.git_state', return_value=dirty):
+            self.assertEqual(self.run_cli('--execute'), 0)                      # DEV 실행은 막지 않는다
 
 
 if __name__ == '__main__':

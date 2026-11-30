@@ -32,7 +32,11 @@ def add_selection_args(p: argparse.ArgumentParser) -> None:
     p.add_argument('--ids', action='append', help='실행할 문서ID (쉼표로 여러 개, 여러 번 지정 가능)')
     p.add_argument('--ids-file', type=Path, help='문서ID 목록 파일 (한 줄에 하나)')
     p.add_argument('--usage', action='append', help='실행할 용도 값. 기본: dev')
-    p.add_argument('--final-test', action='store_true', help='최종 TEST 실행 허용 (용도 test를 실행할 때만)')
+    p.add_argument('--final-test', action='store_true', help='최종 TEST 실행 허용 (용도 test를 실행할 때만). '
+                   '커밋되지 않은 변경이 있으면 --execute를 거절한다')
+    p.add_argument('--require-commit', action='append', metavar='커밋',
+                   help='이 커밋(수정)이 현재 코드(HEAD)에 포함돼 있는지 실행 기록에 남긴다. 여러 번 지정 가능. '
+                        '포함 여부는 기록만 하고 막지 않으며, 찾을 수 없는 커밋은 오류로 멈춘다')
     p.add_argument('--max-docs', type=int, help='앞에서부터 이 개수까지만')
     p.add_argument('--execute', action='store_true', help='실제로 Azure를 호출한다 (비용 발생)')
     p.add_argument('--max-cost-krw', type=float, help='추정 비용이 이 금액을 넘으면 실행하지 않고, 실행 중 넘으면 멈춘다')
@@ -120,13 +124,43 @@ def default_services() -> Services:
         })
 
 
-def git_state() -> dict:
+def git_state(require_commits=()) -> dict:
+    """실행한 코드의 기록. require_commits의 각 커밋이 현재 HEAD에 포함돼 있는지도 적는다 (HEAD의 조상이면 포함)."""
     def run(*args):
         try:
             return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True, timeout=20).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             return ''
-    return {'head': run('rev-parse', 'HEAD'), 'uncommitted_changes': bool(run('status', '--porcelain'))}
+
+    def is_ancestor(commit: str) -> bool:
+        try:
+            return subprocess.run(['git', 'merge-base', '--is-ancestor', commit, 'HEAD'], cwd=ROOT,
+                                  capture_output=True, timeout=20).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    included = {}
+    for given in require_commits or ():
+        resolved = run('rev-parse', '--verify', '--quiet', f'{given}^{{commit}}')
+        included[given] = {'resolved': resolved or None, 'included': bool(resolved) and is_ancestor(resolved)}
+    return {'head': run('rev-parse', 'HEAD'), 'branch': run('rev-parse', '--abbrev-ref', 'HEAD'),
+            'uncommitted_changes': bool(run('status', '--porcelain')), 'included_commits': included}
+
+
+def prepare_git(args) -> tuple[dict, str | None]:
+    """실행 전에 코드 상태를 기록하고 실행해도 되는지 본다. (상태, 거절 사유). 포함 여부는 기록만 하고 막지 않는다."""
+    git = git_state(args.require_commit or ())
+    for given, info in git['included_commits'].items():
+        label = '찾을 수 없음' if info['resolved'] is None else ('포함됨' if info['included'] else '포함되지 않음')
+        print(f'  필수 커밋 {given}: {label} (현재 코드 {git["head"][:10]} 기준)')
+    unknown = [given for given, info in git['included_commits'].items() if info['resolved'] is None]
+    if unknown:
+        return git, f'--require-commit의 커밋을 찾을 수 없습니다: {", ".join(unknown)}'
+    final_test = args.final_test and 'test' in (args.usage or [])
+    if args.execute and final_test and git['uncommitted_changes']:
+        return git, ('커밋되지 않은 변경이 있어 최종 TEST를 실행하지 않습니다. 결과를 커밋 하나로 재현할 수 있도록 '
+                     '변경을 커밋하거나 되돌린 뒤 다시 실행하세요.')
+    return git, None
 
 
 def usage_cost_krw(usage: dict, args) -> float:
@@ -147,6 +181,10 @@ def main(argv=None, services: Services | None = None) -> int:
         print(f'  - ... 그 밖에 {len(notes) - 15}건')
     if not selected:
         print('실행할 문서가 없습니다. --ids, --usage를 확인하세요.')
+        return 2
+    git, refusal = prepare_git(args)
+    if refusal:
+        print(refusal)
         return 2
     layer = load_layer(args.layer)
 
@@ -213,7 +251,7 @@ def main(argv=None, services: Services | None = None) -> int:
     done = sum(1 for r in records if not r['error'])
     manifest = {
         'created_at': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
-        'git': git_state(), 'python': sys.version.split()[0],
+        'git': git, 'python': sys.version.split()[0],
         'identity': services.identity, 'layer': args.layer,
         'usage_values': sorted(set(args.usage or ['dev'])), 'final_test': args.final_test,
         'selected': len(selected), 'processed': len(records), 'succeeded': done,

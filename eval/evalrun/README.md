@@ -63,7 +63,8 @@ python eval/run_variant_a.py --usage 학습 --ids-file ... --deployment <배포�
 | --- | --- |
 | `--ids`, `--ids-file` | 실행할 문서ID. 없으면 용도가 맞는 전체 |
 | `--usage` | 실행할 용도 값. 기본은 `dev`. 현재 시트는 전부 `학습`이라 `--usage 학습`이 필요 |
-| `--final-test` | 용도가 `test`인 문서는 이 옵션이 있어야 실행한다 (TEST로 규칙을 고치는 것을 막기 위함) |
+| `--final-test` | 용도가 `test`인 문서는 이 옵션이 있어야 실행한다 (TEST로 규칙을 고치는 것을 막기 위함). **커밋되지 않은 변경이 있으면 `--execute`를 거절한다** (결과를 커밋 하나로 재현하기 위함. 점검만은 허용) |
+| `--require-commit 커밋` | 이 커밋(수정)이 현재 코드(HEAD)에 포함됐는지 실행 기록에 남긴다. 여러 번 지정 가능. **포함 여부는 기록만 하고 막지 않으며**, 찾을 수 없는 커밋은 오류로 멈춘다 |
 | `--max-docs` | 앞에서부터 이 개수까지 |
 | `--max-cost-krw` | 추정 비용이 넘으면 실행하지 않고, 실행 중 넘으면 멈춘다 |
 | `--ocr-dir` | 이미 있는 OCR 입력(`{문서ID}.ocr-input.json`)을 쓸 때. 있으면 Layout을 다시 부르지 않는다 |
@@ -76,11 +77,24 @@ python eval/run_variant_a.py --usage 학습 --ids-file ... --deployment <배포�
 | `B0/`, `B/`, `C/` | `{문서ID}.plan.json` (채점기 입력) |
 | `ocr/` | Layout 원본과 OCR 입력 JSON |
 | `vision/` | Vision 원 출력, 사용량, 입력·설정 해시. 입력(이미지, 근거 줄, 배포, 프롬프트, 스키마)이 같으면 다시 부르지 않음 |
-| `manifests/run-*.json` | 실행 기록: git 커밋, 설정 해시, 문서별 호출 여부·토큰·시간·실패 사유, 추정 비용 |
+| `manifests/run-*.json` | 실행 기록: git 커밋·브랜치·커밋 전 변경 여부·`--require-commit`의 포함 여부, 설정 해시, 문서별 호출 여부·토큰·시간·실패 사유, 추정 비용 |
+
+## 최종 평가에서 코드 상태 기록하기
+
+B는 서버의 현재 검증 코드를 쓰므로 `main`이 바뀌면 결과가 달라진다. 최종 평가 때는 실행 기록에 **실행한 코드 커밋**과 **알려진 수정의 포함 여부**를 남긴다.
+
+```powershell
+python eval/run_variants.py --usage test --final-test --execute --require-commit 0d83be6 --require-commit <후속 수정 커밋>
+```
+
+- 실행 기록의 `git.head`, `git.branch`, `git.uncommitted_changes`, `git.included_commits`(커밋마다 `resolved`와 `included`)를 보고서에 옮긴다.
+- 포함되지 않은 수정이 있어도 실행은 막지 않는다. 결과표에 "이 수정은 포함되지 않음"이라고 적는다.
+- 비교군 A 실행기(`run_variant_a.py`)도 같은 옵션과 같은 기록을 쓴다.
 
 ## 안전 장치
 
 - `--execute` 없이는 어떤 호출도 하지 않는다.
+- 최종 TEST(`--final-test`)는 커밋되지 않은 변경이 있으면 실행하지 않는다.
 - 문서 하나가 실패해도 나머지는 계속하고, **같은 실행에서 실패한 호출을 자동으로 다시 보내지 않는다** (응답 여부를 알 수 없는 시간 초과의 중복 과금 방지).
 - 비용 단가는 가정값이다(Layout 20원은 팀 11/23 시험 수치에서 뺀 값으로 실측하지 않았고, Vision은 11/28 DEV 8건 실측 평균 약 51원, 토큰 단가는 `run_vision.py`의 기본값). 실제 구독 단가를 확인해 `--price-input`, `--price-output`, `--est-*`로 맞춘다.
 - 평가 정답이나 비교군 출력은 git에 올리지 않는다(`data/`는 제외).
