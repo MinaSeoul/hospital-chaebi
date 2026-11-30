@@ -29,6 +29,21 @@ test('a flagged instruction shared by several events is counted on the first eve
   assert.equal(view.events[1].instructions[0].review.needsReview, true);
 });
 
+test('opening only the second event can review and resolve a shared instruction', () => {
+  const view = toPlanView(plan());
+  const second = view.events.find((e) => e.id === 'e2')!;
+  assert.equal(second.reviewCount, 0);
+  assert.equal(second.reviewCount + second.sharedReviewCount, 1);
+  assert.deepEqual(second.instructions.filter((i) => i.review.needsReview).map((i) => i.id), ['i1']);
+  assert.deepEqual(view.events.map((e) => e.reviewCount + e.sharedReviewCount), [1, 1, 1]);
+
+  const edits = { [editKey('p', 'e2')]: { confirmed: ['instruction:i1'] } };
+  const confirmed = toPlanView(plan(), edits);
+  assert.deepEqual(confirmed.events.map((e) => e.reviewCount + e.sharedReviewCount), [0, 0, 0]);
+  assert.equal(confirmed.reviewCount, 0);
+  assert.equal(applyDateEdits(plan(), edits).instructions[0].needs_review, false);
+});
+
 test('confirming it on one event clears it everywhere', () => {
   const edits = { [editKey('p', 'e1')]: { confirmed: ['instruction:i1'] } };
   const view = toPlanView(plan(), edits);

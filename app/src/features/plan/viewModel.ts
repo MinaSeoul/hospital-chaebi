@@ -121,6 +121,7 @@ export interface EventView {
   instructions: InstructionView[];
   /** 이 일정에서 확인이 필요한 항목 수 */
   reviewCount: number;
+  sharedReviewCount: number;
   /** 값이 갈려 정하지 못한 항목의 후보. 후보가 없으면 빈 목록 */
   candidateGroups: CandidateGroup[];
 }
@@ -413,6 +414,7 @@ function toEventView(
     details.filter((d) => d.review.needsReview).length +
     times.filter((t) => t.review.needsReview).length +
     linked.filter((i) => i.review.needsReview && owns(i.id)).length;
+  const sharedReviewCount = linked.filter((i) => i.review.needsReview && !owns(i.id)).length;
 
   return {
     id: e.event_id,
@@ -430,6 +432,7 @@ function toEventView(
     examName: examName ?? null,
     instructions: linked,
     reviewCount,
+    sharedReviewCount,
     candidateGroups: buildCandidateGroups(e, byId, docOf),
   };
 }
