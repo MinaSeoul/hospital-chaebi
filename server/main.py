@@ -14,6 +14,7 @@ from .routers.speech import router as speech_router
 from .routers.plain import router as plain_router
 from .services.operations import OperationError
 from .services.plan_builder import HospitalMergeError
+from .services.device_access import current_device_hash
 
 
 logger = logging.getLogger(__name__)
@@ -65,8 +66,9 @@ def create_app() -> FastAPI:
             'error_code': exc.code,
             'message': HospitalMergeError.MESSAGES.get(exc.code)
                 or OPERATION_MESSAGES.get(exc.code, DEFAULT_OPERATION_MESSAGE),
-            'detail': {'operation_id': exc.operation_id, 'state': exc.state, 'retryable': exc.retryable},
-        })
+            'detail': {'operation_id': exc.operation_id, 'state': exc.state, 'retryable': exc.retryable,
+                       **({'retry_after_seconds': exc.retry_after_seconds} if exc.retry_after_seconds else {})},
+        }, headers={'Retry-After': str(exc.retry_after_seconds)} if exc.retry_after_seconds else None)
 
     @application.exception_handler(Exception)
     async def internal_error(_request: Request, exc: Exception) -> JSONResponse:
@@ -85,11 +87,12 @@ def create_app() -> FastAPI:
     def health() -> dict[str, str]:
         return {'status': 'ok'}
 
-    application.include_router(plans_router, dependencies=[Depends(require_api_key)])
-    application.include_router(documents_router, dependencies=[Depends(require_api_key)])
-    application.include_router(operations_router, dependencies=[Depends(require_api_key)])
-    application.include_router(speech_router, dependencies=[Depends(require_api_key)])
-    application.include_router(plain_router, dependencies=[Depends(require_api_key)])
+    dependencies = [Depends(require_api_key), Depends(current_device_hash)]
+    application.include_router(plans_router, dependencies=dependencies)
+    application.include_router(documents_router, dependencies=dependencies)
+    application.include_router(operations_router, dependencies=dependencies)
+    application.include_router(speech_router, dependencies=dependencies)
+    application.include_router(plain_router, dependencies=dependencies)
 
     origins = [origin.strip() for origin in os.environ.get('CORS_ORIGINS', '').split(',') if origin.strip()]
     if origins:
@@ -97,7 +100,7 @@ def create_app() -> FastAPI:
             CORSMiddleware,
             allow_origins=origins,
             allow_methods=['GET', 'POST'],
-            allow_headers=['X-API-Key', 'Content-Type'],
+            allow_headers=['X-API-Key', 'Content-Type', 'X-Device-Token'],
         )
     return application
 

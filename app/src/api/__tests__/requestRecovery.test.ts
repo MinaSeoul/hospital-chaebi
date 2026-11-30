@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   MAX_USER_RETRIES,
   isOperationErrorDetail,
+  mayAutoResumeAfterRunning,
   mayUserRetry,
   nextPollDelayMs,
   pollOperation,
@@ -35,6 +36,13 @@ test('user retry is limited to three and only allowed in retryable state', () =>
   assert.equal(mayUserRetry(record({ userRetries: MAX_USER_RETRIES - 1 })), true);
   assert.equal(mayUserRetry(record({ userRetries: MAX_USER_RETRIES })), false);
   assert.equal(mayUserRetry(record({ state: 'calling' })), false);
+});
+
+test('a running request that ends retryable resumes automatically only once', () => {
+  assert.equal(mayAutoResumeAfterRunning(record(), status('retryable')), true);
+  assert.equal(mayAutoResumeAfterRunning(record({ runningAutoResumes: 1 }), status('retryable')), false);
+  assert.equal(mayAutoResumeAfterRunning(record(), status('uncertain')), false);
+  assert.equal(mayAutoResumeAfterRunning(record(), { ...status('retryable'), retryable: false }), false);
 });
 
 test('polling resets failures after a successful status and stops on completed', async () => {

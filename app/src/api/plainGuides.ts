@@ -1,5 +1,6 @@
 import { fetch } from 'expo/fetch';
 import { RequestTimeoutError, withTimeout } from '../utils/withTimeout';
+import { deviceRequestHeaders } from './deviceToken';
 import {
   PlainGuideUnavailableError,
   createPlainGuideFetcher,
@@ -24,10 +25,11 @@ export const PLAIN_GUIDES_ENABLED = API_BASE_URL !== '' && process.env.EXPO_PUBL
 async function send(items: PlainRequestItem[]): Promise<unknown> {
   if (!PLAIN_GUIDES_ENABLED) throw new PlainGuideUnavailableError('server_not_set');
   try {
+    const deviceHeaders = await deviceRequestHeaders();
     return await withTimeout(async (signal) => {
       const res = await fetch(`${API_BASE_URL}/api/plain-guides`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-API-Key': API_KEY },
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': API_KEY, ...deviceHeaders },
         body: JSON.stringify({ items }),
         signal,
       });

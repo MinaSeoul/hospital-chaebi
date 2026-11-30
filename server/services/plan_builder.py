@@ -25,6 +25,7 @@ from .event_validation import context_date_sources, context_only_event, estimate
 from .evidence_text import (
     exam_context_groups, instruction_headers, instruction_sources, name_supported, overlapping_text, same_image,
 )
+from .event_merge import merge_contacts, merge_events
 
 
 SCHEMA_VERSION = '1.0'
@@ -49,8 +50,9 @@ class HospitalMergeError(ValueError):
         'hospital_unconfirmed': '병원이 같은지 확인할 수 없어요. 안내문을 한 장씩 보내 주세요.',
     }
 
-    def __init__(self, code):
+    def __init__(self, code, checks=None):
         self.code = code
+        self.checks = checks or []
         super().__init__(self.MESSAGES[code])
 
 
@@ -473,29 +475,43 @@ def _sort_key(event: dict) -> tuple[str, str]:
 def validate_hospital_merge(results: list[VisionResult]) -> None:
     if len(results) <= 1:
         return  # single-document behavior, including unknown hospital, is unchanged
-    keys = []
-    for result in results:
-        checked = _check_field(_Checker(result.evidence), result.output.get('hospital') or {}, 'hospital')
+    keys, checks = [], []
+    for position, result in enumerate(results, 1):
+        raw = result.output.get('hospital') or {}
+        checker = _Checker(result.evidence)
+        checked = _check_field(checker, raw, 'hospital')
         key = None
         if checked and checked[0] and not checked[1]['needs_review']:
             key = _hospital_key(checked[0])
         keys.append(key)
+        reason = 'missing' if checked is None else 'invalid_hospital_name'
+        if key is not None:
+            reason = 'confirmed'
+        elif checked and checked[1]['needs_review']:
+            review_reason = checked[1].get('review_reason')
+            reason = review_reason if review_reason in REVIEW_REASONS else 'review_required'
+        ids = checker.ids(raw.get('evidence_ids'))
+        status = raw.get('status')
+        # Only fixed codes, booleans and counts: never names, values, quotes,
+        # evidence IDs, candidate contents or model-provided free text.
+        checks.append({'position': position, 'reason': reason,
+            'model_status': status if status in {'extracted', 'needs_review', 'absent'} else 'unknown',
+            'evidence_count': len(ids),
+            'invalid_evidence_refs': not ids or any(i not in result.evidence for i in raw.get('evidence_ids') or []),
+            'input_review': any(result.evidence[i].input_needs_review for i in ids)})
     if len({key for key in keys if key is not None}) > 1:
-        raise HospitalMergeError('hospital_mismatch')
+        raise HospitalMergeError('hospital_mismatch', checks)
     if any(key is None for key in keys):
-        raise HospitalMergeError('hospital_unconfirmed')
+        raise HospitalMergeError('hospital_unconfirmed', checks)
 
 
 def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int],
                file_ids: list[list[str]], completeness: str = 'unknown') -> VisitPlan:
-    """문서별 해석 결과를 검증해 하나의 VisitPlan v1.0으로 합친다.
-
-    여러 문서를 합칠 때 같은 일정이 겹치는지 판단하는 통합 단계는 아직 없다(다음 단계).
-    지금은 일정을 날짜·시각순으로 모으기만 한다.
-    """
+    """문서별 해석 결과를 검증해 하나의 VisitPlan v1.0으로 합친다."""
     validate_hospital_merge(results)
     registry = _EvidenceRegistry()
     events: list[dict] = []
+    event_docs: dict[str, int] = {}
     instructions: list[dict] = []
     contacts: list[dict] = []
     doc_types: list[str] = []
@@ -556,6 +572,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
             if isinstance(raw_event.get('event_id'), str):
                 local_to_global[raw_event['event_id']] = global_id
             kind = raw_event.get('kind') if raw_event.get('kind') in {'clinic', 'exam', 'next_visit'} else 'other'
+            event_docs[global_id] = index
             events.append({'event_id': global_id, 'kind': kind, 'fields': fields, 'times': times})
 
         raw_instructions = checker.coalesce_instructions(out.get('instructions') or [], out.get('events') or [])
@@ -625,6 +642,8 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
 
         page_offset += page_counts[index]
 
+    events, instructions = merge_events(events, instructions, event_docs)
+    contacts = merge_contacts(contacts)
     events.sort(key=_sort_key)
     in_scope = sorted({t for t in doc_types if t in {
         'clinic_appointment', 'exam_appointment', 'preparation_guide', 'care_guide'}})
