@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
 import { Card } from '../../components/Card';
+import { Icon } from '../../components/Icon';
 import { colors, radius, spacing, typo } from '../../theme';
 import type { DraftResult } from '../calendar/phoneEventDraft';
 import { applyReminders, useReminderOffsets, type ApplyResult } from './reminderStore';
@@ -63,9 +65,10 @@ export function ReminderSettings({
 
   return (
     <Card style={styles.card}>
-      <Text accessibilityRole="header" style={styles.title}>
-        🔔  알림 받기
-      </Text>
+      <View style={styles.head}>
+        <Icon name="notifications" size={26} color={colors.text} />
+        <Text accessibilityRole="header" style={styles.title}>알림 받기</Text>
+      </View>
 
       {!result.ok ? (
         <Text style={styles.reason}>날짜를 알 수 없는 일정은 알림을 만들 수 없어요. 날짜를 먼저 확인해 주세요.</Text>
@@ -134,7 +137,8 @@ export function ReminderSettings({
 
 const styles = StyleSheet.create({
   card: { gap: spacing.sm },
-  title: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
+  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  title: { flexShrink: 1, fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
   help: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
   reason: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.caution, fontWeight: '700' },
   caution: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.caution, fontWeight: '700' },

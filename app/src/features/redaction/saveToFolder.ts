@@ -102,7 +102,7 @@ export async function saveRedactedToFolder(pages: CapturedPage[]): Promise<strin
                 source_size: { width: page.source.width, height: page.source.height },
                 output_size: outputSize(page.source),
                 masks: page.masks.map((mask) => mask.kind === 'stroke'
-                    ? { type: 'stroke', source: mask.source, x1: mask.x1, y1: mask.y1, x2: mask.x2, y2: mask.y2, thickness: mask.thickness }
+                    ? { type: 'stroke', source: mask.source, x1: mask.x1, y1: mask.y1, x2: mask.x2, y2: mask.y2, via: mask.via, thickness: mask.thickness }
                     : { type: 'rect', source: mask.source, x: mask.x, y: mask.y, width: mask.width, height: mask.height }),
             })),
         },

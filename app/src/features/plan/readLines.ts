@@ -19,7 +19,10 @@ function eventLines(e: EventView): string[] {
   for (const d of e.details) {
     if (d.text) lines.push(`${d.label}: ${d.text}`);
   }
-  for (const i of e.instructions) lines.push(i.text);
+  for (const i of e.instructions) {
+    if (i.review.needsReview) lines.push('확인이 필요한 준비사항이에요.');
+    lines.push([i.condition, i.text].filter(Boolean).join('. '));
+  }
   return lines;
 }
 

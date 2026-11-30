@@ -1,0 +1,129 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_stack" name="shell-type"><title>병원채비</title><link as="style" crossorigin="" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24..48,400..700,0..1,-50..200" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@100..900&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#ecfdf5;}body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "tertiary-container": "#254a3f", "on-secondary": "#ffffff", "on-secondary-fixed-variant": "#00513d", "on-primary-fixed-variant": "#234e41", "on-tertiary": "#ffffff", "error": "#ba1a1a", "secondary-fixed-dim": "#72d9b6", "on-tertiary-fixed": "#002018", "on-error": "#ffffff", "surface-container-high": "#dbece4", "tertiary": "#0c3329", "outline-border": "#71877D", "on-secondary-container": "#007056", "on-background": "#0f1e1a", "background-mint": "#F2FFF9", "surface-tint": "#3b6758", "surface-bright": "#ecfdf5", "on-primary-container": "#8dbaa9", "on-surface-variant": "#414845", "warning-container": "#FFF4E5", "secondary-fixed": "#8ff6d1", "on-tertiary-container": "#91b9aa", "error-container": "#FFF0EF", "primary": "#033428", "surface-card": "#FFFFFF", "on-secondary-fixed": "#002117", "inverse-surface": "#24332e", "outline-variant": "#c0c8c3", "surface": "#ecfdf5", "tertiary-fixed": "#c3ebdc", "on-primary": "#ffffff", "inverse-primary": "#a2d0bf", "surface-container-highest": "#d5e7de", "error-text": "#B3261E", "on-primary-fixed": "#002118", "outline": "#717975", "surface-container-lowest": "#ffffff", "inverse-on-surface": "#e3f5ed", "warning-text": "#8A4B00", "surface-container-low": "#e6f8ef", "surface-container": "#e0f2ea", "primary-fixed-dim": "#a2d0bf", "accent-mint": "#7ED9B7", "secondary-container": "#8cf3ce", "text-muted": "#455C53", "surface-dim": "#cdded6", "primary-fixed": "#beedda", "tertiary-fixed-dim": "#a7cfc0", "primary-container": "#1f4b3e", "surface-variant": "#d5e7de", "on-surface": "#0f1e1a", "background": "#ecfdf5", "on-tertiary-fixed-variant": "#294e42", "secondary": "#006c52", "on-error-container": "#93000a" }, borderRadius: { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, spacing: { "space-lg": "1.5rem", "space-sm": "0.75rem", "margin": "1.5rem", "gutter": "1rem", "space-xl": "2rem", "margin-sm": "1rem", "space-md": "1rem", "space-xs": "0.5rem" }, fontFamily: { "headline-md": ["Pretendard"], "label-lg": ["Pretendard"], "title-md": ["Pretendard"], "headline-lg": ["Pretendard"], "body-lg": ["Pretendard"], "label-md": ["Pretendard"] }, fontSize: { "headline-md": ["24px", { lineHeight: "34px", fontWeight: "700" }], "label-lg": ["20px", { lineHeight: "28px", fontWeight: "700" }], "title-md": ["22px", { lineHeight: "32px", fontWeight: "700" }], "headline-lg": ["30px", { lineHeight: "42px", fontWeight: "700" }], "body-lg": ["18px", { lineHeight: "29px", fontWeight: "500" }], "label-md": ["16px", { lineHeight: "24px", fontWeight: "600" }] } } } };</script></head><body class="bg-background text-on-surface antialiased flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe"><div class="h-16 px-space-sm flex items-center justify-between"><div class="flex items-center gap-space-xs"><button aria-label="뒤로가기" class="w-12 h-12 flex items-center justify-center text-primary active:scale-95 transition-transform" onclick="window.history.back()" type="button"><span class="material-symbols-outlined text-[30px]">arrow_back</span></button><h1 class="text-title-md font-title-md text-primary tracking-tight">준비 완료</h1></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center mr-space-xs"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="flex-1 flex flex-col relative w-full px-margin pt-16 pb-safe bg-background"><div class="flex flex-col w-full pb-8">
+<div class="flex flex-col items-center text-center pt-2 pb-6 px-2">
+<div class="relative flex items-center justify-center w-24 h-24 mb-4">
+<div class="absolute inset-0 rounded-full bg-accent-mint/30 animate-ping opacity-75"></div>
+<div class="relative w-20 h-20 rounded-full bg-accent-mint flex items-center justify-center shadow-md">
+<span class="material-symbols-outlined text-primary text-[48px]" style="font-variation-settings: &quot;FILL&quot; 1, &quot;wght&quot; 700;">check_circle</span>
+</div>
+</div>
+<h2 class="font-headline-md text-headline-md text-on-surface tracking-tight mb-2" style="word-break: keep-all;">
+      병원 갈 준비가 모두 끝났어요
+    </h2>
+<p class="font-body-lg text-body-lg text-text-muted leading-relaxed max-w-xs" style="word-break: keep-all;">
+      꼭 챙겨야 할 준비사항을 모두 확인하셨어요 안심하고 편안한 밤 보내세요
+    </p>
+</div>
+<div class="flex flex-col gap-space-md">
+<div class="bg-surface-card rounded-full p-5 shadow-sm">
+<div class="flex items-center justify-between gap-2 pb-3 mb-3 bg-surface-container-low px-4 py-3 rounded-xl"><div class="flex items-center gap-2 flex-1"><span class="material-symbols-outlined text-secondary text-[24px] flex-shrink-0">local_hospital</span><span class="font-title-md text-title-md text-primary tracking-tight" style="word-break: keep-all;">분당서울대학교병원</span></div><span class="bg-secondary-container text-on-secondary-container px-2.5 py-1 rounded-full font-label-md text-label-md flex-shrink-0 whitespace-nowrap">진료 예약</span></div>
+<div class="space-y-3 px-1">
+<div class="flex items-start gap-3">
+<span class="material-symbols-outlined text-outline text-[22px] mt-0.5">calendar_today</span>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-text-muted">진료 일시</span>
+<span class="font-body-lg text-body-lg text-on-surface font-bold">3월 16일 (화) 오전 9시 30분</span>
+</div>
+</div>
+<div class="flex items-start gap-3">
+<span class="material-symbols-outlined text-outline text-[22px] mt-0.5">medical_services</span>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-text-muted">진료과 및 의료진</span>
+<span class="font-body-lg text-body-lg text-on-surface font-bold">감염내과 문해솔 교수</span>
+</div>
+</div>
+<div class="flex items-start gap-3">
+<span class="material-symbols-outlined text-outline text-[22px] mt-0.5">pin_drop</span>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-text-muted">찾아오실 장소</span>
+<span class="font-body-lg text-body-lg text-on-surface font-bold">1동 2층 감염내과</span>
+</div>
+</div>
+</div>
+</div>
+<div class="bg-surface-card rounded-full p-5 shadow-sm">
+<div class="flex items-center justify-between mb-4">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[26px]">checklist_rtl</span>
+<h3 class="font-title-md text-title-md text-on-surface">완료한 준비 항목 (3/3)</h3>
+</div>
+<span class="bg-accent-mint text-primary-container px-3 py-1 rounded-full font-label-md text-label-md font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+          준비 완료
+        </span>
+</div>
+<div class="flex flex-col gap-3">
+<div class="flex items-start gap-3 bg-surface-container-lowest p-3.5 rounded-xl">
+<div class="w-8 h-8 rounded-full bg-accent-mint flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-primary text-[22px]" style="font-variation-settings: &quot;FILL&quot; 1;">check</span>
+</div>
+<div class="flex flex-col flex-1">
+<span class="font-body-lg text-body-lg text-on-surface" style="word-break: keep-all;">전날 밤 10시 이후 금식 (물 포함)</span>
+<div class="flex items-center gap-1 mt-1">
+<span class="font-label-md text-label-md text-secondary font-bold">어제 밤부터 실천 중</span>
+</div>
+</div>
+</div>
+<div class="flex items-start gap-3 bg-surface-container-lowest p-3.5 rounded-xl">
+<div class="w-8 h-8 rounded-full bg-accent-mint flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-primary text-[22px]" style="font-variation-settings: &quot;FILL&quot; 1;">check</span>
+</div>
+<div class="flex flex-col flex-1">
+<span class="font-body-lg text-body-lg text-on-surface" style="word-break: keep-all;">혈압약 당일 아침 일찍 소량의 물과 복용</span>
+<div class="flex items-center gap-1 mt-1">
+<span class="font-label-md text-label-md text-secondary font-bold">복용 완료</span>
+</div>
+</div>
+</div>
+<div class="flex items-start gap-3 bg-surface-container-lowest p-3.5 rounded-xl">
+<div class="w-8 h-8 rounded-full bg-accent-mint flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-primary text-[22px]" style="font-variation-settings: &quot;FILL&quot; 1;">check</span>
+</div>
+<div class="flex flex-col flex-1">
+<span class="font-body-lg text-body-lg text-on-surface" style="word-break: keep-all;">이전 복용 약 처방전 및 진료의뢰서 지참</span>
+<div class="flex items-center gap-1 mt-1">
+<span class="font-label-md text-label-md text-secondary font-bold">가방에 챙김</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-low rounded-full p-4 flex items-center gap-3 shadow-sm">
+<div class="w-10 h-10 rounded-full bg-surface-container-high flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-secondary text-[24px]">verified</span>
+</div>
+<p class="font-body-lg text-body-lg text-text-muted leading-relaxed" style="word-break: keep-all;">
+        출발 전 당일 아침에 스마트폰으로 다시 한번 출발 알림을 보내드릴게요
+      </p>
+</div>
+</div>
+<div class="mt-6 flex flex-col gap-3">
+<button class="w-full min-h-[56px] py-3.5 px-6 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-transform" type="button">
+<span class="material-symbols-outlined text-[24px]">home</span>
+<span>홈으로 돌아가기</span>
+</button>
+<button class="w-full min-h-[56px] py-3.5 px-6 rounded-xl bg-secondary-container text-primary font-label-lg text-label-lg flex items-center justify-center gap-2 active:scale-[0.98] transition-transform" onclick="notifyFamily()" type="button">
+<span class="material-symbols-outlined text-[24px]">share</span>
+<span>가족에게 준비 완료 알리기</span>
+</button>
+</div>
+<div class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-inverse-surface text-inverse-on-surface px-5 py-3 rounded-full font-label-md text-label-md flex items-center gap-2 opacity-0 pointer-events-none transition-opacity duration-300 shadow-xl z-50" id="toastNotification">
+<span class="material-symbols-outlined text-accent-mint text-[20px]">check_circle</span>
+<span>가족에게 안심 알림 메시지를 전송했어요</span>
+</div>
+</div>
+<script>
+  function notifyFamily() {
+    var toast = document.getElementById('toastNotification');
+    if (!toast) return;
+    toast.classList.remove('opacity-0', 'pointer-events-none');
+    toast.classList.add('opacity-100');
+    setTimeout(function() {
+      toast.classList.remove('opacity-100');
+      toast.classList.add('opacity-0', 'pointer-events-none');
+    }, 2800);
+  }
+</script></main>
+
+</body></html>

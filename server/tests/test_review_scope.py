@@ -51,8 +51,9 @@ class ReviewScopeTests(unittest.TestCase):
         output = model_output(hospital=field('가상병원', '가상병원', ['E7']))
         plan = plan_from((a, output), (b, output))
         self.assertEqual(plan['document']['hospital'], '가상병원')
-        self.assertEqual(len(plan['events']), 2)
-        self.assertEqual(plan['contacts'][1]['review_reason'], 'low_confidence')
+        self.assertEqual(len(plan['events']), 1)
+        self.assertEqual(len(plan['contacts']), 1)
+        self.assertEqual(plan['contacts'][0]['review_reason'], 'low_confidence')
 
     def test_failed_unlocalized_or_incomplete_warning_metadata_keeps_page_review(self):
         original = prepared(weak={1: '2026년'}).pages[0].ocr_input
