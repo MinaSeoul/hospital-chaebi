@@ -1,4 +1,5 @@
 import logging
+import json
 import os
 import time
 import threading
@@ -268,6 +269,10 @@ def create_plan(request: CreatePlanRequest) -> VisitPlan:
         if claim is not None:
             try:
                 if isinstance(exc, HospitalMergeError):
+                    logger.warning('Hospital merge rejected operation=%s code=%s cached_positions=%s diagnostics=%s',
+                                   claim.operation_id, exc.code,
+                                   [index + 1 for index in range(len(results)) if index not in pending],
+                                   json.dumps(exc.checks, sort_keys=True))
                     claim.reject(exc.code)
                 else:
                     claim.failed()
