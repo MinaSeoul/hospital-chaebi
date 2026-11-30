@@ -6,6 +6,8 @@ import { DEFAULT_MOCK_ID, mockPlans } from '../mocks';
 import type { ApiError, VisitPlan } from '../types/visitPlan';
 import { friendlyMessage, hospitalMessage, readApiError } from './planErrors';
 import { isOperationErrorDetail, recoveryMessage, type OperationStatus } from './requestRecovery';
+import { deviceRequestHeaders, newDeviceRequestContext } from './deviceToken';
+import { DeviceTokenError, type DeviceRequestContext } from './deviceTokenCore';
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
 const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
 const USE_MOCK = process.env.EXPO_PUBLIC_USE_MOCK === 'true' || API_BASE_URL === '';
@@ -21,7 +23,14 @@ export class PlanApiError extends Error {
         this.name = 'PlanApiError';
     }
 }
-export async function getPlan(planId: string): Promise<VisitPlan> {
+export async function prepareDeviceRequestContext(): Promise<DeviceRequestContext> {
+    try { return await newDeviceRequestContext(); }
+    catch {
+        const error = new DeviceTokenError('device_token_unavailable');
+        throw new PlanApiError(error.code, error.message);
+    }
+}
+export async function getPlan(planId: string, auth?: DeviceRequestContext): Promise<VisitPlan> {
     if (USE_MOCK) {
         const plan = mockPlans[planId];
         if (!plan) {
@@ -29,7 +38,7 @@ export async function getPlan(planId: string): Promise<VisitPlan> {
         }
         return plan;
     }
-    return request<VisitPlan>(`/api/plans/${encodeURIComponent(planId)}`, { method: 'GET' });
+    return request<VisitPlan>(`/api/plans/${encodeURIComponent(planId)}`, { method: 'GET' }, auth);
 }
 export type RedactedPageFile = {
     uri: string;
@@ -40,15 +49,20 @@ export type DocumentType = 'appointment' | 'exam';
 const REQUEST_TIMEOUT_MS = 90000;
 export const API_MOCK_MODE = USE_MOCK;
 export const MOCK_PLAN_ID = DEFAULT_MOCK_ID;
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+async function request<T>(path: string, init: RequestInit, auth?: DeviceRequestContext): Promise<T> {
     try {
+        const deviceHeaders = await deviceRequestHeaders(auth);
         return await withTimeout(async signal => {
             const res = await fetch(`${API_BASE_URL}${path}`, {
                 ...init,
-                headers: { ...(init.headers as Record<string, string>), 'X-API-Key': API_KEY },
+                headers: { ...(init.headers as Record<string, string>), 'X-API-Key': API_KEY, ...deviceHeaders },
                 signal,
             });
             if (!res.ok) {
+                if (auth?.mode === 'legacy' && [401, 404].includes(res.status)) {
+                    const error = new DeviceTokenError('legacy_recovery_unavailable');
+                    throw new PlanApiError(error.code, error.message, undefined, res.status, path);
+                }
                 let err: Partial<ApiError> = {};
                 try { err = readApiError(await res.json()); } catch {}
                 const code = res.status === 404 && init.method === 'POST' && !err.error_code
@@ -67,6 +81,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
         }, REQUEST_TIMEOUT_MS);
     } catch (error) {
         if (error instanceof PlanApiError) throw error;
+        if (error instanceof DeviceTokenError) throw new PlanApiError(error.code, error.message);
         if (error instanceof RequestTimeoutError) {
             throw new PlanApiError('timeout', '안내문을 읽는 데 시간이 너무 오래 걸렸어요. 잠시 후 다시 보내 주세요.');
         }
@@ -87,13 +102,13 @@ export type DocumentOcrResult = {
         error: { code: string; message: string } | null;
     }[];
 };
-export function getDocumentOcr(documentId: string): Promise<DocumentOcrResult> {
-    return request(`/api/documents/${encodeURIComponent(documentId)}`, { method: 'GET' });
+export function getDocumentOcr(documentId: string, auth?: DeviceRequestContext): Promise<DocumentOcrResult> {
+    return request(`/api/documents/${encodeURIComponent(documentId)}`, { method: 'GET' }, auth);
 }
-export function getOperation(operationId: string): Promise<OperationStatus> {
-    return request(`/api/operations/${encodeURIComponent(operationId)}`, { method: 'GET' });
+export function getOperation(operationId: string, auth?: DeviceRequestContext): Promise<OperationStatus> {
+    return request(`/api/operations/${encodeURIComponent(operationId)}`, { method: 'GET' }, auth);
 }
-export async function sendDocument(files: RedactedPageFile[], documentType?: DocumentType): Promise<string> {
+export async function sendDocument(files: RedactedPageFile[], documentType?: DocumentType, auth?: DeviceRequestContext): Promise<string> {
     const form = new FormData();
     for (const file of files) {
         if (Platform.OS === 'web') {
@@ -107,10 +122,10 @@ export async function sendDocument(files: RedactedPageFile[], documentType?: Doc
         form.append('document_type', documentType);
     const evidence = await request<{
         document_id: string;
-    }>('/api/documents', { method: 'POST', body: form });
+    }>('/api/documents', { method: 'POST', body: form }, auth);
     return evidence.document_id;
 }
-export async function createPlanFromDocuments(documentIds: string[]): Promise<string> {
+export async function createPlanFromDocuments(documentIds: string[], auth?: DeviceRequestContext): Promise<string> {
     const plan = await request<{
         plan_id?: string;
         document_id?: string;
@@ -118,7 +133,7 @@ export async function createPlanFromDocuments(documentIds: string[]): Promise<st
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ document_ids: documentIds }),
-    });
+    }, auth);
     const planId = plan.plan_id ?? plan.document_id;
     if (!planId)
         throw new PlanApiError('bad_response', '서버 응답이 올바르지 않아요. 잠시 후 다시 보내 주세요.', plan);

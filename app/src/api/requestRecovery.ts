@@ -1,3 +1,5 @@
+import { DeviceTokenError, isCredentialRecoveryError, type DeviceRequestContext } from './deviceTokenCore';
+
 export type OperationState =
   | 'preparing'
   | 'calling'
@@ -43,7 +45,13 @@ export type RecoveryRecord = {
   documentIds?: Array<string | null>;
   fileUris?: string[];
   activePage?: number | null;
+  deviceAuth?: DeviceRequestContext;
 };
+
+export function recoveryAuth(record: RecoveryRecord): DeviceRequestContext {
+  // Records from before token rollout must keep using their original identity.
+  return record.deviceAuth === undefined ? { mode: 'legacy' } : record.deviceAuth;
+}
 
 // 서버 결과 보관 기간(RESULT_RETENTION_SECONDS, 30일)과 맞춘다.
 export const RECOVERY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -68,11 +76,13 @@ export function isOperationErrorDetail(value: unknown): value is OperationErrorD
 
 export function mayUserRetry(record: RecoveryRecord) {
   return record.state === 'retryable'
+    && !isCredentialRecoveryError(record.errorCode ?? '')
     && record.userRetries < MAX_USER_RETRIES;
 }
 
 export function mayAutoRecoverPersistence(record: RecoveryRecord) {
   return record.state === 'persisting'
+    && !isCredentialRecoveryError(record.errorCode ?? '')
     && record.persistingAutoRetries < MAX_PERSISTING_AUTO_RETRIES;
 }
 
@@ -81,6 +91,8 @@ export function isTerminalState(state: OperationState) {
 }
 
 export function recoveryMessage(code: string, state?: OperationState | null) {
+  if (isCredentialRecoveryError(code))
+    return new DeviceTokenError(code as 'device_token_lost' | 'legacy_recovery_disabled' | 'legacy_recovery_unavailable').message;
   if (code === 'hospital_mismatch') return '병원별로 나누어 올려 주세요.';
   if (code === 'hospital_unconfirmed') return '안내문을 한 장씩 따로 올려 주세요.';
   if (code === 'analysis_expired' || code === 'analysis_result_missing' || state === 'expired')
@@ -123,6 +135,9 @@ export async function pollOperation(
       await options.onStatus?.(status);
       if (!['preparing', 'calling'].includes(status.state)) return { reason: 'status', status, completedPolls };
     } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error
+        && typeof error.code === 'string' && isCredentialRecoveryError(error.code))
+        return { reason: 'http', error, completedPolls };
       if (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number')
         return { reason: 'http', error, completedPolls };
       consecutiveFailures++;
