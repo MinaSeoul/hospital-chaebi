@@ -15,9 +15,9 @@ export function readApiError(value: unknown): Partial<ApiError> {
 export function hospitalMessage(status: number, code: string, serverMessage?: unknown): string | null {
     if (status !== 422 || typeof serverMessage !== 'string' || !serverMessage.trim()) return null;
     if (code === 'hospital_mismatch')
-        return '서로 다른 병원의 안내문이 포함되어 있어. 병원별로 나누어 보내줘.';
+        return '서로 다른 병원의 안내문이 함께 있어요. 병원별로 나누어 보내 주세요.';
     if (code === 'hospital_unconfirmed')
-        return '병원명을 확인하기 어려워. 안내문을 한 장씩 보내줘.';
+        return "병원 이름을 확인하지 못했어요. 같은 안내문의 다음 장이면 묶어서 보내고, 다른 안내문이면 한 장씩 보내 주세요.";
     return null;
 }
 

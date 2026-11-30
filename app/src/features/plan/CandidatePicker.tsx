@@ -92,7 +92,7 @@ export function CandidatePicker({
                     </View>
                     <View style={styles.rowBody}>
                       <Text style={styles.value}>{c.text}</Text>
-                      <Text style={[styles.mark, c.markLabel === '손글씨' && styles.markHand]}>
+                      <Text style={[styles.mark, c.markLabel.endsWith('손글씨') && styles.markHand]}>
                         {c.markLabel}
                         {c.rawText ? ` · 원문 "${c.rawText}"` : ''}
                       </Text>

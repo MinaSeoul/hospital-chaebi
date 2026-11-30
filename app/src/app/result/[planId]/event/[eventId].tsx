@@ -67,7 +67,7 @@ export default function EventDetailScreen() {
   const phoneDraft = draftFromEvent(event, view.hospital, view.contacts);
   const important = event.instructions.filter((i) => i.important);
   const openEdit = () => router.push(`/result/${planId}/event/${event.id}/edit`);
-  const reviewCount = event.reviewCount + view.contacts.filter(contact => contact.review.needsReview).length;
+  const reviewCount = event.reviewCount + event.sharedReviewCount + view.contacts.filter(contact => contact.review.needsReview).length;
   const openConfirm = () => router.push(`/result/${planId}/event/${eventId}/confirm`);
   const firstTime = event.times.find(t => t.text)?.text;
 
