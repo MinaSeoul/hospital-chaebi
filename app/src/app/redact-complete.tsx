@@ -1,9 +1,10 @@
 import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, Image, StyleSheet, Text, View } from 'react-native';
-import { API_MOCK_MODE, MOCK_PLAN_ID, PlanApiError, createPlan, createPlanFromDocuments, getDocumentOcr, getOperation, sendDocument, type DocumentOcrResult } from '../api/plans';
+import { API_MOCK_MODE, MOCK_PLAN_ID, PlanApiError, createPlan, createPlanFromDocuments, getDocumentOcr, getOperation, prepareDeviceRequestContext, sendDocument, type DocumentOcrResult } from '../api/plans';
 import { listRecoveryRecords, removeRecoveryRecord, saveRecoveryRecord } from '../api/recoveryStore';
-import { MAX_USER_RETRIES, RECOVERY_MAX_AGE_MS, isOperationErrorDetail, mayUserRetry, pollOperation, recoveryMessage, type RecoveryRecord } from '../api/requestRecovery';
+import { MAX_USER_RETRIES, RECOVERY_MAX_AGE_MS, isOperationErrorDetail, mayUserRetry, pollOperation, recoveryMessage, recoveryAuth, type RecoveryRecord } from '../api/requestRecovery';
+import { isCredentialRecoveryError } from '../api/deviceTokenCore';
 import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
 import { getImageSession, getRedactedFiles, useImageSession } from '../features/redaction/imageSession';
@@ -89,6 +90,12 @@ export default function RedactComplete() {
                 await openResult(await createPlan([]));
                 return;
             }
+            if (activeRecovery && snapshot.length && (!activeRecovery.fileUris
+                || files.length !== activeRecovery.fileUris.length
+                || files.some((uri, index) => uri !== activeRecovery!.fileUris![index]))) {
+                // A newly selected batch must not inherit a legacy batch's identity.
+                activeRecovery = null;
+            }
             if (!activeRecovery) {
                 const now = Date.now();
                 activeRecovery = {
@@ -97,6 +104,7 @@ export default function RedactComplete() {
                     operationId: null, resultId: null, state: null, errorCode: null,
                     persistingAutoRetries: 0, userRetries: 0, consecutiveGetFailures: 0,
                     fileUris: [...files], documentIds: Array(files.length).fill(null),
+                    deviceAuth: await prepareDeviceRequestContext(),
                 };
                 await saveRecoveryRecord(activeRecovery);
                 setRecovery(activeRecovery);
@@ -123,7 +131,7 @@ export default function RedactComplete() {
                             await saveRecoveryRecord(activeRecovery);
                             if (mounted.current) setRecovery(activeRecovery);
                         }
-                        documentIds.current[index] = await sendDocument([{ uri: files[index], name: `page-${index + 1}.jpg`, type: 'image/jpeg' }]);
+                        documentIds.current[index] = await sendDocument([{ uri: files[index], name: `page-${index + 1}.jpg`, type: 'image/jpeg' }], undefined, recoveryAuth(activeRecovery!));
                         activeRecovery = { ...activeRecovery!, activePage: null, operationId: null, state: null, errorCode: null };
                     } catch (error) {
                         failedPages.push(index);
@@ -140,6 +148,11 @@ export default function RedactComplete() {
             setRecovery(activeRecovery);
             if (failedPages.length) {
                 const first = errors[0];
+                if (first instanceof PlanApiError && isCredentialRecoveryError(first.code)) {
+                    activeRecovery = { ...activeRecovery, errorCode: first.code };
+                    await saveRecoveryRecord(activeRecovery);
+                    setRecovery(activeRecovery);
+                }
                 if (first instanceof PlanApiError && isOperationErrorDetail(first.detail)) {
                     activeRecovery = { ...activeRecovery, operationId: first.detail.operation_id, state: first.detail.state,
                         errorCode: first.code, expiresAt: first.status === 410 ? Date.now() : activeRecovery.expiresAt };
@@ -156,7 +169,7 @@ export default function RedactComplete() {
             }
             if (target === 'ocr' && __DEV__) {
                 setProgress({ done: total, total, step: 'ocr' });
-                const results = await Promise.all(documentIds.current.map(id => getDocumentOcr(id!)));
+                const results = await Promise.all(documentIds.current.map(id => getDocumentOcr(id!, recoveryAuth(activeRecovery!))));
                 if (mounted.current) setOcrResults(results);
                 return;
             }
@@ -170,11 +183,16 @@ export default function RedactComplete() {
             }
             await saveRecoveryRecord(activeRecovery);
             setRecovery(activeRecovery);
-            const planId = await createPlanFromDocuments(documentIds.current as string[]);
+            const planId = await createPlanFromDocuments(documentIds.current as string[], recoveryAuth(activeRecovery));
             await removeRecoveryRecord(activeRecovery.id);
             setRecovery(null);
             await openResult(planId);
         } catch (error) {
+            if (error instanceof PlanApiError && activeRecovery && isCredentialRecoveryError(error.code)) {
+                activeRecovery = { ...activeRecovery, errorCode: error.code };
+                await saveRecoveryRecord(activeRecovery);
+                if (mounted.current) setRecovery(activeRecovery);
+            }
             if (error instanceof PlanApiError && activeRecovery && isOperationErrorDetail(error.detail)) {
                 activeRecovery = { ...activeRecovery, operationId: error.detail.operation_id, state: error.detail.state, errorCode: error.code };
                 if (error.status === 410) activeRecovery.expiresAt = Date.now();
@@ -186,7 +204,7 @@ export default function RedactComplete() {
                 if (mounted.current) setRecovery(activeRecovery);
                 if (['preparing', 'calling'].includes(activeRecovery.state ?? '')) {
                     const tracked = activeRecovery;
-                    const outcome = await pollOperation(tracked.startedAt, () => getOperation(tracked.operationId!), {
+                    const outcome = await pollOperation(tracked.startedAt, () => getOperation(tracked.operationId!, recoveryAuth(tracked)), {
                         shouldStop: () => !mounted.current || !appActive.current,
                         onStatus: async status => {
                             activeRecovery = { ...activeRecovery!, state: status.state, resultId: status.result_id, consecutiveGetFailures: 0 };
@@ -218,11 +236,17 @@ export default function RedactComplete() {
                         await saveRecoveryRecord(activeRecovery);
                         if (mounted.current) setRecovery(activeRecovery);
                     } else if (outcome.reason === 'http') {
+                        if (outcome.error instanceof PlanApiError && isCredentialRecoveryError(outcome.error.code)) {
+                            activeRecovery = { ...activeRecovery, errorCode: outcome.error.code };
+                            await saveRecoveryRecord(activeRecovery);
+                            if (mounted.current) setRecovery(activeRecovery);
+                        }
                         if (outcome.error instanceof PlanApiError && outcome.error.status === 410) {
                             await removeRecoveryRecord(activeRecovery.id);
                             setRecovery(null);
                         }
                         if (mounted.current) fail([outcome.error], []);
+                        return;
                     }
                 }
             }
@@ -238,7 +262,7 @@ export default function RedactComplete() {
         sendingRef.current = true;
         setSending(true);
         try {
-            const status = await getOperation(recovery.operationId);
+            const status = await getOperation(recovery.operationId, recoveryAuth(recovery));
             const updated = { ...recovery, state: status.state, resultId: status.result_id, consecutiveGetFailures: 0 };
             await saveRecoveryRecord(updated);
             setRecovery(updated);
@@ -251,6 +275,13 @@ export default function RedactComplete() {
             setFailure({ message: message ?? '현재 처리 상태를 확인했어요.', notReady: false, failedPages: [],
                 canRetry: !['rejected', 'expired', 'uncertain'].includes(status.state) });
         } catch (error) {
+            if (error instanceof PlanApiError && isCredentialRecoveryError(error.code)) {
+                const updated = { ...recovery, errorCode: error.code };
+                await saveRecoveryRecord(updated);
+                setRecovery(updated);
+                fail([error], []);
+                return;
+            }
             if (error instanceof PlanApiError && [401, 404, 410].includes(error.status ?? 0)) {
                 if (error.status === 410) await removeRecoveryRecord(recovery.id);
                 fail([error], []);
@@ -292,7 +323,8 @@ export default function RedactComplete() {
             message: partial ? `${failedPages.map(i => i + 1).join(', ')}장째를 보내지 못했어요. ${reason}` : reason,
             notReady: errors.some(error => error instanceof PlanApiError && error.code === 'server_not_ready'),
             failedPages,
-            canRetry: !errors.some(error => error instanceof PlanApiError && (error.status === 410 || error.status === 422)),
+            canRetry: !errors.some(error => error instanceof PlanApiError
+                && (error.status === 410 || error.status === 422 || isCredentialRecoveryError(error.code))),
         });
         setProgress(null);
     };

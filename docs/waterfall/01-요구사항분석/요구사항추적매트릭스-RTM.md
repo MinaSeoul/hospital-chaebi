@@ -29,7 +29,7 @@
 
 | 요구사항 | 설계·유스케이스 | 검증 | 상태 |
 | --- | --- | --- | --- |
-| NFR-004 | UC-006 · UI-11·13 · server/README.md 기기 토큰 절 | TC-NF-004 · server/tests/test_device_access.py | 2026-11-30 미커밋 작업본: 기기 테스트 12개 포함 추출 ZIP 오프라인 테스트 475개 통과, 외부 호출 0회. WSL Python 3.11, 증빙 data/build/device-token-package.log. 앱·Azure·실기기 수용은 미실행 |
+| NFR-004 | UC-006 · UI-11·13 · server/README.md 기기 토큰 절 · app/src/api/deviceToken.ts · deviceTokenPolicy.ts | TC-NF-004 · server/tests/test_device_access.py · app/src/api/__tests__/deviceToken.test.ts | 서버 기반 검증: 기기 테스트 12개 포함 추출 ZIP 오프라인 테스트 475개 통과, 외부 호출 0회(WSL Python 3.11, data/build/device-token-package.log). 앱 작업본: 신규 기기 토큰 테스트 10개 포함 전체 155개·TypeScript 검사 통과. 정책 합의, 이미지 화면, Azure·실기기 수용 미완료 |
 
 ## 3. 커버리지와 갱신
 
