@@ -1,0 +1,149 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_stack" name="shell-type"><link as="style" crossorigin="" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"><script src="https://cdn.tailwindcss.com"></script><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;font-family:'Pretendard',sans-serif;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><style>html,body{min-height:884px}</style><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_stack" name="shell-type"><link as="style" crossorigin="" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"><script id="tailwind-config">try{tailwind.config = { darkMode: "class", theme: { extend: { colors: { "error": "#ba1a1a", "secondary": "#006c52", "on-secondary": "#ffffff", "outline-variant": "#c0c8c3", "surface-container-lowest": "#ffffff", "primary-fixed": "#beedda", "outline": "#717975", "on-primary-container": "#8dbaa9", "on-error-container": "#93000a", "secondary-container": "#8cf3ce", "surface-container-highest": "#d5e7de", "on-surface": "#0f1e1a", "on-error": "#ffffff", "on-tertiary-container": "#91b9aa", "on-secondary-fixed-variant": "#00513d", "inverse-on-surface": "#e3f5ed", "surface-variant": "#d5e7de", "on-primary-fixed-variant": "#234e41", "on-primary": "#ffffff", "error-container": "#ffdad6", "surface-dim": "#cdded6", "tertiary-fixed-dim": "#a7cfc0", "secondary-fixed-dim": "#72d9b6", "inverse-surface": "#24332e", "on-surface-variant": "#414845", "on-tertiary-fixed-variant": "#294e42", "surface-tint": "#3b6758", "surface-container": "#e0f2ea", "background": "#ecfdf5", "surface-container-low": "#e6f8ef", "primary-fixed-dim": "#a2d0bf", "secondary-fixed": "#8ff6d1", "on-tertiary": "#ffffff", "primary": "#033428", "surface-container-high": "#dbece4", "on-tertiary-fixed": "#002018", "tertiary-container": "#254a3f", "surface": "#ecfdf5", "surface-bright": "#ecfdf5", "on-secondary-fixed": "#002117", "on-background": "#0f1e1a", "tertiary-fixed": "#c3ebdc", "primary-container": "#1f4b3e", "on-secondary-container": "#007056", "inverse-primary": "#a2d0bf", "tertiary": "#0c3329", "on-primary-fixed": "#002118" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "gutter": "24px", "space-lg": "24px", "margin": "24px", "space-xl": "32px", "space-sm": "12px", "space-xs": "8px", "space-md": "16px" }, fontFamily: { "headline-lg": ["Pretendard"], "label-lg": ["Pretendard"], "title-md": ["Pretendard"], "body-lg": ["Pretendard"], "label-md": ["Pretendard"], "headline-md": ["Pretendard"] }, fontSize: { "headline-lg": ["30px", { lineHeight: "1.4", fontWeight: "700" }], "label-lg": ["20px", { lineHeight: "1.4", fontWeight: "700" }], "title-md": ["22px", { lineHeight: "1.45", fontWeight: "700" }], "body-lg": ["18px", { lineHeight: "1.6", fontWeight: "500" }], "label-md": ["16px", { lineHeight: "1.5", fontWeight: "600" }], "headline-md": ["24px", { lineHeight: "1.4", fontWeight: "700" }] } } } }}catch(_e){}</script><script src="https://cdn.tailwindcss.com"></script><link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@100..900&amp;display=swap" rel="stylesheet"></head><body class="bg-surface font-body-lg text-body-lg text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-gutter flex items-center justify-between"><div class="flex items-center gap-space-xs"><button aria-label="뒤로 가기" class="w-12 h-12 -ml-2 flex items-center justify-center text-on-surface rounded-full hover:bg-surface-container-high active:bg-surface-container transition-colors" onclick="history.back()"><span class="material-symbols-outlined text-[28px]">arrow_back</span></button><h1 class="text-title-md font-title-md text-on-surface truncate">안내문 연결</h1></div></div></header><main class="flex flex-col relative w-full pt-16 pb-safe bg-surface px-gutter flex-1"><div class="flex flex-col w-full pb-32">
+<!-- Top Visual Indicator & Hero Message -->
+<div class="pt-4 pb-2">
+
+<h2 class="font-headline-md text-headline-md text-on-surface leading-snug">
+      이 안내문은 어느 일정의<br>안내인가요?
+    </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-1.5">
+      해당하는 병원 일정을 선택하면 준비사항을 함께 챙겨드려요
+    </p>
+</div>
+<!-- Summary Card: Scanned Document Information -->
+<section class="mt-4 bg-surface-container-lowest rounded-2xl p-5 shadow-sm">
+<div class="flex items-center gap-4">
+<!-- Document Thumbnail with Masking Frame Mockup -->
+<div class="relative w-16 h-20 bg-surface-container-high rounded-xl overflow-hidden flex-shrink-0 flex flex-col justify-between p-1.5 shadow-inner">
+<div class="w-full h-2.5 bg-outline-variant/50 rounded-sm"></div>
+<div class="w-3/4 h-2 bg-outline-variant/40 rounded-sm"></div>
+<!-- Rose privacy masked section visual badge -->
+<div class="w-full py-1 px-1 bg-error-container/80 rounded flex items-center justify-center">
+<span class="text-[10px] font-label-md text-error leading-none font-bold">안심 가림</span>
+</div>
+<div class="w-full h-2 bg-outline-variant/40 rounded-sm"></div>
+<div class="w-2/3 h-2 bg-outline-variant/30 rounded-sm"></div>
+</div>
+<!-- Document Metadata -->
+<div class="flex flex-col min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface truncate">MRI 검사 전 준비 안내</span>
+<span class="font-label-md text-label-md text-on-surface-variant mt-0.5">한빛대학병원 · 준비사항 4개</span>
+</div>
+</div>
+<!-- Divider alternative: soft tonal separation -->
+<div class="h-px bg-surface-container my-4"></div>
+<!-- Key Extracted Preparation Preview -->
+<div class="flex flex-col gap-2"><div class="bg-error-container text-on-error-container p-3.5 rounded-xl flex items-center gap-2.5"><span class="material-symbols-outlined text-[20px] text-error flex-shrink-0">restaurant</span><span class="font-label-md text-label-md text-on-error-container">전날 밤 12시부터 금식</span></div><div class="bg-error-container text-on-error-container p-3.5 rounded-xl flex items-center gap-2.5"><span class="material-symbols-outlined text-[20px] text-error flex-shrink-0">medication</span><span class="font-label-md text-label-md text-on-error-container">아스피린은 7일 전부터 중단</span></div><div class="bg-surface-container-low text-on-surface p-3.5 rounded-xl flex items-center gap-2.5"><span class="material-symbols-outlined text-[20px] text-secondary flex-shrink-0">badge</span><span class="font-body-lg text-body-lg text-on-surface">신분증·보험증 지참</span></div><div class="bg-surface-container-low text-on-surface p-3.5 rounded-xl flex items-center gap-2.5"><span class="material-symbols-outlined text-[20px] text-secondary flex-shrink-0">schedule</span><span class="font-body-lg text-body-lg text-on-surface">수술 당일 오전 6시까지 도착</span></div></div>
+</section>
+<!-- Schedule Selection Section -->
+<section class="mt-6">
+<div class="flex items-center justify-between mb-3 px-1">
+<h3 class="font-title-md text-title-md text-on-surface">내 일정에서 고르기</h3>
+<span class="font-label-md text-label-md text-secondary">3개의 예정 일정</span>
+</div>
+<!-- Selection Radio Cards Stack -->
+<div aria-label="안내문을 연결할 일정 선택" class="flex flex-col gap-3" role="radiogroup">
+<!-- Schedule Card 1 -->
+<div aria-checked="false" class="schedule-option bg-surface-container-lowest rounded-2xl p-4 flex items-center justify-between cursor-pointer shadow-sm transition-all active:scale-[0.99]" data-id="1" role="radio" tabindex="0">
+<div class="flex items-center gap-3.5 min-w-0">
+<!-- Radio Indicator Circle -->
+<div class="radio-circle w-7 h-7 rounded-full bg-surface-container-high flex items-center justify-center flex-shrink-0 transition-colors">
+<span class="radio-dot w-3 h-3 rounded-full bg-transparent"></span>
+</div>
+<!-- Schedule Info -->
+<div class="flex flex-col min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface truncate">3월 16일 (월) 오전 9:30</span>
+<span class="font-body-lg text-body-lg text-on-surface-variant mt-0.5 truncate">정형외과 진료 · 한빛대학병원</span>
+</div>
+</div>
+<!-- Smart Match Badge -->
+<span class="font-label-md text-[13px] text-primary bg-secondary-container px-2.5 py-1 rounded-lg flex-shrink-0 ml-2">같은 병원</span>
+</div>
+<!-- Schedule Card 2 -->
+<div aria-checked="false" class="schedule-option bg-surface-container-lowest rounded-2xl p-4 flex items-center justify-between cursor-pointer shadow-sm transition-all active:scale-[0.99]" data-id="2" role="radio" tabindex="0">
+<div class="flex items-center gap-3.5 min-w-0">
+<!-- Radio Indicator Circle -->
+<div class="radio-circle w-7 h-7 rounded-full bg-surface-container-high flex items-center justify-center flex-shrink-0 transition-colors">
+<span class="radio-dot w-3 h-3 rounded-full bg-transparent"></span>
+</div>
+<!-- Schedule Info -->
+<div class="flex flex-col min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface truncate">3월 18일 (수) 오후 2:00</span>
+<span class="font-body-lg text-body-lg text-on-surface-variant mt-0.5 truncate">MRI 검사 · 한빛대학병원</span>
+</div>
+</div>
+<!-- Smart Match Badge -->
+<span class="font-label-md text-[13px] text-primary bg-secondary-container px-2.5 py-1 rounded-lg flex-shrink-0 ml-2">같은 병원</span>
+</div>
+<!-- Schedule Card 3 -->
+<div aria-checked="false" class="schedule-option bg-surface-container-lowest rounded-2xl p-4 flex items-center justify-between cursor-pointer shadow-sm transition-all active:scale-[0.99]" data-id="3" role="radio" tabindex="0">
+<div class="flex items-center gap-3.5 min-w-0">
+<!-- Radio Indicator Circle -->
+<div class="radio-circle w-7 h-7 rounded-full bg-surface-container-high flex items-center justify-center flex-shrink-0 transition-colors">
+<span class="radio-dot w-3 h-3 rounded-full bg-transparent"></span>
+</div>
+<!-- Schedule Info -->
+<div class="flex flex-col min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface truncate">3월 25일 (수) 오전 10:00</span>
+<span class="font-body-lg text-body-lg text-on-surface-variant mt-0.5 truncate">내과 진료 · 서울연세의원</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Sticky Bottom Floating Action Container -->
+<div class="fixed bottom-0 inset-x-0 bg-surface/95 backdrop-blur-md px-gutter pt-3 pb-safe shadow-[0_-4px_16px_rgba(0,0,0,0.04)] z-40">
+<div class="max-w-md mx-auto flex flex-col gap-2">
+<!-- Primary Action Button: Link with selected schedule (Disabled by default) -->
+<button class="w-full min-h-[56px] h-14 rounded-xl font-label-lg text-label-lg flex items-center justify-center bg-surface-container-highest text-outline transition-all cursor-not-allowed" disabled="" id="primary-link-btn">
+        이 일정에 연결하기
+      </button>
+<!-- Secondary Action: Register new schedule -->
+<button class="w-full min-h-[56px] h-14 rounded-xl font-label-lg text-label-lg flex items-center justify-center bg-secondary-container text-on-secondary-container hover:bg-secondary-fixed active:bg-secondary-fixed-dim transition-colors">
+        새 일정으로 등록하기
+      </button>
+<!-- Tertiary Skip Action -->
+<button class="w-full min-h-[48px] py-2 font-label-md text-label-md text-on-surface-variant hover:text-on-surface text-center transition-colors">
+        나중에 연결할게요
+      </button>
+</div>
+</div>
+</div>
+<script>
+  // Simple interactive selection logic for demonstration
+  const options = document.querySelectorAll('.schedule-option');
+  const primaryBtn = document.getElementById('primary-link-btn');
+
+  options.forEach(option => {
+    option.addEventListener('click', () => {
+      options.forEach(opt => {
+        opt.setAttribute('aria-checked', 'false');
+        opt.classList.remove('bg-surface-container', 'shadow-md');
+        opt.classList.add('bg-surface-container-lowest');
+        const circle = opt.querySelector('.radio-circle');
+        const dot = opt.querySelector('.radio-dot');
+        circle.classList.remove('bg-primary');
+        circle.classList.add('bg-surface-container-high');
+        dot.classList.remove('bg-on-primary');
+        dot.classList.add('bg-transparent');
+      });
+
+      option.setAttribute('aria-checked', 'true');
+      option.classList.remove('bg-surface-container-lowest');
+      option.classList.add('bg-surface-container', 'shadow-md');
+      
+      const activeCircle = option.querySelector('.radio-circle');
+      const activeDot = option.querySelector('.radio-dot');
+      activeCircle.classList.remove('bg-surface-container-high');
+      activeCircle.classList.add('bg-primary');
+      activeDot.classList.remove('bg-transparent');
+      activeDot.classList.add('bg-on-primary');
+
+      // Enable Primary Button
+      primaryBtn.removeAttribute('disabled');
+      primaryBtn.classList.remove('bg-surface-container-highest', 'text-outline', 'cursor-not-allowed');
+      primaryBtn.classList.add('bg-primary', 'text-on-primary', 'hover:bg-primary-container', 'cursor-pointer');
+    });
+  });
+</script></main>
+
+</body></html>

@@ -41,6 +41,9 @@ export type RecoveryRecord = {
   consecutiveGetFailures: number;
   documentType?: string;
   documentIds?: Array<string | null>;
+  unreadPages?: number[];
+  acceptedPartial?: boolean;
+  pageGroups?: number[][];
   fileUris?: string[];
   activePage?: number | null;
   /** 'calling' 상태 조회가 'retryable'로 끝난 뒤 자동으로 다시 보낸 횟수 (이전 기록에는 없음) */

@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { PlanApiError } from '../../api/plans';
 import type { VisitPlan } from '../../types/visitPlan';
-import { applyDateEdits } from './planEdits';
 import { NO_PLAN_ID_MESSAGE, planErrorInfo } from './planErrors';
-import { loadPlan, useDateEdits } from './planStore';
+import { loadPlan, useContactEdits, useDateEdits } from './planStore';
 import { toPlanView, type PlanView } from './viewModel';
 
 type State =
@@ -20,6 +19,7 @@ export function usePlanView(planId: string | undefined) {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const edits = useDateEdits();
+  const contactEdits = useContactEdits(planId);
 
   useEffect(() => {
     if (!planId) {
@@ -41,8 +41,8 @@ export function usePlanView(planId: string | undefined) {
   }, [planId, attempt]);
 
   const view: PlanView | null = useMemo(
-    () => (state.status === 'ready' ? toPlanView(applyDateEdits(state.plan, edits)) : null),
-    [state, edits],
+    () => (state.status === 'ready' ? toPlanView(state.plan, edits, contactEdits) : null),
+    [state, edits, contactEdits],
   );
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 

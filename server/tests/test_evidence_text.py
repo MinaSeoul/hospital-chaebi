@@ -166,6 +166,28 @@ class WrappedNameTests(unittest.TestCase):
         evidence['E3'] = replace(evidence['E3'], text=NAME, bbox=[.18, .219, .8, .243])
         self.assertTrue(name_supported(evidence, ['E1', 'E2'], NAME, NAME))
 
+    def test_center_aligned_wrap_inside_one_table_cell_is_one_name(self):
+        evidence = {
+            'E1': item('E1', '유방센터외', [.728, .409, .789, .421]),
+            'E2': item('E2', '과', [.753, .422, .766, .432]),
+            'E3': item('E3', '유방센터외 과', [.72, .405, .80, .436], kind='table_cell'),
+        }
+        self.assertTrue(name_supported(evidence, ['E1', 'E2'], '유방센터외\n과', '유방센터외과'))
+        evidence['E3'] = replace(evidence['E3'], text='유방센터외 2 과')
+        self.assertFalse(name_supported(evidence, ['E1', 'E2'], '유방센터외\n과', '유방센터외과'))
+        evidence['E3'] = replace(evidence['E3'], text='유방센터외 과', bbox=[.72, .405, .80, .421])
+        self.assertFalse(name_supported(evidence, ['E1', 'E2'], '유방센터외\n과', '유방센터외과'))
+
+    def test_table_cell_does_not_fill_in_an_uncited_line(self):
+        evidence = {
+            'E1': item('E1', '유방센터외', [.728, .409, .789, .421]),
+            'E2': item('E2', '과', [.753, .422, .766, .432]),
+            'E3': item('E3', '소화기내', [.735, .434, .785, .446]),
+            'E4': item('E4', '유방센터외 과 소화기내', [.72, .405, .80, .450], kind='table_cell'),
+        }
+        self.assertFalse(name_supported(evidence, ['E1', 'E3'], '유방센터외\n과', '유방센터외과'))
+        self.assertTrue(name_supported(evidence, ['E1', 'E2', 'E3'], '유방센터외\n과', '유방센터외과'))
+
     def test_existing_name_uncertainty_reason_is_preserved(self):
         for reason in ['ambiguous', 'illegible', 'conflict']:
             _, meta = _check_field(_Checker(wrapped_name()),
