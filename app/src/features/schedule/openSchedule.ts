@@ -8,6 +8,10 @@ import type { ScheduleItem } from './useSchedules';
  */
 export function openSchedule(item: ScheduleItem, options?: { linked?: boolean }) {
   const params = options?.linked ? { linked: '1' } : {};
+  if (item.groupMembers?.length && item.planId && item.eventId) {
+    router.push({ pathname: '/result/[planId]/group/[eventId]', params: { planId: item.planId, eventId: item.eventId } });
+    return;
+  }
   if (item.kind === 'document' && item.planId && item.eventId) {
     router.push({ pathname: '/result/[planId]/event/[eventId]', params: { planId: item.planId, eventId: item.eventId, ...params } });
   } else if (item.manualId) {

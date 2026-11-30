@@ -17,6 +17,7 @@ from .vision import (
     OUTPUT_SCHEMA, SYSTEM_PROMPT, DocumentInput, VisionResult, collect_evidence, deployment_name,
     render_evidence,
 )
+from .visual_reading import PROMPT as READING_PROMPT, VERSION as READING_VERSION, confirmed
 
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,7 @@ def _key(document: DocumentInput) -> str:
         'detail': os.environ.get('VISION_IMAGE_DETAIL', 'auto'),
         'prompt': SYSTEM_PROMPT,
         'schema': OUTPUT_SCHEMA,
+        'reading_check': {'version': READING_VERSION, 'prompt': READING_PROMPT},
     }, sort_keys=True, ensure_ascii=False).encode('utf-8')
     return hashlib.sha256(identity).hexdigest()
 
@@ -53,9 +55,17 @@ def load_cached_result(document: DocumentInput) -> VisionResult | None:
             return None
         if datetime.fromisoformat(record['expires_at']) <= now():
             return None
-        return VisionResult(document_id=document.document_id, output=record['output'],
-                            evidence=collect_evidence(document),
-                            image_pages=[page.page for page in document.pages if page.image])
+        evidence = collect_evidence(document)
+        confirmations = record.get('reading_confirmations') or {}
+        for key, item in evidence.items():
+            proof = confirmations.get(key) if isinstance(confirmations, dict) else None
+            if isinstance(proof, dict):
+                item.reading_confirmation = proof
+                if not confirmed(item):
+                    item.reading_confirmation = None
+        return VisionResult(document_id=document.document_id, output=record['output'], evidence=evidence,
+                            image_pages=[page.page for page in document.pages if page.image],
+                            reading_check=record.get('reading_check') or {})
     except ResourceNotFoundError:
         return None
     except Exception as exc:  # 저장소·형식 문제는 '저장된 결과 없음'으로 본다
@@ -70,6 +80,9 @@ def save_cached_result(document: DocumentInput, result: VisionResult) -> bool:
         data = json.dumps({
             'document_id': document.document_id,
             'output': result.output,
+            'reading_confirmations': {key: item.reading_confirmation for key, item in result.evidence.items()
+                                      if confirmed(item)},
+            'reading_check': result.reading_check,
             'expires_at': stamp(now() + timedelta(seconds=RESULT_RETENTION_SECONDS)),
         }, ensure_ascii=False, allow_nan=False).encode('utf-8')
         _container().upload_blob(

@@ -18,3 +18,15 @@ export function referenceTitle(item: Instruction, evidence: readonly Evidence[])
 export function needsInstructionAction(item: { referenceTitle?: string | null; review: { needsReview: boolean } }): boolean {
   return item.review.needsReview && !item.referenceTitle;
 }
+
+export function isInformationalInstruction(item: Instruction): boolean {
+  if (item.category !== 'fasting' || item.needs_review || item.status !== 'extracted'
+    || item.review_reason || item.condition?.trim() || item.timing) return false;
+  // 한 문장 전체가 금식 불필요를 명시한 경우만 완료 체크에서 제외한다.
+  const text = item.text.trim().replace(/\s+/g, ' ').replace(/^(?:[■●•]|\d+[.)])\s*/u, '');
+  return /^(?:별도(?:의)?\s*)?금식(?:은|이)?\s*(?:불필요(?:합니다|함)?|필요\s*(?:없습니다|없음|하지\s*않습니다|하지\s*않음))[.!。]?$/u.test(text);
+}
+
+export function isChecklistTask(item: { referenceTitle?: string | null; informational?: boolean }): boolean {
+  return !item.referenceTitle && !item.informational;
+}

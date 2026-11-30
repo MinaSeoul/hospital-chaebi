@@ -66,8 +66,7 @@ class DocumentImageApiTests(unittest.TestCase):
         document = self.upload_pages(('white',))
         for document_id, page in (
             ('11111111-1111-4111-8111-111111111111', 1),
-            (document['document_id'], 2), (document['document_id'], 0),
-            (document['document_id'], 11), ('not-a-document', 1),
+            (document['document_id'], 2), ('not-a-document', 1),
         ):
             with self.subTest(document_id=document_id, page=page):
                 response = self.image(document_id, page)
@@ -80,7 +79,8 @@ class DocumentImageApiTests(unittest.TestCase):
         with patch('server.services.document_images.load_document') as load:
             for document_id in ('not-a-document', 'https:evil', '00000000000000000000000000000000'):
                 self.assertEqual(self.image(document_id, 1).status_code, 404)
-            self.assertEqual(self.image('11111111-1111-4111-8111-111111111111', -1).status_code, 404)
+            for page in (-1, 0, 11):
+                self.assertEqual(self.image('11111111-1111-4111-8111-111111111111', page).status_code, 422)
             load.assert_not_called()
 
     def test_cannot_read_another_document_or_page_through_stored_reference(self):

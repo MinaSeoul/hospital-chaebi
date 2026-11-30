@@ -1,5 +1,6 @@
 import type { ExtractionMeta, VisitEvent, VisitPlan } from '../../types/visitPlan';
 import { validDate, validTime } from '../schedule/manualSchedule';
+import { confirmInstructionContent } from './instructionReview';
 
 export interface TimeEdit {
   index: number;
@@ -28,6 +29,10 @@ export type DateEdits = Readonly<Record<string, EventEdit>>;
 
 export function editKey(planId: string, eventId: string): string {
   return `${planId}:${eventId}`;
+}
+
+export function instructionEditKey(planId: string): string {
+  return `${planId}:@instructions`;
 }
 
 export function validateEventEdit(edit: EventEdit, event?: VisitEvent): void {
@@ -78,11 +83,12 @@ function confirmed(source?: ExtractionMeta): ExtractionMeta {
 export function applyDateEdits(plan: VisitPlan, edits: DateEdits): VisitPlan {
   if (Object.keys(edits).length === 0) return plan;
   // 준비사항 확인은 안내문 전체에 걸려 있으므로, 이 안내문의 어느 일정에서 확인했든 함께 반영한다.
-  const confirmedInstructions = new Set(plan.events.flatMap(event =>
-    (edits[editKey(plan.document_id, event.event_id)]?.confirmed ?? [])
-      .filter(item => item.startsWith('instruction:')).map(item => item.slice('instruction:'.length))));
+  const confirmationKeys = [instructionEditKey(plan.document_id),
+    ...plan.events.map(event => editKey(plan.document_id, event.event_id))];
+  const confirmedInstructions = new Set(confirmationKeys.flatMap(key => (edits[key]?.confirmed ?? [])
+    .filter(item => item.startsWith('instruction:')).map(item => item.slice('instruction:'.length))));
   const instructions = confirmedInstructions.size
-    ? plan.instructions.map(item => confirmedInstructions.has(item.instruction_id) ? { ...item, ...confirmed(item) } : item)
+    ? plan.instructions.map(item => confirmedInstructions.has(item.instruction_id) ? confirmInstructionContent(item) : item)
     : plan.instructions;
   const events = plan.events.map(event => {
     const edit = edits[editKey(plan.document_id, event.event_id)];

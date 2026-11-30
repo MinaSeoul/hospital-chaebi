@@ -1,7 +1,7 @@
 from io import BytesIO
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 from azure.core.exceptions import AzureError, ResourceNotFoundError
 from fastapi.responses import JSONResponse, Response
@@ -17,6 +17,7 @@ from ..services.document_intelligence import OcrNotConfigured, layout_settings
 from ..services.document_images import (
     DocumentImageInvalid, DocumentImageNotFound, load_document_image,
 )
+from ..services.device_access import current_device_hash, check_document_access
 
 
 router = APIRouter(prefix='/api/documents', tags=['documents'])
@@ -47,6 +48,7 @@ async def create_document(
         WithJsonSchema({'type': 'array', 'items': {'type': 'string', 'format': 'binary'}}),
     ] = None,
     document_type: Annotated[str | None, Form()] = None,
+    device_hash: str | None = Depends(current_device_hash),
 ):
     if not files:
         raise HTTPException(status_code=400, detail='사진을 한 장 이상 보내 주세요.')
@@ -66,7 +68,7 @@ async def create_document(
     released = False
     try:
         layout_settings()
-        claim = await run_in_threadpool(claim_document_request, validated, document_type)
+        claim = await run_in_threadpool(claim_document_request, validated, document_type, device_hash)
         document_id, result = claim
         if result is None:
             def persist(value):
@@ -110,11 +112,12 @@ async def create_document(
 
 
 @router.get('/{document_id}')
-async def read_document(document_id: str) -> dict:
+async def read_document(document_id: str, device_hash: str | None = Depends(current_device_hash)) -> dict:
     try:
+        await run_in_threadpool(check_document_access, document_id, device_hash)
         return await run_in_threadpool(load_document, document_id)
     except (ValueError, ResourceNotFoundError):
-        raise HTTPException(status_code=404, detail='문서 인식 결과를 찾을 수 없습니다.') from None
+        raise HTTPException(status_code=404, detail='결과를 찾을 수 없습니다.') from None
     except (BlobNotConfigured, AzureError):
         raise HTTPException(status_code=503, detail='문서 저장소에 연결하지 못했습니다.') from None
 
@@ -130,12 +133,17 @@ async def read_document(document_id: str) -> dict:
         503: {'description': '저장소 또는 저장된 사진 정보 오류'},
     },
 )
-async def read_document_image(document_id: str, page: int) -> Response:
+async def read_document_image(document_id: str, page: Annotated[int, Path(ge=1, le=10)],
+                              device_hash: str | None = Depends(current_device_hash)) -> Response:
     headers = {'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'}
     try:
+        await run_in_threadpool(check_document_access, document_id, device_hash)
         data = await run_in_threadpool(load_document_image, document_id, page)
+    except HTTPException as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail,
+                            headers={**(exc.headers or {}), **headers}) from None
     except (DocumentImageNotFound, ResourceNotFoundError):
-        raise HTTPException(status_code=404, detail='가린 안내문 사진을 찾을 수 없습니다.', headers=headers) from None
+        raise HTTPException(status_code=404, detail='결과를 찾을 수 없습니다.', headers=headers) from None
     except (BlobNotConfigured, AzureError, DocumentImageInvalid):
         raise HTTPException(status_code=503, detail='가린 안내문 사진을 불러오지 못했습니다.', headers=headers) from None
     return Response(content=data, media_type='image/jpeg', headers=headers)

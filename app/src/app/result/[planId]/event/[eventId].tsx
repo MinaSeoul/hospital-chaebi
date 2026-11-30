@@ -14,7 +14,7 @@ import { Icon } from '../../../../components/Icon';
 import { AddToPhoneCalendar } from '../../../../features/calendar/AddToPhoneCalendar';
 import { draftFromEvent } from '../../../../features/calendar/phoneEventDraft';
 import { ShareSchedule } from '../../../../features/share/ShareSchedule';
-import { eventShareDraft } from '../../../../features/share/scheduleShareMessage';
+import { eventShareDraft, withPreparationReadiness } from '../../../../features/share/scheduleShareMessage';
 import { useLinkedInstructions } from '../../../../features/share/useLinkedInstructions';
 import { PlanReader } from '../../../../features/plan/PlanReader';
 import { Screen } from '../../../../components/Screen';
@@ -37,7 +37,8 @@ export default function EventDetailScreen() {
   const { planId, eventId, linked } = useLocalSearchParams<{ planId: string; eventId: string; linked?: string }>();
   const [showLinked, setShowLinked] = useState(linked === '1');
   const { status, plan, view, errorMessage, retry } = usePlanView(planId);
-  const { isDone, toggleDone } = useChecklist(planId ?? '');
+  const { isDone, toggleDone } = useChecklist(planId ?? '', `d:${planId}:${eventId}`,
+    view?.linkableInstructions.filter(i => i.originalTargetKeys?.length === 1 && i.originalTargetKeys[0] === `d:${planId}:${eventId}`).map(i => i.id));
   const store = useScheduleStore();
   const registered = !store.mergedEvents.some(m => m.planId === planId && m.eventId === eventId) && store.planIds.includes(planId) && (!store.selections[planId] || store.selections[planId].includes(eventId));
   const edits = useDateEdits();
@@ -72,8 +73,8 @@ export default function EventDetailScreen() {
 
   return (
     <Screen footer={<>
-      <ShareSchedule
-        draft={eventShareDraft(event, view.hospital, linkedInstructions)}
+      <ShareSchedule onRetry={linkedInstructions.canRetry ? () => void linkedInstructions.retry() : undefined}
+        draft={withPreparationReadiness(eventShareDraft(event, view.hospital, linkedInstructions.instructions), linkedInstructions)}
         onEdit={openConfirm}
         preview={{
           title: event.title,
@@ -87,7 +88,8 @@ export default function EventDetailScreen() {
     </>}>
       {showLinked ? <SuccessBanner title="준비사항을 연결했어요" onClose={() => setShowLinked(false)} /> : null}
       <EventHero onEditTitle={openEdit} event={event} hospital={view.hospital}>
-        <PlanReader view={view} scope={`event:${event.id}`} inline />
+        {linkedInstructions.loading || linkedInstructions.incomplete ? <InfoBox tone="info" message="연결한 준비 안내를 모두 불러온 뒤 읽어드릴게요." />
+          : <PlanReader view={view} scope={`event:${event.id}`} inline linked={linkedInstructions.instructions} />}
       </EventHero>
 
       {reviewCount > 0 ? (

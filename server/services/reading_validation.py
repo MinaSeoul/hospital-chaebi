@@ -7,6 +7,7 @@ from .evidence_validation import dates_for_quote
 from .reading_uncertainty import affects_quote, presentation_token
 from .validation_result import IssueKind
 from .vision import EvidenceItem
+from .visual_reading import confirmed
 
 REVIEW_THRESHOLD = 0.8
 _TIME = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
@@ -37,11 +38,11 @@ class ReadingValidator:
     def __init__(self, evidence):
         self.evidence = evidence
 
-    def assess(self, ids, text, value=None, target=None, *, require_all=False, review_ids=None):
+    def assess(self, ids, text, value=None, target=None, *, require_all=False, review_ids=None, decoration_ids=()):
         confidence = self.confidence(target, value)
         reading_ids = [key for key in (ids if review_ids is None else review_ids)
                        if self.evidence[key].kind != 'selection_mark']
-        weak = self.weak_text(ids, text, value, target, require_all=require_all)
+        weak = self.weak_text(ids, text, value, target, require_all=require_all, decoration_ids=decoration_ids)
         independent = any(self.evidence[key].kind != 'custom_field'
                           and not self.evidence[key].input_needs_review
                           and _norm(text) and _norm(text) in _norm(self.evidence[key].text)
@@ -66,8 +67,8 @@ class ReadingValidator:
             decision.require(IssueKind.READING, 'ocr_low_confidence', 'low_confidence', ids)
         return assessment.confidence
 
-    def apply_text(self, decision, ids, text, *, require_all=False, review_ids=None):
-        assessment = self.assess(ids, text, require_all=require_all, review_ids=review_ids)
+    def apply_text(self, decision, ids, text, *, require_all=False, review_ids=None, decoration_ids=()):
+        assessment = self.assess(ids, text, require_all=require_all, review_ids=review_ids, decoration_ids=decoration_ids)
         assessment.observe(decision, ids)
         if assessment.incomplete:
             decision.require(IssueKind.READING, 'source_incomplete', 'insufficient_evidence', ids, preserve_reason=True)
@@ -89,7 +90,7 @@ class ReadingValidator:
         return None
 
     def weak_text(self, ids: list[str], text: str | None, value: str | None = None,
-                  target: str | None = None, *, require_all: bool = False) -> bool:
+                  target: str | None = None, *, require_all: bool = False, decoration_ids=()) -> bool:
         """값을 입증하는 원문을 기준으로 단어 경고를 확인한다."""
         haystack = _norm(text)
         if not haystack:
@@ -105,13 +106,15 @@ class ReadingValidator:
                 reading_text = value_text
 
         def weak(item: EvidenceItem) -> bool:
+            if confirmed(item):
+                return False
             return any((_norm(word) in reading_text or (value_text and _norm(word) in value_text)
                        or (value and re.fullmatch(r'[\d\s년월일시분:./()-]+', word)
                        and _digits(word) and _digits(word) in _digits(value)))
                        and affects_quote(item, index, word, reading_text)
                        for index, word in enumerate(item.low_confidence_words) if _norm(word)
-                       and not re.fullmatch(r'[※®©♡♥]+', _norm(word))
-                       and not (require_all and presentation_token(item, word)))
+                       and not presentation_token(item, word, index=index, labels=require_all,
+                                                  visual=item.short_id in decoration_ids))
         if require_all:
             return any(weak(item) for item in textual)
         supporting = [item for item in textual if haystack in _norm(item.text)]

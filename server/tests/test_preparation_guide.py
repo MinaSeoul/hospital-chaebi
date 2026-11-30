@@ -119,7 +119,8 @@ class PreparationGuideTests(unittest.TestCase):
                          (document('guide_b', GUIDE_LINES), guide_output()))
         self.assertEqual(plan['document']['doc_type'], 'preparation_guide')
         self.assertEqual(plan['events'], [])
-        self.assertEqual(len(plan['instructions']), 6)
+        self.assertEqual(len(plan['instructions']), 3)
+        self.assertTrue(all(len(i['evidence_ids']) == 2 for i in plan['instructions']))
 
     def test_source_errors_take_precedence_over_missing_event_link(self):
         for reason in ('illegible', 'insufficient_evidence'):
@@ -136,7 +137,10 @@ class PreparationGuideTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[2] / 'schema/examples/EX_PREPARATION_GUIDE_001_v1.json'
         example = json.loads(path.read_text(encoding='utf-8'))
         VisitPlan.model_validate_json(json.dumps(example))
-        self.assertEqual(example, plan_from((document('guide', GUIDE_LINES), guide_output())))
+        plan = plan_from((document('guide', GUIDE_LINES), guide_output()))
+        for item in plan['instructions']:
+            self.assertEqual(set(item.pop('review_details')), {'content', 'linking'})
+        self.assertEqual(example, plan)
 
     def test_api_returns_and_saves_guide_without_events(self):
         key = secrets.token_urlsafe(24)
@@ -144,6 +148,7 @@ class PreparationGuideTests(unittest.TestCase):
         client = FakeClient(json.dumps(guide_output(), ensure_ascii=False))
         with patch.dict('os.environ', {'API_KEY': key, 'AZURE_OPENAI_DEPLOYMENT': 'synthetic'}), \
                 patch('server.routers.plans.claim_plan_request', return_value=UnitClaim(plan_id)), \
+                patch('server.routers.plans.check_document_access'), \
                 patch('server.routers.plans.load_document_input', return_value=document('guide', GUIDE_LINES)), \
                 patch('server.routers.plans.create_client', return_value=client), \
                 patch('server.routers.plans.save_plan') as save, \

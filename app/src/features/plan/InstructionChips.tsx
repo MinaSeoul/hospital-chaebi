@@ -6,6 +6,7 @@ import { Icon, type IconName } from '../../components/Icon';
 import { colors, radius, spacing, typo } from '../../theme';
 import type { InstructionView } from './viewModel';
 import { ReferenceInstructions } from './ReferenceInstructions';
+import { isChecklistTask } from './instructionAttention';
 
 const ICON: Record<string, IconName> = {
   금식: 'restaurant',
@@ -19,7 +20,7 @@ const ICON: Record<string, IconName> = {
 export function InstructionChips({ items }: { items: InstructionView[] }) {
   return (
     <View style={styles.list}>
-      {items.filter(item => !item.referenceTitle).map((item) => (
+      {items.filter(isChecklistTask).map((item) => (
         <View key={item.id} style={[styles.chip, item.important && styles.important]}
           accessible accessibilityLabel={`${item.categoryLabel}, ${item.text}${item.review.needsReview ? `, ${item.review.label}. ${item.review.message}` : ''}`}>
           <Icon name={ICON[item.categoryLabel] ?? 'check-circle-outline'} size={22} color={item.important ? colors.caution : colors.primary} />

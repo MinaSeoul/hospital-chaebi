@@ -28,6 +28,48 @@ def plan(evidence, output, pages=(1,)):
 
 
 class VisualSelectionTests(unittest.TestCase):
+    def test_validated_list_glyph_is_not_a_low_reading_score_for_body(self):
+        text='□ 다음 진료일 예약시간을 준수하여 주시기 바랍니다.'
+        data={'E1':item('E1',text,[.1,.2,.8,.24],low_confidence_words=['□'])}
+        raw=dict(text=text,category='care',applies_to=None,condition=None,
+                 body_evidence_ids=['E1'],condition_evidence_ids=[],context_evidence_ids=[],
+                 selection_evidence_ids=['E1'],selection_ids=['S1'],evidence_ids=['E1'],
+                 status='extracted',review_reason=None)
+        obs=observation(text=text)
+        obs.update(role='list_marker',state='not_applicable',group_id=None,cardinality='none')
+        output=model_output(doc_type='care_guide',events=[],instructions=[raw],contacts=[],selections=[obs])
+        self.assertFalse(plan(data,output)['instructions'][0]['needs_review'])
+        for state in ['unselected','unclear']:
+            output['selections']=[{**obs,'role':'choice','state':state,'group_id':'g1','cardinality':'single'}]
+            self.assertTrue(plan(data,output)['instructions'][0]['needs_review'])
+        output['selections']=[obs]
+        data['E1']=replace(data['E1'],low_confidence_words=['예약'])
+        self.assertTrue(plan(data,output)['instructions'][0]['needs_review'])
+
+    def test_multiline_highlight_can_support_each_complete_cited_line(self):
+        from server.services.selection_validation import SelectionValidator
+        data = {'E1': item('E1', '심장초음파', [.1,.2,.5,.23]),
+                'E2': item('E2', '상의 탈의 쉬운 옷', [.1,.24,.5,.27]),
+                'E3': item('E3', 'MRI', [.1,.5,.5,.53])}
+        obs = dict(id='S1', role='emphasis', state='not_applicable',
+                   target_text='심장초음파 상의 탈의 쉬운 옷', evidence_ids=['E1','E2'],
+                   group_id=None, cardinality='none')
+        validator = SelectionValidator(data, [obs], [1])
+        for key in ['E1','E2']:
+            raw = dict(selection_ids=['S1'], evidence_ids=[key])
+            self.assertIsNone(validator.check(raw, quote=data[key].text))
+            self.assertIsNotNone(validator.check(raw, quote=data[key].text, required=True))
+        self.assertIsNotNone(validator.check(dict(selection_ids=['S1'], evidence_ids=['E3']), quote='MRI'))
+        # A partial label must not establish a different selected option.
+        choice = {**obs, 'role':'choice', 'state':'selected', 'group_id':'g1', 'cardinality':'single'}
+        self.assertIsNotNone(SelectionValidator(data,[choice],[1]).check(
+            dict(selection_ids=['S1'],evidence_ids=['E1']), quote='심장초음파'))
+        changed = dict(data, E2=replace(data['E2'], page=2))
+        self.assertIsNotNone(SelectionValidator(changed,[obs],[1,2]).check(
+            dict(selection_ids=['S1'],evidence_ids=['E1']), quote='심장초음파'))
+        self.assertIsNotNone(SelectionValidator(data,[obs],[]).check(
+            dict(selection_ids=['S1'],evidence_ids=['E1']), quote='심장초음파'))
+
     def test_ocr_score_and_state_cannot_override_a_visual_selection(self):
         for state, score in [('selected', .1), ('unselected', .99), ('unknown', None)]:
             data = choices()

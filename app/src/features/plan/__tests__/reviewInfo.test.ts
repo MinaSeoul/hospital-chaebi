@@ -71,7 +71,7 @@ test('원문에 명시된 복수 일정 연결을 보존하며 다른 일정에 
   plan.instructions = [{ ...plan.instructions[0], applies_to: ['a', 'b'], needs_review: false, review_reason: null, status: 'extracted' }];
   const view = toPlanView(plan);
   assert.deepEqual(view.events.map(e => e.instructions.length), [1, 1, 0]);
-  assert.equal(view.linkableInstructions.length, 0);
+  assert.deepEqual(view.linkableInstructions[0].originalTargetKeys, [`d:${plan.document_id}:a`, `d:${plan.document_id}:b`]);
 });
 
 test('연결이 불명확한 후보는 확정 준비사항으로 표시하지 않는다', () => {

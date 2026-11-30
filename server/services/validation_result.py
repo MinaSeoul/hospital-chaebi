@@ -59,6 +59,23 @@ class ReviewDecision:
         return review_metadata(self.status, ids, self.reason, confidence)
 
 
+def instruction_metadata(content, linking, ids, confidence=None):
+    content_reason = content.metadata(ids)['review_reason']
+    link_reason = linking.metadata(ids)['review_reason']
+    reason = content_reason or link_reason
+    return {**review_metadata('needs_review' if reason else 'extracted', ids, reason, confidence),
+            'review_details': {'content': content_reason, 'linking': link_reason}}
+
+
+def instruction_review_details(item):
+    details = item.get('review_details')
+    if details is not None:
+        return details
+    reason = (item.get('review_reason') or 'ambiguous') if item.get('needs_review') else None
+    return {'content': reason if reason != 'unclear_event_link' else None,
+            'linking': reason if reason == 'unclear_event_link' else None}
+
+
 @dataclass
 class ValidationReport:
     """Opt-in diagnostics. Source text and images are never included."""

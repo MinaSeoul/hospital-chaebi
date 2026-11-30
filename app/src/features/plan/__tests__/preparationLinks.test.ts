@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { applyAutomaticLinks, candidate, linkTargets, validTargets, withoutTarget, validLink, withPreparationLinkReviews, type LinkResult } from '../preparationLinks';
+import type { PlanView } from '../viewModel';
+import { candidateReadiness } from '../candidateReadiness';
+import { changeChecklist, checklistDone, checklistKey } from '../../checklist/checklistScope';
+
+const target = candidate({ key: 'd:p:a1', title: 'MRI', hospital: '검증병원', exam_name: 'MRI',
+  date: '2026-12-10', time: '10:00', confirmed: true });
+const result: LinkResult = { plan_id: 'guide', fingerprint: 'input-v1', decisions: [{ instruction_id: 'i1',
+  status: 'automatic', target_key: target.key, target_revision: target.revision, candidate_keys: [target.key],
+  evidence_ids: ['e1'], reason: 'supported_target' }] };
+
+test('missing or failed saved plans cannot masquerade as an empty candidate set', () => {
+  const cache = new Map<string, unknown>();
+  assert.deepEqual(candidateReadiness(['p1','p2'], cache), { loading: true, incomplete: false });
+  cache.set('p1', {});
+  assert.equal(candidateReadiness(['p1','p2'], cache).loading, true);
+  cache.set('p2', 'error');
+  assert.deepEqual(candidateReadiness(['p1','p2'], cache), { loading: false, incomplete: true });
+  cache.set('p2', {});
+  assert.deepEqual(candidateReadiness(['p1','p2'], cache), { loading: false, incomplete: false });
+});
+
+test('automatic links persist by instruction and require the exact appointment revision', () => {
+  const state = applyAutomaticLinks({}, result, [target]);
+  assert.equal(linkTargets(state.i1)[0].key, target.key);
+  assert.ok(validLink(state.i1, [target]));
+  const changed = candidate({ ...target, date: '2026-12-20' });
+  assert.equal(validLink(state.i1, [changed]), false);
+  assert.equal(validLink(state.i1, [target, changed]), false);
+  assert.deepEqual(applyAutomaticLinks({}, result, [changed]), {});
+  assert.equal(validLink(state.i1, []), false);
+});
+
+test('manual target and explicit unlink survive a delayed AI response', () => {
+  for (const value of [null, 'm:chosen']) {
+    const current = { i1: { target: value, revision: null, mode: 'manual' as const } };
+    assert.deepEqual(applyAutomaticLinks(current, result, [target]), current);
+  }
+});
+
+test('different instructions can attach to different appointments without bulk replacement', () => {
+  const current = { i2: { target: 'other', revision: 'v1', mode: 'manual' as const } };
+  const state = applyAutomaticLinks(current, result, [target]);
+  assert.equal(linkTargets(state.i1)[0].key, target.key);
+  assert.deepEqual(state.i2, current.i2);
+});
+
+test('ambiguous result removes an earlier automatic match but retains manual choices', () => {
+  const current = applyAutomaticLinks({}, result, [target]);
+  const ambiguous: LinkResult = { ...result, decisions: [{ ...result.decisions[0], status: 'confirm', target_key: null }] };
+  assert.deepEqual(applyAutomaticLinks(current, ambiguous, [target]), {});
+});
+
+test('a completed link clears only target review; reading warnings and conditions remain', () => {
+  const makeItem = (id: string, kind: 'link' | 'content') => ({ id, text: '금식하지 않아도 됩니다.',
+    condition: '이 검사만 받는 경우', important: true, categoryLabel: '금식', evidence: [],
+    review: { needsReview: true, kind, label: '확인', message: '확인' } });
+  const view: PlanView = { planId: 'guide', hospital: '검증병원', events: [], contacts: [], outOfScope: false, mixed: false,
+    reviewCount: 2, unlinkedInstructions: [makeItem('i1', 'link'), makeItem('i2', 'content')],
+    linkableInstructions: [makeItem('i1', 'link'), makeItem('i2', 'content')] };
+  const links = { i1: { target: target.key, revision: target.revision, mode: 'automatic' as const },
+    i2: { target: target.key, revision: target.revision, mode: 'automatic' as const } };
+  const connected = withPreparationLinkReviews(view, links, [target]);
+  assert.equal(connected.reviewCount, 1);
+  assert.equal(connected.linkableInstructions[0].review.needsReview, false);
+  assert.equal(connected.linkableInstructions[1].review.needsReview, true);
+  assert.equal(connected.linkableInstructions[0].text, view.linkableInstructions[0].text);
+  assert.equal(connected.linkableInstructions[0].condition, view.linkableInstructions[0].condition);
+  assert.equal(view.reviewCount, 2);
+});
+
+test('common links save the full target set and reject partially stale responses', () => {
+  const second = candidate({ ...target, key: 'd:p:a2', exam_name: 'CT', title: 'CT' });
+  const common: LinkResult = { ...result, decisions: [{ ...result.decisions[0], target_key: null,
+    targets: [target, second].map(t => ({ key: t.key, revision: t.revision })) }] };
+  const links = applyAutomaticLinks({}, common, [target, second]);
+  assert.equal(linkTargets(links.i1).length, 2);
+  const restored = JSON.parse(JSON.stringify(links));
+  assert.ok(validLink(restored.i1, [target, second]));
+  assert.equal(validLink(restored.i1, [target]), false);
+  assert.deepEqual(validTargets(restored.i1, [target]).map(t => t.key), [target.key]);
+  assert.deepEqual(applyAutomaticLinks({}, common, [target]), {});
+  const unlinked = withoutTarget(links.i1, target.key);
+  assert.deepEqual(linkTargets(unlinked).map(t => t.key), [second.key]);
+  assert.deepEqual(applyAutomaticLinks({ i1: unlinked }, common, [target, second]).i1, unlinked);
+});
+
+test('existing connections are preserved when the server declines to expand scope', () => {
+  const current = applyAutomaticLinks({}, result, [target]);
+  const unchanged: LinkResult = { ...result, decisions: [{ ...result.decisions[0], status: 'unchanged' }] };
+  assert.deepEqual(applyAutomaticLinks(current, unchanged, [target]), current);
+});
+
+test('same-plan common instructions appear once per target and manual unlink affects only that target', () => {
+  const item = { id: 'i1', text: '신분증을 가져오세요.', condition: null, important: false, categoryLabel: '준비물', evidence: [],
+    originalTargetKeys: ['d:p:a1'], review: { needsReview: false, kind: 'none' as const, label: null, message: null } };
+  const view = { planId: 'p', hospital: '검증병원', events: ['a1','a2','a3'].map(id => ({
+    id, instructions: id === 'a1' ? [item] : [], reviewCount: 0,
+  })), linkableInstructions: [item], unlinkedInstructions: [], contacts: [], reviewCount: 0,
+    outOfScope: false, mixed: false } as unknown as PlanView;
+  const second = candidate({ ...target, key: 'd:p:a2' });
+  const link = { targets: [target, second].map(c => ({ key: c.key, revision: c.revision })), mode: 'automatic' as const };
+  const connected = withPreparationLinkReviews(view, { i1: link }, [target, second]);
+  assert.deepEqual(connected.events.map(e => e.instructions.length), [1,1,0]);
+  const removed = withPreparationLinkReviews(view, { i1: withoutTarget(link, target.key) }, [target, second]);
+  assert.deepEqual(removed.events.map(e => e.instructions.length), [0,1,0]);
+  assert.deepEqual(view.events.map(e => e.instructions.length), [1,0,0]);
+});
+
+test('completion belongs to each appointment; legacy single-target completion can be unchecked', () => {
+  const first = checklistKey('guide', 'd:p:first'), second = checklistKey('guide', 'd:p:second');
+  const stored = new Map([[first, changeChecklist(new Set(), 'i1', false)]]);
+  assert.equal(checklistDone(stored.get(first)!, new Set(), [], 'i1'), true);
+  assert.equal(checklistDone(stored.get(second) ?? new Set(), new Set(), [], 'i1'), false);
+  const legacy = new Set(['i1']);
+  assert.equal(checklistDone(new Set(), legacy, ['i1'], 'i1'), true);
+  assert.equal(checklistDone(new Set(), legacy, [], 'i1'), false);
+  const unchecked = new Set(JSON.parse(JSON.stringify([...changeChecklist(new Set(), 'i1', true)])) as string[]);
+  assert.equal(checklistDone(unchecked, legacy, ['i1'], 'i1'), false);
+});

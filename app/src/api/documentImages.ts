@@ -1,4 +1,5 @@
 import { readApiError } from './planErrors';
+import { DeviceTokenError, isCredentialRecoveryError } from './deviceTokenCore';
 
 type ImageErrorCode = 'missing' | 'expired' | 'unauthorized' | 'unavailable' | 'network' | 'timeout' | 'invalid' | 'cancelled';
 
@@ -10,6 +11,8 @@ export class DocumentImageError extends Error {
 }
 
 export function documentImageMessage(error: unknown): { message: string; retryable: boolean } {
+  if (error instanceof DeviceTokenError)
+    return { message: error.message, retryable: !isCredentialRecoveryError(error.code) };
   const code = error instanceof DocumentImageError ? error.code : 'network';
   switch (code) {
     case 'missing': return { message: '이 안내문의 사진이 없어요. 아래 원문 문장을 확인해 주세요.', retryable: false };

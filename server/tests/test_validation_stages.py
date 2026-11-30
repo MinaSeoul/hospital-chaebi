@@ -83,9 +83,10 @@ class ValidationStagesTests(unittest.TestCase):
                 out['instructions'][0]['text'] = '추가된 지침'
             report = ValidationReport()
             plan = run(appointment(), (doc, out), diagnostics=report)
-            self.assertIsNone(plan['instructions'][0]['applies_to'])
+            self.assertEqual(plan['instructions'][0]['applies_to'], ['a1'])
             self.assertTrue(plan['instructions'][0]['needs_review'])
-            self.assertTrue(all(not issue['resolved'] for issue in instruction_report(report)['issues']))
+            self.assertTrue(all(issue['resolved'] == (issue['kind'] == IssueKind.LINKING)
+                                for issue in instruction_report(report)['issues']))
 
     def test_meaning_failure_does_not_hide_low_word_score_in_diagnostics(self):
         doc = document(weak={4: '본관'})
@@ -144,7 +145,9 @@ class ValidationStagesTests(unittest.TestCase):
         report = ValidationReport()
         plan = run((doc, out), diagnostics=report)
         self.assertTrue(plan['instructions'][0]['needs_review'])
-        self.assertIsNone(plan['instructions'][0]['applies_to'])
+        self.assertEqual(plan['instructions'][0]['applies_to'], ['a1'])
+        self.assertEqual(plan['instructions'][0]['review_details'],
+                         {'content': 'low_confidence', 'linking': None})
 
     def test_report_does_not_copy_unknown_model_evidence_ids(self):
         doc, out = guide(reason='illegible')

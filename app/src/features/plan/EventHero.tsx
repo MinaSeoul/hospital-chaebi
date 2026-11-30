@@ -7,6 +7,7 @@ import { Badge } from '../../components/Badge';
 import { IconRow } from '../../components/Blocks';
 import { colors, shadow, spacing } from '../../theme';
 import { ddayText, type EventView } from './viewModel';
+import { eventTimeLabel } from './eventDisplay';
 
 /**
  * 상세 화면 맨 위의 일정 카드 (시안 ui_06_2).
@@ -27,7 +28,7 @@ export function EventHero({
   const dday = ddayText(event.dateKey, new Date());
   const first = event.times[0];
   const date = event.dateText ? `${event.yearText ? `${event.yearText} ` : ''}${event.dateText}` : '날짜 확인 필요';
-  const when = [date, first?.text ?? (event.times.length ? '시간 확인 필요' : null)].filter(Boolean).join(' ');
+  const when = [date, first?.text ?? eventTimeLabel(event)].join(' ');
   const whenReview = !event.dateText || event.dateReview.needsReview || !!first?.review.needsReview || (event.times.length > 0 && !first?.text);
 
   return (

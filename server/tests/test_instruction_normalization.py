@@ -22,7 +22,7 @@ class InstructionNormalizationTests(unittest.TestCase):
                 items = split_plan([SOURCE], texts, conditions=conditions)
                 self.assertEqual(len(items), 1)
                 self.assertEqual(items[0]['text'], SOURCE)
-                self.assertEqual(items[0]['condition'], '검사 중 불편하면 / 가능하면')
+                self.assertEqual(items[0]['condition'], '검사 중 불편하면')
                 self.assertFalse(items[0]['needs_review'])
                 self.assertEqual(len(items[0]['evidence_ids']), 1)
 

@@ -6,8 +6,9 @@ import { clearReminders, clearRemindersByPrefix, rescheduleReminders, type Apply
 import { withoutDocumentEvent } from './removeDocumentEvent';
 import { readStored, writeStored } from './storage';
 import { removeGuidePhotos } from '../archive/guidePhotos';
+import { forgetPreparationLinks } from '../plan/preparationLinkStore';
 import { draftFromManual } from '../calendar/phoneEventDraft';
-import { replaceManual, type ManualSchedule, type ManualScheduleInput } from './manualSchedule';
+import { normalizeManual, replaceManual, type ManualSchedule, type ManualScheduleInput } from './manualSchedule';
 export type { ManualSchedule } from './manualSchedule';
 
 /**
@@ -58,6 +59,7 @@ function isManual(value: unknown): value is ManualSchedule {
     typeof v.id === 'string' &&
     typeof v.dateKey === 'string' &&
     typeof v.title === 'string' &&
+    (v.hospital == null || typeof v.hospital === 'string') &&
     (v.time === null || typeof v.time === 'string')
   );
 }
@@ -130,6 +132,7 @@ export function addPlan(planId: string) {
 }
 
 export function removePlan(planId: string) {
+  void forgetPreparationLinks(planId);
   removeGuidePhotos(planId);
   void clearRemindersByPrefix(`d:${planId}:`);
   void forgetPlan(planId);
@@ -146,7 +149,8 @@ export function removePlan(planId: string) {
 
 export function addManual(input: Omit<ManualSchedule, 'id'>, guideId?: string): string {
   const id = `m_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  change(cur => ({ ...cur, manual: [...cur.manual, { ...input, id }],
+  const normalized = normalizeManual(input);
+  change(cur => ({ ...cur, manual: [...cur.manual, { ...normalized, id }],
     guideLinks: guideId ? { ...cur.guideLinks, [guideId]: `m:${id}` } : cur.guideLinks }));
   return id;
 }
