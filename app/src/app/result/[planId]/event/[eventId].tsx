@@ -23,8 +23,7 @@ import { ddayText, toPlanView } from '../../../../features/plan/viewModel';
 import { editKey } from '../../../../features/plan/planEdits';
 import { DateConfirm } from '../../../../features/plan/DateConfirm';
 import { ContactsCard } from '../../../../features/plan/ContactsCard';
-import { Checklist } from '../../../../features/plan/Checklist';
-import { MustKeepBox } from '../../../../features/plan/MustKeepBox';
+import { PlainInstructions } from '../../../../features/plan/PlainInstructions';
 import { EventHero } from '../../../../features/plan/EventHero';
 import { ReminderSettings } from '../../../../features/reminders/ReminderSettings';
 import { PlanLoadState } from '../../../../features/plan/PlanLoadState';
@@ -110,13 +109,7 @@ export default function EventDetailScreen() {
         />
       ) : null}
 
-      <MustKeepBox items={important.map((item) => ({ key: item.id, text: item.text, condition: item.condition }))} />
-
-      {event.instructions.length === 0 ? (
-        <InfoBox tone="neutral" icon="checklist" title="이 일정에 연결된 준비사항이 없어요" />
-      ) : (
-        <Checklist items={event.instructions} isDone={isDone} onToggle={toggleDone} />
-      )}
+      <PlainInstructions plan={plan} items={event.instructions} isDone={isDone} onToggle={toggleDone} />
 
       <LinkedGuides scheduleKey={`d:${planId}:${event.id}`} />
 
