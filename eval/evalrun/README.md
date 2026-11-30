@@ -14,21 +14,21 @@
 기본은 **점검만** 한다. Azure를 호출하지 않고, 몇 건을 호출하게 되는지와 추정 비용만 보여 준다.
 
 ```powershell
-python eval/run_variants.py --usage 학습 --max-docs 3
+python eval/run_variants.py --max-docs 3
 ```
 
 실제로 부르려면 `--execute`를 붙인다. 비용이 발생하므로 대상 문서와 추정 비용을 확인한 뒤 실행한다.
 
 ```powershell
-python eval/run_variants.py --usage 학습 --max-docs 3 --execute --max-cost-krw 500
+python eval/run_variants.py --max-docs 3 --execute --max-cost-krw 500
 ```
 
-그다음 채점한다.
+그다음 채점한다. 평가시트의 `용도`는 `dev`/`test`이고 기본 실행 대상은 `dev`다. 사람 확인 전 정답(`미확인`)도 채점하려면 `--include-unconfirmed`를 붙인다.
 
 ```powershell
 python eval/score.py --events data/eval/events.csv --docs data/eval/docs.csv `
   --variant B0=data/eval/runs/B0 --variant B=data/eval/runs/B --out data/eval/results/dev `
-  --usage 학습
+  --usage dev --include-unconfirmed
 ```
 
 ## 비교군 A 실행 (`eval/run_variant_a.py`)
@@ -37,9 +37,9 @@ A는 "범용 AI 단독" 기준선이다. 같은 가림 이미지를 모델에 �
 
 ```powershell
 # 점검만 (호출 없음)
-python eval/run_variant_a.py --usage 학습 --ids-file data/eval/dev_candidates_30_2026-11-28.txt
+python eval/run_variant_a.py --ids-file data/eval/dev_candidates_30_2026-11-28.txt
 # 실제 호출 (모델 확정 후, 비용 발생)
-python eval/run_variant_a.py --usage 학습 --ids-file ... --deployment <배포이름> --execute --max-cost-krw 1500
+python eval/run_variant_a.py --ids-file ... --deployment <배포이름> --execute --max-cost-krw 1500
 ```
 
 - **`--deployment`를 지정하지 않으면 `--execute`를 거절한다.** A 모델은 팀에서 확정한 뒤 지정한다. 접속 값은 `A_AZURE_OPENAI_ENDPOINT/KEY`가 있으면 그것을, 없으면 `AZURE_OPENAI_ENDPOINT/KEY`(server/.env)를 쓰고 값은 출력하거나 기록하지 않는다.
@@ -62,7 +62,7 @@ python eval/run_variant_a.py --usage 학습 --ids-file ... --deployment <배포�
 | 옵션 | 내용 |
 | --- | --- |
 | `--ids`, `--ids-file` | 실행할 문서ID. 없으면 용도가 맞는 전체 |
-| `--usage` | 실행할 용도 값. 기본은 `dev`. 현재 시트는 전부 `학습`이라 `--usage 학습`이 필요 |
+| `--usage` | 실행할 용도 값. 기본은 `dev`. 평가시트의 `용도`는 `dev`/`test`(12/1 분할 확정)이고, `test`는 `--final-test`가 있어야 실행한다 |
 | `--final-test` | 용도가 `test`인 문서는 이 옵션이 있어야 실행한다 (TEST로 규칙을 고치는 것을 막기 위함). **커밋되지 않은 변경이 있으면 `--execute`를 거절한다** (결과를 커밋 하나로 재현하기 위함. 점검만은 허용) |
 | `--require-commit 커밋` | 이 커밋(수정)이 현재 코드(HEAD)에 포함됐는지 실행 기록에 남긴다. 여러 번 지정 가능. **포함 여부는 기록만 하고 막지 않으며**, 찾을 수 없는 커밋은 오류로 멈춘다 |
 | `--max-docs` | 앞에서부터 이 개수까지 |
