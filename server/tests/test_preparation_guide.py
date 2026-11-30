@@ -145,6 +145,7 @@ class PreparationGuideTests(unittest.TestCase):
         client = FakeClient(json.dumps(guide_output(), ensure_ascii=False))
         with patch.dict('os.environ', {'API_KEY': key, 'AZURE_OPENAI_DEPLOYMENT': 'synthetic'}), \
                 patch('server.routers.plans.claim_plan_request', return_value=UnitClaim(plan_id)), \
+                patch('server.routers.plans.check_document_access'), \
                 patch('server.routers.plans.load_document_input', return_value=document('guide', GUIDE_LINES)), \
                 patch('server.routers.plans.create_client', return_value=client), \
                 patch('server.routers.plans.save_plan') as save, \

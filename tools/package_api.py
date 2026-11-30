@@ -25,6 +25,7 @@ RUNTIME_FILES = (
     'server/services/plan_inputs.py', 'server/services/plan_repository.py',
     'server/services/vision.py', 'server/services/vision_cache.py',
     'server/services/operations.py',
+    'server/services/device_access.py',
     'server/services/speech.py', 'server/services/speech_azure.py',
     'server/services/speech_tts.py', 'server/services/speech_whisper.py',
     'schema/examples/EX_NORMAL_001_v1_final_evidence_review.json',

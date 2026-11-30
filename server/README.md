@@ -248,22 +248,59 @@ claim 생성은 create-if-absent, 상태 변경은 ETag/If-Match 조건부 쓰�
 
 인증이 필요한 `GET /api/operations/{operation_id}`로 상태, 결과 ID, 시각, retryable, requires_reconciliation을 확인합니다. 오류 응답의 detail에 operation_id/state/retryable을 제공합니다. status 조회는 AI를 호출하거나 상태를 수정하지 않습니다. persisting의 retryable은 저장 재시도만 의미합니다.
 
-결과·체크포인트·이미지의 논리 만료는 30일입니다(`RESULT_RETENTION_SECONDS`, 앱 `RECOVERY_MAX_AGE_MS`와 같은 값). 이 기간이 지나면 조회 시 410 `analysis_expired`를 반환합니다. 이미 저장된 결과는 저장할 때 정해진 만료 시각을 그대로 따릅니다. Azure 수명 주기 규칙이나 실제 삭제 작업은 이번에 적용하지 않았습니다. 운영 배포 전에 기간을 합의하고 payload/이미지 물리 삭제 정책을 맞춰야 합니다. operations/analysis-history/result-index는 payload보다 오래 보존해야 하며 컨테이너 전체를 보관 기간 후 삭제하는 규칙을 적용하면 안 됩니다. 구형 결과의 최초 재사용 시 생성 시각을 알 수 없어 논리 만료를 등록 시점부터 계산합니다. 구형 이미지/결과 마이그레이션도 배포 전에 결정해야 합니다.
+결과·체크포인트·이미지의 논리 만료는 30일입니다(`RESULT_RETENTION_SECONDS`, 앱 `RECOVERY_MAX_AGE_MS`와 같은 값). 이 기간이 지나면 조회 시 410 `analysis_expired`를 반환합니다. 이미 저장된 결과는 저장할 때 정해진 만료 시각을 그대로 따릅니다. 물리 삭제 규칙은 2026-11-30 마지막 수정 후 31일 조건으로 활성화했습니다(아래 검토 기록 참고). 실제 삭제 실행 검증은 아직 하지 않았습니다. operations/analysis-history/result-index는 payload보다 오래 보존해야 하며 컨테이너 전체를 보관 기간 후 삭제하는 규칙을 적용하면 안 됩니다. 구형 결과의 최초 재사용 시 생성 시각을 알 수 없어 논리 만료를 등록 시점부터 계산합니다. 구형 이미지/결과 마이그레이션 정책은 별도 확인이 필요합니다.
 
-신규 `uploads/<document_id>/pNN.jpg`와 `uploads/<document_id>/ocr.json`에는 Blob 인덱스 태그 `retention_class=payload_7d`를 저장합니다. operation journal, intent, 결과 인덱스, 체크포인트, legacy 요청 및 `results` 컨테이너에는 이 태그를 적용하지 않습니다. 기존 uploads payload 태그 보정은 기본 dry-run인 아래 도구로 대상 확인 후에만 실행합니다. 도구는 Blob을 이동하거나 삭제하지 않으며 기존 태그를 보존합니다.
+신규 `uploads/<document_id>/pNN.jpg`, `uploads/<document_id>/ocr.json`, `uploads/page-checkpoints/<document_id>.json`에는 Blob 인덱스 태그 `retention_class=payload_7d`를 저장합니다. operation journal, intent, 결과·소유권 인덱스, `staged-results/` 체크포인트, legacy 요청 및 `results` 컨테이너에는 이 태그를 적용하지 않습니다. 기존 UUID 경로의 uploads payload 태그 보정은 기본 dry-run인 아래 도구로 대상 확인 후에만 실행합니다. 이 도구는 page-checkpoints를 점검하지 않으며 Blob을 이동하거나 삭제하지 않고 기존 태그를 보존합니다.
 
 ```bash
-python tools/backfill_upload_retention_tags.py
-python tools/backfill_upload_retention_tags.py --apply
+python -m tools.backfill_upload_retention_tags
+python -m tools.backfill_upload_retention_tags --apply
 ```
 
-Azure 수명 주기 규칙 활성화는 별도 운영 작업입니다. 진료 정보가 들어 있어 삭제 대상에 넣어야 하는 경로는 `uploads/<document_id>/`(가림 이미지·OCR 결과), `uploads/page-checkpoints/`(OCR 재시도용 성공 페이지), `uploads/staged-results/`(OCR 저장 복구용 사본), `results/plans/`(일정 결과), `results/staged-results/`(저장 복구용 사본), `results/vision-results/`(문서별 Vision 해석 결과)입니다. `results/`의 경로와 `uploads/staged-results/`에는 보관 태그가 없으므로 경로 기준 규칙이 필요합니다. 태그 기반 규칙은 `uploads/`와 `retention_class == payload_7d`를 함께 필터로 사용하고, 삭제 시점은 보관 기간(30일)에 맞춰야 합니다. 태그 이름의 `7d`는 처음 정한 기간에서 온 이름이며, 기존 Blob 태그와 맞추기 위해 이름은 바꾸지 않습니다.
+Azure 수명 주기 규칙 활성화는 별도 운영 작업입니다. 진료 정보가 들어 있어 삭제 대상에 넣어야 하는 경로는 `uploads/<document_id>/`(가림 이미지·OCR 결과), `uploads/page-checkpoints/`(OCR 재시도용 성공 페이지), `uploads/staged-results/`(OCR 저장 복구용 사본), `results/plans/`(일정 결과), `results/staged-results/`(저장 복구용 사본), `results/vision-results/`(문서별 Vision 해석 결과)입니다. `results/`의 경로와 `uploads/staged-results/`에는 보관 태그가 없으므로 경로 기준 규칙이 필요합니다. 태그 기반 규칙은 `uploads/`와 `retention_class == payload_7d`를 함께 필터로 사용하고, 논리 보관 30일을 위해 물리 삭제는 마지막 수정 후 31일 조건으로 정했습니다. 태그 이름의 `7d`는 처음 정한 기간에서 온 이름이며, 기존 Blob 태그와 맞추기 위해 이름은 바꾸지 않습니다.
 
 단순 결과 파일 유실은 만료 전 체크포인트에서 복구됩니다. 개인정보 삭제 요청에는 결과뿐 아니라 체크포인트/이미지도 삭제하고 만료 tombstone을 남기는 별도의 삭제 절차가 필요합니다. 현재 삭제 API/정리 worker는 제공하지 않습니다. 상태 기록, intent, 인덱스, 결과, 체크포인트가 모두 지워지면 과거 호출을 식별할 수 없어 중복 비용을 막을 수 없습니다. 운영자가 uncertain을 풀 때 공급자 처리/과금 내역을 확인하고 결정해야 하며 claim만 삭제해서는 안 됩니다.
 
 Vision 동시성 2개 제한은 프로세스 단위입니다. 여러 인스턴스 전체의 TPM/RPM 제한은 별도 설계가 필요합니다. 요청 전체 Vision 예산은 75초이며 대기 작업은 취소하고 SDK 재시도는 0으로 강제합니다. 타임아웃이 이미 전송한 요청의 과금을 취소하지는 않습니다. 다중 인스턴스 동시성은 ETag CAS/불변 생성 테스트로 검증했으며 실제 Azure 장애·동시성 검증은 수행하지 않았습니다.
 
 Linux 무료 검증 환경은 WSL Ubuntu 26.04의 사용자 영역 uv Python 3.11.18 및 `/home/eunseoyu/.venvs/chaebi311`입니다. 시스템 Python 3.14는 변경하지 않았습니다. `python -B -X utf8 tools/run_offline_checks.py`, `python -m pip check`, `python -B -X utf8 tools/package_api.py --output data/build/hospitalchaebi-api.zip`으로 검증합니다. 오프라인 runner는 서비스 환경변수를 제거하고 외부 DNS/소켓을 차단합니다. 외부 OCR/실제 Vision/Blob 경계만 fixture로 대체하며 원문 검증, Vision 메시지 구성, 결과 저장/조회 코드는 실제 구현입니다. fixture는 합성이므로 실제 Azure 모델 정확도를 입증하지는 않습니다.
+
+### 31일 수명 주기 규칙 검토 기록 (2026-11-30)
+
+적용용 JSON은 [tools/azure/blob-lifecycle-31d.json](../tools/azure/blob-lifecycle-31d.json)에 있습니다. **2026-11-30 사용자 제공 포털 화면에서 새 규칙 두 개의 활성화(사용)를 확인했습니다.** 실제 삭제 실행과 보호 경로 보존 검증은 아직 하지 않았습니다. `enabled: true`인 적용용 파일이며, 기존 정책 전체를 덮어쓰기 전에 다른 규칙이 없는지 확인합니다.
+
+- 사용자 확인: 기존 `delete-after-7days`, `delete-tagged-uploads-after-7days` 비활성화 및 Blob 소프트 삭제 활성화 완료. 소프트 삭제 보존 일수는 미확인입니다.
+- 사용자 실행 결과: dry-run `candidates=189 change=0 unchanged=189 failed=0`. UUID 경로의 이미지·OCR 결과만 점검한 결과이며 `--apply`는 실행하지 않았습니다. 연결 문자열 정리는 사용자 수행 예정이며 완료 확인 전입니다.
+- `uploads-tagged-payload-31d`: `uploads/`와 `retention_class == payload_7d`를 함께 만족하는 현재 block blob을 마지막 수정 후 31일 초과 시 삭제합니다. `7d` 태그 값은 호환을 위해 유지합니다.
+- `untagged-payload-paths-31d`: `uploads/page-checkpoints/`, `uploads/staged-results/`, `results/plans/`, `results/staged-results/`, `results/vision-results/`의 현재 block blob을 같은 조건으로 삭제합니다.
+- `save_page_checkpoint()`는 신규 OCR 체크포인트에 보관 태그를 붙입니다. 과거 체크포인트는 이번 dry-run 대상이 아니므로 태그 누락 가능성에 대비해 경로 규칙에도 명시했습니다.
+- `operations/`, `analysis-history/`, `result-index/`, `requests/`는 현재 코드에서 보관 태그를 붙이지 않으며 경로 규칙에도 포함하지 않습니다. 향후 코드나 수동 작업으로 이 경로에 보관 태그를 붙이면 안 됩니다.
+- 사용자에게서 31일 조건 적절성을 확인받았고, 나머지는 에이전트가 코드와 대조했습니다. 별도의 팀원 승인 기록은 없습니다. 실제 Azure 파일의 태그·종류 전체 확인, 스냅샷·이전 버전 보관 여부, 적용 후 정리와 복구 기록 보존 확인은 남아 있습니다.
+- 규칙 적용일: 2026-11-30 (사용자 제공 포털 화면 기준). 소프트 삭제 보존 중인 데이터까지 31일에 영구 삭제된다는 의미는 아닙니다.
+
+### 기기 토큰 서버 구현 (미배포)
+
+`X-API-Key`와 별도로 `X-Device-Token`을 받습니다. 토큰은 영문 대소문자·숫자·`_`·`-`로 구성된 32~128자이며, 앱은 충분한 난수로 생성하고 보안 저장소에 보관해야 합니다. 서버는 원문을 저장하거나 로그에 쓰지 않고 SHA-256 해시만 내부 소유권 메타데이터에 저장합니다. `server/services/operations.py`의 worker lease `owner`와 기기 소유권은 별개입니다.
+
+- 설정 `REQUIRE_DEVICE_TOKEN` 기본값은 `false`. 꺼진 동안 무토큰 업로드·기존 결과 이용을 유지합니다. 토큰이 있으면 문서 ID 계산에 해시를 추가하여 기기를 분리합니다. 토큰이 없으면 이전 ID 계산을 그대로 사용합니다.
+- 소유권은 `uploads` 또는 `results`의 `result-index/device-owners/{ocr|plan}/{result_id}.json`에 최초 생성 후 변경 불가로 저장합니다. 공개 DocumentEvidence·VisitPlan·작업 상태 응답과 Vision 입력에는 토큰·해시를 추가하지 않습니다. 이 메타데이터는 보관 태그를 붙이지 않으며, 수명 주기 삭제 대상에서 제외합니다.
+- 토큰이 있는 결과는 설정이 꺼져 있어도 다른 기기·무토큰 요청에 404를 반환합니다. 문서·계획·이미지는 `not_found`, 작업 조회는 기존 계약의 `operation_not_found`를 쓰며 각 경로에서 실제 없음과 동일한 응답으로 숨깁니다. 만료 여부를 응답하기 전에 소유권을 검사합니다.
+- `POST /api/plans`는 모든 문서의 소유권을 확인한 뒤 기존 계획 재사용·작업 선점·Vision 호출을 수행합니다. 토큰 요청에 소유권 없는 구형 문서를 섞는 것도 404입니다. 기존 계획 ID·Vision 캐시 키 계산식은 유지하며, 토큰별 문서 ID에서 분리됩니다.
+- `REQUIRE_DEVICE_TOKEN=true`이면 `/api/*`의 무토큰 요청은 401, 형식 오류는 설정과 무관하게 400입니다. 소유권 없는 구형 결과는 유효한 토큰을 보내도 404가 됩니다. 이 전환 정책은 운영 확정 전이며 **설정을 켜지 않습니다.** `/health`는 계속 인증 없이 조회합니다.
+- 이미지 API: `GET /api/documents/{document_id}/pages/{page}/image` (`page`: 1~10). 문서·소유권·30일 논리 만료를 확인하고 해당 문서에 등록된 JPEG만 반환합니다. 응답은 `Cache-Control: private, no-store`입니다. 앱 원문 사진 화면 연결은 미구현이며 정소윤 담당 작업과 규격을 맞춰야 합니다.
+- CORS 허용 헤더에 `X-Device-Token`을 추가했습니다. 앱 연결은 아래 작업본 기준이며 실제 Azure·실기기 검증 및 UI-11 문구 합의는 대기 중입니다.
+- 배포 순서: 서버(설정 꺼짐) → 앱 개발 빌드 → 실제 기기 검증 → 구형 결과 정책 합의 → 설정 켜기. 서버 기반 커밋은 `a8b884a`, 앱 연결은 `feature/device-token-app` 미커밋 작업본입니다. 이 기록은 배포 완료를 의미하지 않습니다.
+
+#### 앱 연결 작업본 (2026-11-30, 정책 회신 대기)
+
+- `app/src/api/deviceToken.ts`는 `expo-crypto` 난수 32바이트를 64자리 토큰으로 만들고 `expo-secure-store`에 보관합니다. 복구 기록에는 토큰 대신 별도 난수 식별자만 저장합니다. iOS는 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, Android는 백업 제외 설정을 사용합니다. iOS 재설치 시 저장값이 유지될 수도 있으므로 재설치를 토큰 삭제로 단정하지 않습니다.
+- 공통 요청에 문서 업로드·조회, 일정 생성·조회, 작업 조회와 서버 TTS의 토큰 헤더를 연결했습니다. 저장 완료 전에는 전송하지 않고, 저장 오류 시 무토큰으로 재전송하지 않습니다. 서버 TTS의 저장 오류는 기존 기기 음성 대체 흐름으로 처리합니다. 이미지 화면 연결은 여전히 별도 작업입니다.
+- 새 요청은 기기 식별자를 복구 기록에 고정합니다. 앱 재시작 후 토큰이 없어져 다른 식별자가 생겼으면 이전 요청의 전송·폴링을 중단하고 재등록 안내를 표시합니다. 저장 데이터가 손상되면 임의 교체하지 않고 저장 오류로 중단합니다. 토큰·해시는 로그에 쓰지 않습니다.
+- 토큰 도입 전 복구 기록은 임시로 무토큰을 유지합니다. 401·404가 오면 재등록 안내 후 중단하며 새 토큰으로 문서를 재귀속시키지 않습니다. `app/src/api/deviceTokenPolicy.ts`의 `allowLegacyRecovery`와 오류 문구를 회신 후 조정합니다. 서버 `REQUIRE_DEVICE_TOKEN=false`는 유지합니다.
+- 웹은 개발 모드에서만 `localStorage`를 사용합니다. 운영 웹에서는 보안 저장소 대신 이 방식을 사용하지 않으며 요청을 중단합니다. 모바일 수용 검증을 웹 결과로 대체하지 않습니다.
+- 네이티브 의존성 두 개가 추가되어 앱 개발 빌드를 다시 만들어야 합니다. 기존 빌드에 Metro 재시작만으로 적용할 수 없습니다. 코드 테스트 통과와 별도로 같은 기기 재시작·재전송·복구, 다른 기기 조회 거절, 저장 정보 손실, 구형 복구, 이미지 화면과 음성 통신을 실제 기기에서 확인해야 합니다. Azure 설정 변경과 실제 API 호출은 이번 앱 작업에서 수행하지 않았습니다.
+- 앱 작업본 검증: `npm run typecheck` 통과, `npm test` 신규 토큰 테스트 10개 포함 총 155개 통과, `npx expo config --type prebuild --json` 성공 및 SecureStore 플러그인 단일 등록 확인. 테스트 로그는 `app/build/device-token-tests.log`(Git 제외)입니다. 실제 네이티브 빌드 성공을 뜻하지 않습니다.
+- 2026-11-30 검증: WSL Python 3.11에서 `tools/package_api.py --output data/build/hospitalchaebi-api-device-token.zip` 실행 성공. 새 기기 접근 테스트 12개를 포함한 추출 ZIP의 서버·OCR 등 오프라인 테스트 총 475개 통과, 외부 네트워크 시도 0회, 런타임 파일 35개 포함 확인. 증빙: `data/build/device-token-package.log` (Git 제외). 실제 Azure·앱 수용 검증을 뜻하지 않습니다. Windows Python 3.12 테스트는 호스트의 asyncio 소켓 WinError 10014 때문에 완료하지 못했고 통과로 기록하지 않았습니다.
 
 ## 환경변수와 배포 전 합의
 
