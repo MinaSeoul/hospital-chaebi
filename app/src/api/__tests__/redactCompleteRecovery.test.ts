@@ -36,6 +36,8 @@ test('504 calling followed by GET 410 shows expiry once and removes recovery', {
   let hook = 0;
   let postCalls = 0;
   let getCalls = 0;
+  const deviceAuth = { mode: 'device', credentialId: 'a'.repeat(32) } as const;
+  const requestAuth: unknown[] = [];
   let finish!: () => void;
   const finished = new Promise<void>(resolve => { finish = resolve; });
   const page = { id: 'page_one', previewUri: 'file:///redacted.jpg' };
@@ -59,15 +61,24 @@ test('504 calling followed by GET 410 shows expiry once and removes recovery', {
     'expo-router': { router: {}, Stack: { Screen: 'StackScreen' } },
     '../api/plans': {
       PlanApiError, API_MOCK_MODE: false,
-      sendDocumentResult: async () => ({ document_id: 'doc_one', processing_status: 'completed' }),
-      createPlanFromDocuments: async () => { postCalls++; throw initial; },
-      getOperation: async () => { getCalls++; throw expired; },
+      prepareDeviceRequestContext: async () => deviceAuth,
+      sendDocumentResult: async (_files: unknown, _type: unknown, auth: unknown) => {
+        requestAuth.push(auth);
+        return { document_id: 'doc_one', processing_status: 'completed' };
+      },
+      createPlanFromDocuments: async (_ids: unknown, auth: unknown) => {
+        requestAuth.push(auth); postCalls++; throw initial;
+      },
+      getOperation: async (_id: unknown, auth: unknown) => {
+        requestAuth.push(auth); getCalls++; throw expired;
+      },
     },
     '../api/requestRecovery': {
       ...recovery,
       pollOperation: (startedAt: number, load: () => Promise<recovery.OperationStatus>, options: any) =>
         recovery.pollOperation(startedAt, load, { ...options, wait: async () => {} }),
     },
+    '../api/deviceTokenCore': { isCredentialRecoveryError: () => false },
     '../api/recoveryStore': {
       saveRecoveryRecord: async () => {},
       removeRecoveryRecord: async (id: string) => { removed.push(id); },
@@ -101,4 +112,5 @@ test('504 calling followed by GET 410 shows expiry once and removes recovery', {
   assert.equal(removed.length, 1);
   assert.equal(postCalls, 1);
   assert.equal(getCalls, 1);
+  assert.deepEqual(requestAuth, [deviceAuth, deviceAuth, deviceAuth]);
 });
