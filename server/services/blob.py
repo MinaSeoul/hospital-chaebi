@@ -24,18 +24,23 @@ class DocumentRequestInProgress(RuntimeError):
     pass
 
 
-def claim_document_request(images: list[tuple[bytes, int, int]], document_type: str | None):
+def claim_document_request(images: list[tuple[bytes, int, int]], document_type: str | None,
+                           device_hash: str | None = None):
     from azure.core.exceptions import ResourceNotFoundError
     from .operations import acquire
     digest = hashlib.sha256(json.dumps({
         'type': document_type, 'endpoint': os.environ.get('DI_ENDPOINT', ''),
         'policy': 'layout-prebuilt-2024-11-30-v1',
     }, sort_keys=True).encode())
+    if device_hash is not None:
+        digest.update(f'device:{device_hash}:'.encode('ascii'))
     for data, width, height in images:
         digest.update(f'{len(data)}:{width}:{height}:'.encode())
         digest.update(data)
     key = digest.hexdigest()
     document_id = str(UUID(bytes=bytes.fromhex(key)[:16], version=4))
+    from .device_access import bind_result_owner
+    bind_result_owner(_uploads_container(), 'ocr', document_id, device_hash)
     def read():
         try:
             return load_document(document_id)

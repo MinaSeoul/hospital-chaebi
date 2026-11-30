@@ -20,15 +20,29 @@
 | FR-008 | UC-003 · UI-06 | TC-FN-008 | 미실행 |
 | FR-009 | UC-004 · UI-06·09 | TC-FN-009 | 부분 확인: 11/28 iPhone(iOS 18.7.8) 개발 빌드에서 공유 창 방식 카카오톡 전송 확인. 항목별 결과 기록과 다른 기기 확인은 미실행 |
 | FR-010 | UC-005 · UI-06·08·10 | TC-FN-010 · TC-FN-010-A | 부분 검증: 서버 처리·앱 데이터 변환 자동 테스트 통과. 연결·해제 UI와 실기기 수용 검증은 미실행 |
-| FR-011 | UC-001 · UI-12 | TC-FN-011 · TC-FN-004-K | 서버 선택 검사·시행 시점 분리 검증. UI-12 저장 전 확인과 실기기 수용 검증은 미실행 |
+| FR-011 | UC-001 · UI-12 | TC-FN-011 · TC-FN-011-A · TC-FN-004-K | 서버 선택 검사·시행 시점 분리 검증. 한 요청 안 같은 예약 합치기(TC-FN-011-A): 자동 테스트 통과, 가림본 8장 실제 OCR·Vision 호출로 케이스별 기대 결과 확인(11/28, `feature/ocr` 기반). UI-12 저장 전 확인과 실기기 수용 검증은 미실행 |
 | FR-012 | UC-001·005 · 안내문 보관함 | TC-FN-012 | 미실행 |
 | NFR-001 | UI-01~13 | TC-NF-001 | 미실행 |
 | NFR-002 | UI-03~04 · 서버 | TC-NF-002 | 미실행 |
 | NFR-003 | UI-04·11 | TC-NF-003 | 미실행 |
 
+### 기기 토큰 추가 추적 (2026-11-30)
+
+| 요구사항 | 설계·유스케이스 | 검증 | 상태 |
+| --- | --- | --- | --- |
+| NFR-004 | UC-006 · UI-11·13 · server/README.md 기기 토큰 절 · app/src/api/deviceToken.ts · deviceTokenPolicy.ts | TC-NF-004 · server/tests/test_device_access.py · app/src/api/__tests__/deviceToken.test.ts | 서버 기반 검증: 기기 테스트 12개 포함 추출 ZIP 오프라인 테스트 475개 통과, 외부 호출 0회(WSL Python 3.11, data/build/device-token-package.log). 앱 작업본: 신규 기기 토큰 테스트 10개 포함 전체 155개·TypeScript 검사 통과. 정책 합의, 이미지 화면, Azure·실기기 수용 미완료 |
+
 ## 3. 커버리지와 갱신
 
-기능 요구사항 12개와 비기능 요구사항 3개가 각각 테스트에 연결돼 있다. 실행 후에는 검증한 커밋과 기기, 결과 증빙을 기록한다. 요구사항이 바뀌면 해당 유스케이스·화면·테스트를 함께 갱신한다.
+2026-12-01 PR #40 통합 검증: `89d6588`에 `main`의 `c3a542f`를 병합 중인 작업본에서 서버 import와 SRS·RTM·화면설계 충돌을 해결했다. WSL Python 3.11 전체 서버·평가 테스트 648개 통과, 배포 ZIP 검증 통과(런타임 파일 36개, 추출 코드 테스트 648개 중 Git 저장소 확인 2개 제외), 두 실행의 외부 통신 시도 0회. 증빙: `data/review/pr40/offline-checks-wsl.log`, `data/review/pr40/package-checks-wsl.log`, `data/review/pr40/hospitalchaebi-api-pr40.zip`(Git 제외). 실제 앱의 120초 대기·화면 재진입·상태 확인 후 재개 검증은 팀원 확인 예정이며, 이번 자동 검사나 배포 완료로 간주하지 않는다.
+
+2026-11-30 FR-003 → UC-001 · UI-04·11 → TC-FN-003-R 추가: Vision 429의 재시도 대기, 대기 중 반복 요청의 추가 호출·횟수 소모 차단, 대기 이후 부분 성공 캐시 재사용을 `server/tests/test_vision_retry_delay.py`로 검증했다. 미커밋 작업본 WSL Python 3.11 서버 테스트 432개 및 추출 배포 ZIP의 전체 오프라인 테스트 471개 통과, 외부 호출 0회. 증빙은 `data/build/vision-retry-delay-checks.log`, `data/build/vision-retry-delay-package.log`이며 앱·Azure 수용 검증은 미실행이다.
+
+2026-11-30 FR-003·004 → UC-001 → TC-FN-003-HOSP 추가: 병원 검증 정책을 바꾸지 않고 병원명 거절의 안전한 진단과 구형 결과·거절 재사용의 원인을 분류한다. 합성 응답의 병원명 누락, 2장 504 복구와 사용자가 확인한 실제 Blob의 병원 추출 편차를 재현했다. 병원명을 명시한 새 이미지 2장을 생성했다. 미커밋 작업본 WSL Python 3.11에서 신규 진단·재현 12개 포함 추출 배포 ZIP 오프라인 테스트 475개 통과, 외부 호출 0회. 이후 사용자 요청으로 기존 배포 서버에서 새 이미지 2장의 OCR 및 한 묶음 일정 생성 200을 확인했다. 증빙: `data/build/hospital-diagnostics-package.log`, `data/live-recovery/20261130T120533Z/`, `data/live-recovery/20261130T120648Z/`. 상세는 `server/README.md` 분석 절에 기록했다. AI 호출 수·과금과 앱 화면·이미지 조회 검증은 남아 있다.
+
+기능 요구사항 12개와 비기능 요구사항 4개가 각각 테스트에 연결돼 있다. 실행 후에는 검증한 커밋과 기기, 결과 증빙을 기록한다. 요구사항이 바뀌면 해당 유스케이스·화면·테스트를 함께 갱신한다.
+
+2026-12-01 PR #41 리뷰 반영: `main`의 FR-012와 위 병원명 진단 검증 기록을 함께 보존해 병합 충돌을 해결했다. `334a9cb`에 `main`을 병합 중인 미커밋 작업본에서 WSL Python 3.11 전체 서버·평가 테스트 628개 통과, 추출 배포 ZIP 검사 통과(런타임 파일 35개, 테스트 628개 중 Git 저장소 확인 2개 제외), 두 실행의 외부 통신 시도 0회. 증빙: `data/review/pr41/offline-checks-wsl.log`, `data/review/pr41/package-checks-wsl.log`. 실제 앱·기기 수용 검증은 팀원 확인 예정이며 이번 자동 검사와 구분한다.
 
 2026-11-27, `1243571` 기반 미커밋 작업본에서 TC-FN-010-A의 서버 처리 9개와 앱 데이터 변환 1개 테스트를 확인했다. 구현은 `server/services/vision.py`, `server/services/plan_builder.py`, 자동 테스트는 `server/tests/test_preparation_guide.py`, `app/src/features/plan/__tests__/preparationGuide.test.ts`에 있다. 자동 테스트의 모델 응답은 가상 값이며 실제 모델 성능이나 실기기 검증을 의미하지 않는다.
 

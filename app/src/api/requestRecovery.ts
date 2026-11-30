@@ -1,3 +1,5 @@
+import { DeviceTokenError, isCredentialRecoveryError, type DeviceRequestContext } from './deviceTokenCore';
+
 export type OperationState =
   | 'preparing'
   | 'calling'
@@ -46,13 +48,22 @@ export type RecoveryRecord = {
   pageGroups?: number[][];
   fileUris?: string[];
   activePage?: number | null;
+  deviceAuth?: DeviceRequestContext;
+  /** 'calling' 상태 조회가 'retryable'로 끝난 뒤 자동으로 다시 보낸 횟수 (이전 기록에는 없음) */
+  runningAutoResumes?: number;
 };
+
+export function recoveryAuth(record: RecoveryRecord): DeviceRequestContext {
+  // Records from before token rollout must keep using their original identity.
+  return record.deviceAuth === undefined ? { mode: 'legacy' } : record.deviceAuth;
+}
 
 // 서버 결과 보관 기간(RESULT_RETENTION_SECONDS, 30일)과 맞춘다.
 export const RECOVERY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const OPERATION_WAIT_MS = 90_000;
 export const MAX_PERSISTING_AUTO_RETRIES = 1;
 export const MAX_USER_RETRIES = 3;
+export const MAX_RUNNING_AUTO_RESUMES = 1;
 export const MAX_CONSECUTIVE_GET_FAILURES = 3;
 
 export function nextPollDelayMs(completedPolls: number) {
@@ -71,11 +82,23 @@ export function isOperationErrorDetail(value: unknown): value is OperationErrorD
 
 export function mayUserRetry(record: RecoveryRecord) {
   return record.state === 'retryable'
+    && !isCredentialRecoveryError(record.errorCode ?? '')
     && record.userRetries < MAX_USER_RETRIES;
+}
+
+/**
+ * 504 'calling' 뒤 상태 조회가 'retryable'로 끝나면, 서버는 끝난 해석을 저장하고 다시 시도를 열어 둔 상태다.
+ * 같은 묶음을 다시 보내면 남은 문서만 해석하므로 사용자가 누르지 않아도 한 번은 자동으로 이어서 보낸다.
+ */
+export function mayAutoResumeAfterRunning(record: RecoveryRecord, status: OperationStatus) {
+  return status.state === 'retryable'
+    && status.retryable
+    && (record.runningAutoResumes ?? 0) < MAX_RUNNING_AUTO_RESUMES;
 }
 
 export function mayAutoRecoverPersistence(record: RecoveryRecord) {
   return record.state === 'persisting'
+    && !isCredentialRecoveryError(record.errorCode ?? '')
     && record.persistingAutoRetries < MAX_PERSISTING_AUTO_RETRIES;
 }
 
@@ -84,6 +107,8 @@ export function isTerminalState(state: OperationState) {
 }
 
 export function recoveryMessage(code: string, state?: OperationState | null) {
+  if (isCredentialRecoveryError(code))
+    return new DeviceTokenError(code as 'device_token_lost' | 'legacy_recovery_disabled' | 'legacy_recovery_unavailable').message;
   if (code === 'hospital_mismatch') return '병원별로 나누어 올려 주세요.';
   if (code === 'hospital_unconfirmed') return "같은 안내문의 다음 장이면 묶어서 올리고, 다른 안내문이면 한 장씩 올려 주세요.";
   if (code === 'analysis_expired' || code === 'analysis_result_missing' || state === 'expired')
@@ -126,6 +151,9 @@ export async function pollOperation(
       await options.onStatus?.(status);
       if (!['preparing', 'calling'].includes(status.state)) return { reason: 'status', status, completedPolls };
     } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error
+        && typeof error.code === 'string' && isCredentialRecoveryError(error.code))
+        return { reason: 'http', error, completedPolls };
       if (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number')
         return { reason: 'http', error, completedPolls };
       consecutiveFailures++;

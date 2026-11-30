@@ -25,7 +25,7 @@ class HospitalMergeBuilderTests(unittest.TestCase):
             with self.subTest(left=left, right=right):
                 plan = plan_from(hospital_pair(left), hospital_pair(right, 'doc_b'))
                 self.assertEqual(plan['document']['hospital'], left)
-                self.assertEqual(len(plan['events']), 2)
+                self.assertEqual(len(plan['events']), 1)
 
     def test_other_hospitals_branches_and_unproven_aliases_are_blocked(self):
         for left, right in [('가상A병원', '가상B병원'), ('가상병원(강남)', '가상병원(신촌)'),
