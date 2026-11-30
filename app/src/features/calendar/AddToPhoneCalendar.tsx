@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
 import { Button } from '../../components/Button';
 import { colors, radius, spacing, typo } from '../../theme';
@@ -30,7 +31,7 @@ export function AddToPhoneCalendar({ result }: { result: DraftResult }) {
   if (!result.ok) {
     return (
       <>
-        <Button label="📅  휴대폰 달력에 넣기" size="large" disabled onPress={() => undefined} />
+        <Button label="일정 달력에 저장하기" icon="event-available" variant="secondary" size="large" disabled onPress={() => undefined} />
         <Text style={styles.reason}>{result.reason}</Text>
       </>
     );
@@ -78,11 +79,13 @@ export function AddToPhoneCalendar({ result }: { result: DraftResult }) {
             날짜나 시간을 앱이 확실하게 읽지 못했어요. 원문과 맞는지 확인한 뒤에 달력에 넣어 주세요.
           </Text>
           <Button label="확인했어요, 달력에 넣기" size="large" onPress={() => void run()} />
-          <Button label="취소" variant="outline" size="large" onPress={() => setConfirming(false)} />
+          <Button label="취소" variant="link" onPress={() => setConfirming(false)} />
         </View>
       ) : (
         <Button
-          label={busy ? '달력을 여는 중이에요…' : '📅  휴대폰 달력에 넣기'}
+          label={busy ? '달력을 여는 중이에요…' : '일정 달력에 저장하기'}
+          icon="event-available"
+          variant="secondary"
           size="large"
           disabled={busy}
           onPress={onPress}

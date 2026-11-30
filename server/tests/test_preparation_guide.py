@@ -119,7 +119,8 @@ class PreparationGuideTests(unittest.TestCase):
                          (document('guide_b', GUIDE_LINES), guide_output()))
         self.assertEqual(plan['document']['doc_type'], 'preparation_guide')
         self.assertEqual(plan['events'], [])
-        self.assertEqual(len(plan['instructions']), 6)
+        self.assertEqual(len(plan['instructions']), 3)
+        self.assertTrue(all(len(i['evidence_ids']) == 2 for i in plan['instructions']))
 
     def test_source_errors_take_precedence_over_missing_event_link(self):
         for reason in ('illegible', 'insufficient_evidence'):

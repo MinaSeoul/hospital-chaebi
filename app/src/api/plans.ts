@@ -108,7 +108,7 @@ export function getDocumentOcr(documentId: string, auth?: DeviceRequestContext):
 export function getOperation(operationId: string, auth?: DeviceRequestContext): Promise<OperationStatus> {
     return request(`/api/operations/${encodeURIComponent(operationId)}`, { method: 'GET' }, auth);
 }
-export async function sendDocument(files: RedactedPageFile[], documentType?: DocumentType, auth?: DeviceRequestContext): Promise<string> {
+export async function sendDocumentResult(files: RedactedPageFile[], documentType?: DocumentType, auth?: DeviceRequestContext): Promise<DocumentOcrResult> {
     const form = new FormData();
     for (const file of files) {
         if (Platform.OS === 'web') {
@@ -120,10 +120,10 @@ export async function sendDocument(files: RedactedPageFile[], documentType?: Doc
     }
     if (documentType)
         form.append('document_type', documentType);
-    const evidence = await request<{
-        document_id: string;
-    }>('/api/documents', { method: 'POST', body: form }, auth);
-    return evidence.document_id;
+    return request<DocumentOcrResult>('/api/documents', { method: 'POST', body: form }, auth);
+}
+export async function sendDocument(files: RedactedPageFile[], documentType?: DocumentType, auth?: DeviceRequestContext): Promise<string> {
+    return (await sendDocumentResult(files, documentType, auth)).document_id;
 }
 export async function createPlanFromDocuments(documentIds: string[], auth?: DeviceRequestContext): Promise<string> {
     const plan = await request<{

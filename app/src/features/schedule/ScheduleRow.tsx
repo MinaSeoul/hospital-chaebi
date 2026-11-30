@@ -1,13 +1,17 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 
-import { Badge } from '../../components/Badge';
-import { colors, radius, shadow, typo } from '../../theme';
-import { distanceText } from '../plan/viewModel';
+import { Badge, ReviewBadge } from '../../components/Badge';
+import { Icon } from '../../components/Icon';
+import { colors, radius, shadow, spacing, typo } from '../../theme';
+import { ddayText } from '../plan/viewModel';
 import type { ScheduleItem } from './useSchedules';
 
 /**
- * 일정 한 줄 카드. 왼쪽에 날짜, 가운데에 이름·시간·장소, 오른쪽에 ›.
- * 눌러서 일정 상세로 이동한다. showDate=false이면 날짜 칸을 숨긴다(캘린더에서 날짜를 고른 뒤).
+ * 일정 한 줄 카드 (시안 UI-01 ‘그 다음 병원 일정’).
+ * 위: ● 날짜·시간 (D-9) / 가운데: 일정 이름 / 아래: 병원·장소 / 오른쪽: ›
+ * 각 줄은 한 줄로 보여 주고 넘치면 ‘…’로 줄인다(전체 내용은 화면 읽기 이름에 담는다).
+ * showDate=false이면 날짜를 빼고 시간만 보여 준다(달력에서 날짜를 고른 뒤).
  */
 export function ScheduleRow({
   item,
@@ -18,47 +22,37 @@ export function ScheduleRow({
   onPress: () => void;
   showDate?: boolean;
 }) {
-  const [, month, day] = item.dateKey ? item.dateKey.split('-').map(Number) : [0, 0, 0];
-  const weekday = item.dateText?.match(/\((.)\)/)?.[1] ?? '';
-  const distance = distanceText(item.dateKey, new Date());
-  const sub = [item.timeText ?? '시간 확인 필요', item.place].filter(Boolean).join(' · ');
+  const dday = ddayText(item.dateKey, new Date());
+  const when = [showDate ? item.dateText ?? '날짜 확인 필요' : null, item.timeText ?? '시간 확인 필요'].filter(Boolean).join(' ');
+  const sub = [item.hospital, item.place].filter(Boolean).join(' · ');
+  const missing = !item.dateKey || !item.timeText;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[item.dateText ?? '날짜 확인 필요', item.timeText ?? '시간 확인 필요', item.title, item.place, item.sourceLabel]
-        .filter(Boolean)
-        .join(', ')}
+      accessibilityLabel={[item.dateText ?? '날짜 확인 필요', item.timeText ?? '시간 확인 필요', item.title, sub, item.sourceLabel,
+        item.reviewCount > 0 ? '확인 필요' : null].filter(Boolean).join(', ')}
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
-      {showDate ? (
-        <View style={styles.dateCol}>
-          {item.dateKey ? (
-            <>
-              <Text style={styles.month}>{month}월</Text>
-              <Text style={styles.day}>{day}</Text>
-              <Text style={styles.weekday}>{weekday}요일</Text>
-            </>
-          ) : (
-            <Text style={styles.noDate}>날짜{'\n'}확인 필요</Text>
-          )}
-        </View>
-      ) : null}
-
       <View style={styles.body}>
-        <View style={styles.titleRow}>
-          <Text style={styles.title}>{item.title}</Text>
+        <View style={styles.whenRow}>
+          <View style={[styles.dot, missing && styles.dotMissing]} />
+          <Text numberOfLines={1} style={[styles.when, missing && styles.missing]}>
+            {when}
+            {showDate && dday ? <Text style={styles.dday}>  ({dday})</Text> : null}
+          </Text>
         </View>
-        <Text style={[styles.sub, !item.timeText && styles.subMissing]}>{sub}</Text>
-        <View style={styles.badges}>
-          {distance ? <Badge label={distance} tone="primary" /> : null}
-          {item.kind === 'manual' ? <Badge label="직접 입력" tone="success" /> : null}
-          {item.reviewCount > 0 ? <Badge label={`확인 필요 ${item.reviewCount}`} tone="caution" /> : null}
-        </View>
+        <Text numberOfLines={1} style={styles.title}>{item.title}</Text>
+        {sub ? <Text numberOfLines={1} style={styles.sub}>{sub}</Text> : null}
+        {item.reviewCount > 0 || item.kind === 'manual' ? (
+          <View style={styles.badges}>
+            {item.reviewCount > 0 ? <ReviewBadge count={item.reviewCount} /> : null}
+            {item.kind === 'manual' ? <Badge label="직접 입력" tone="neutral" icon="edit-calendar" /> : null}
+          </View>
+        ) : null}
       </View>
-
-      <Text style={styles.chevron}>›</Text>
+      <Icon name="chevron-right" size={28} color={colors.textSub} />
     </Pressable>
   );
 }
@@ -67,23 +61,22 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    padding: 16,
+    gap: spacing.sm,
+    paddingVertical: 18,
+    paddingHorizontal: 20,
     borderRadius: radius.card,
     backgroundColor: colors.card,
     ...shadow.card,
   },
   pressed: { opacity: 0.9 },
-  dateCol: { width: 64, alignItems: 'center', paddingVertical: 8, borderRadius: radius.button, backgroundColor: colors.primarySoft },
-  month: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.primary },
-  day: { fontSize: 28, lineHeight: 34, fontWeight: '700', color: colors.primary },
-  weekday: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.primary },
-  noDate: { textAlign: 'center', fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.caution },
-  body: { flex: 1, gap: 4 },
-  titleRow: { flexDirection: 'row', alignItems: 'center' },
-  title: { flexShrink: 1, fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
+  body: { flex: 1, minWidth: 0, gap: 4 },
+  whenRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand },
+  dotMissing: { backgroundColor: colors.caution },
+  when: { flexShrink: 1, fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.primary },
+  dday: { fontWeight: '600', color: colors.textSub },
+  missing: { color: colors.caution },
+  title: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight, fontWeight: '700', color: colors.text },
   sub: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
-  subMissing: { color: colors.caution },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
-  chevron: { fontSize: 30, color: colors.textSub },
+  badges: { flexDirection: 'row', gap: 6, marginTop: 4, overflow: 'hidden' },
 });

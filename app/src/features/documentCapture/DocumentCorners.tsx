@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react';
-import { Image, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { Image, PanResponder, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../components/AppText';
 import type { LocalImage } from '../redaction/types';
 import { moveDocumentCorner, type DocumentQuad } from './documentGeometry';
 import { colors } from '../../theme';

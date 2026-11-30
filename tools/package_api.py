@@ -18,7 +18,7 @@ RUNTIME_FILES = (
     'server/services/blob.py', 'server/services/custom_fields.py',
     'server/services/document_analysis.py', 'server/services/document_intelligence.py',
     'server/services/evidence_validation.py', 'server/services/evidence_text.py',
-    'server/services/event_validation.py',
+    'server/services/event_validation.py', 'server/services/event_merge.py',
     'server/services/instruction_validation.py',
     'server/services/layout_ocr.py',
     'server/services/ocr_support.py', 'server/services/plan_builder.py',

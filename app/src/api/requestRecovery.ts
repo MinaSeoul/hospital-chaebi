@@ -43,9 +43,14 @@ export type RecoveryRecord = {
   consecutiveGetFailures: number;
   documentType?: string;
   documentIds?: Array<string | null>;
+  unreadPages?: number[];
+  acceptedPartial?: boolean;
+  pageGroups?: number[][];
   fileUris?: string[];
   activePage?: number | null;
   deviceAuth?: DeviceRequestContext;
+  /** 'calling' 상태 조회가 'retryable'로 끝난 뒤 자동으로 다시 보낸 횟수 (이전 기록에는 없음) */
+  runningAutoResumes?: number;
 };
 
 export function recoveryAuth(record: RecoveryRecord): DeviceRequestContext {
@@ -58,6 +63,7 @@ export const RECOVERY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const OPERATION_WAIT_MS = 90_000;
 export const MAX_PERSISTING_AUTO_RETRIES = 1;
 export const MAX_USER_RETRIES = 3;
+export const MAX_RUNNING_AUTO_RESUMES = 1;
 export const MAX_CONSECUTIVE_GET_FAILURES = 3;
 
 export function nextPollDelayMs(completedPolls: number) {
@@ -78,6 +84,16 @@ export function mayUserRetry(record: RecoveryRecord) {
   return record.state === 'retryable'
     && !isCredentialRecoveryError(record.errorCode ?? '')
     && record.userRetries < MAX_USER_RETRIES;
+}
+
+/**
+ * 504 'calling' 뒤 상태 조회가 'retryable'로 끝나면, 서버는 끝난 해석을 저장하고 다시 시도를 열어 둔 상태다.
+ * 같은 묶음을 다시 보내면 남은 문서만 해석하므로 사용자가 누르지 않아도 한 번은 자동으로 이어서 보낸다.
+ */
+export function mayAutoResumeAfterRunning(record: RecoveryRecord, status: OperationStatus) {
+  return status.state === 'retryable'
+    && status.retryable
+    && (record.runningAutoResumes ?? 0) < MAX_RUNNING_AUTO_RESUMES;
 }
 
 export function mayAutoRecoverPersistence(record: RecoveryRecord) {
