@@ -17,6 +17,7 @@ import type {
   VisitEvent,
   VisitPlan,
 } from '../../types/visitPlan';
+import { applyDateEdits, editKey, type DateEdits } from './planEdits';
 
 /* ───────── 화면용 타입 ───────── */
 
@@ -31,9 +32,15 @@ export interface EvidenceView {
   text: string;
   /** 인쇄 / 손글씨 */
   sourceLabel: string | null;
+  /** 결과의 몇 번째 장(document.pages[].number)에서 읽었는지 */
+  page: number | null;
+  /** 그 장의 가린 사진 안 위치 [왼쪽, 위, 오른쪽, 아래] (0~1). 모르면 null */
+  bbox: [number, number, number, number] | null;
 }
 
 export interface FieldView {
+  /** 원래 항목 이름 (department · location · exam_name) */
+  key: string;
   label: string;
   /** 값이 없으면 null (화면에서 "확인이 필요해요"로 표시) */
   text: string | null;
@@ -76,7 +83,8 @@ export interface CandidateView {
 }
 
 /** 골랐을 때 일정의 어느 값에 넣을지. null이면 보여 주기만 한다. */
-export type CandidatePick = { kind: 'date' } | { kind: 'time'; index: number } | { kind: 'location' } | null;
+export type CandidatePick = { kind: 'date' } | { kind: 'time'; index: number } | { kind: 'location' }
+  | { kind: 'detail'; key: 'department' | 'exam_name' } | null;
 
 export interface CandidateGroup {
   id: string;
@@ -112,7 +120,11 @@ export interface EventView {
   candidateGroups: CandidateGroup[];
 }
 
+export type ContactEdits = Readonly<Record<string, string>>;
+
 export interface ContactView {
+  key: string;
+  evidence: EvidenceView[];
   label: string;
   value: string;
   review: ReviewInfo;
@@ -187,7 +199,7 @@ const MARK_LABEL: Record<string, string> = {
 };
 
 const REVIEW_MESSAGE: Record<string, string> = {
-  insufficient_evidence: '원문에서 모두 확인되지 않았어요. 원문을 꼭 확인해 주세요.',
+  insufficient_evidence: '원문과 비교해서 확인해주세요.',
   unclear_event_link: '어느 일정의 안내인지 분명하지 않아요. 병원에 확인해 주세요.',
   incomplete: '내용이 빠져 있어요. 원문을 확인해 주세요.',
   ambiguous: '뜻이 분명하지 않아요. 원문을 확인해 주세요.',
@@ -249,13 +261,14 @@ function toEvidence(ids: string[], byId: Map<string, Evidence>): EvidenceView[] 
   for (const id of ids) {
     const e = byId.get(id);
     if (!e) continue;
-    out.push({ id: e.id, text: e.text, sourceLabel: SOURCE_LABEL[e.source] ?? null });
+    out.push({ id: e.id, text: e.text, sourceLabel: SOURCE_LABEL[e.source] ?? null, page: Number.isInteger(e.page) ? e.page : null, bbox: e.bbox ?? null });
   }
   return out;
 }
 
 function toFieldView(key: string, f: Field, byId: Map<string, Evidence>): FieldView {
   return {
+    key,
     label: FIELD_LABEL[key] ?? key,
     text: f.value && f.value.trim() !== '' ? f.value : null,
     review: toReview(f),
@@ -301,7 +314,7 @@ function toCandidateViews(
       shown = d ? `${d.yearText} ${d.dateText}` : null;
     } else if (value && pick?.kind === 'time') {
       shown = formatTime(value);
-    } else if (value && pick?.kind === 'location') {
+    } else if (value && (pick?.kind === 'location' || pick?.kind === 'detail')) {
       shown = value;
     }
     // 고를 수 있는 값은 형식이 올바른 것만. 그 밖은 원문만 보여 준다.
@@ -322,18 +335,20 @@ function toCandidateViews(
 
 function buildCandidateGroups(e: VisitEvent, byId: Map<string, Evidence>): CandidateGroup[] {
   const groups: CandidateGroup[] = [];
-  const add = (id: string, label: string, pick: CandidatePick, list: Candidate[] | null | undefined) => {
+  // 사용자가 이미 확인하거나 고친 항목은 후보를 다시 묻지 않는다.
+  const add = (id: string, label: string, pick: CandidatePick, list: Candidate[] | null | undefined, meta?: { status?: string } | null) => {
+    if (meta?.status === 'user_confirmed') return;
     const candidates = toCandidateViews(list, pick, byId);
     if (candidates.length > 0) groups.push({ id, label, pick, candidates });
   };
   const fields = e.fields ?? {};
-  add('date', '날짜', { kind: 'date' }, fields.date?.candidates);
+  add('date', '날짜', { kind: 'date' }, fields.date?.candidates, fields.date);
   (e.times ?? []).forEach((t, index) => {
-    add(`time:${index}`, TIME_KIND_LABEL[t.kind] ?? '시간', { kind: 'time', index }, t.candidates);
+    add(`time:${index}`, TIME_KIND_LABEL[t.kind] ?? '시간', { kind: 'time', index }, t.candidates, t);
   });
-  add('location', FIELD_LABEL.location, { kind: 'location' }, fields.location?.candidates);
-  add('department', FIELD_LABEL.department, null, fields.department?.candidates);
-  add('exam_name', FIELD_LABEL.exam_name, null, fields.exam_name?.candidates);
+  add('location', FIELD_LABEL.location, { kind: 'location' }, fields.location?.candidates, fields.location);
+  add('department', FIELD_LABEL.department, { kind: 'detail', key: 'department' }, fields.department?.candidates, fields.department);
+  add('exam_name', FIELD_LABEL.exam_name, { kind: 'detail', key: 'exam_name' }, fields.exam_name?.candidates, fields.exam_name);
   return groups;
 }
 
@@ -356,6 +371,7 @@ function toEventView(
   e: VisitEvent,
   instructions: Instruction[],
   byId: Map<string, Evidence>,
+  title?: string,
 ): EventView {
   const fields = e.fields ?? {};
   const examName = fields.exam_name ? toFieldView('exam_name', fields.exam_name, byId) : undefined;
@@ -389,7 +405,7 @@ function toEventView(
   return {
     id: e.event_id,
     kindLabel: EVENT_KIND_LABEL[e.kind] ?? '일정',
-    title: eventTitle(e, examName),
+    title: title ?? eventTitle(e, examName),
     dateKey: formatted ? (dateField?.value ?? null) : null,
     startTime: start?.start ?? null,
     endTime: start && formatTime(start.end) ? start.end : null,
@@ -405,8 +421,13 @@ function toEventView(
   };
 }
 
-function toContactView(c: Contact): ContactView {
-  return { label: c.label, value: c.value, review: toReview(c) };
+function toContactView(c: Contact, index: number, byId: Map<string, Evidence>, edits?: ContactEdits): ContactView {
+  const key = JSON.stringify([index, c.label, c.value]);
+  const value = edits?.[key];
+  const confirmed = typeof value === 'string' && !!value.trim();
+  return { key, label: c.label, value: confirmed ? value : c.value,
+    review: confirmed ? { needsReview: false, message: null } : toReview(c),
+    evidence: toEvidence(c.evidence_ids ?? [], byId) };
 }
 
 /** 날짜 → 시각 순. 날짜가 없는 일정은 뒤로 보낸다. */
@@ -416,12 +437,13 @@ function sortKey(e: VisitEvent): string {
   return `${date} ${time}`;
 }
 
-export function toPlanView(plan: VisitPlan): PlanView {
+export function toPlanView(source: VisitPlan, edits?: DateEdits, contactEdits?: ContactEdits): PlanView {
+  const plan = edits ? applyDateEdits(source, edits) : source;
   const byId = new Map(plan.evidence.map((e) => [e.id, e]));
 
   const events = [...plan.events]
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
-    .map((e) => toEventView(e, plan.instructions, byId));
+    .map((e) => toEventView(e, plan.instructions, byId, edits?.[editKey(plan.document_id, e.event_id)]?.title));
 
   // 연결 정보가 없거나, 연결된 일정이 모두 문서에 없는 안내도 빠뜨리지 않고 보여 준다.
   const eventIds = new Set(plan.events.map((e) => e.event_id));
@@ -429,7 +451,7 @@ export function toPlanView(plan: VisitPlan): PlanView {
     .filter((i) => !i.applies_to || !i.applies_to.some((id) => eventIds.has(id)))
     .map((i) => toInstructionView(i, byId));
 
-  const contacts = plan.contacts.map(toContactView);
+  const contacts = plan.contacts.map((c, index) => toContactView(c, index, byId, contactEdits));
 
   // 준비사항은 여러 일정에 연결될 수 있어 중복 집계하지 않는다.
   const eventItemCount = events.reduce(
@@ -457,6 +479,29 @@ export function toPlanView(plan: VisitPlan): PlanView {
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /** 기기의 오늘 날짜(시각 제외) 기준으로 몇 일 뒤인지 말로 바꾼다. 지난 날짜면 null. */
+/** 시안의 D-day 표기. 오늘은 'D-DAY', 지난 일정은 null */
+export function ddayText(dateKey: string | null, today: Date): string | null {
+  if (!dateKey) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!m) return null;
+  const target = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const base = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const days = Math.round((target - base) / MS_PER_DAY);
+  if (days < 0) return null;
+  return days === 0 ? 'D-DAY' : `D-${days}`;
+}
+
+/** 오늘부터 남은 날 수. 지난 일정이나 날짜가 없으면 null */
+export function daysUntil(dateKey: string | null, today: Date): number | null {
+  if (!dateKey) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!m) return null;
+  const target = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const base = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const days = Math.round((target - base) / MS_PER_DAY);
+  return days < 0 ? null : days;
+}
+
 export function distanceText(dateKey: string | null, today: Date): string | null {
   if (!dateKey) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);

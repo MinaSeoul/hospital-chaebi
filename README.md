@@ -41,8 +41,8 @@
 | 촬영·가림 | iOS·Android 문서 스캔, 기기 내 OCR, 자동 탐지·수동 보완, 가림 이미지 생성 |
 | 업로드·OCR | Blob 저장, Azure Layout 분석, 페이지별 결과·실패 상태 반환 |
 | 해석·일정 생성 | Vision 연동은 별도 PR. 현재 `GET /api/plans/{id}`는 예시 결과 조회 |
-| 일정 관리 | 홈·캘린더·직접 입력, 일정 수정, 준비 체크리스트, 기기 저장 |
-| 카카오톡 공유 | iOS 기준. 일정 한 건의 미리보기, 네이티브 대화방 선택, 열기 실패 시 문구 복사. 11/27 iPhone 개발 빌드에서 전송 확인 (Android는 이번 범위에서 제외) |
+| 일정 관리 | 홈·달력·안내문 보관함, 등록 전 일정 선택, 직접 입력·수정, 준비 안내 연결과 기기 저장 |
+| 카카오톡 공유 | iOS 기준. 일정 한 건(이름·날짜·시간·준비사항)의 미리보기 후 휴대폰 기본 공유 창으로 카카오톡에 일반 텍스트 전송. 11/28 공유 창 방식으로 바꾼 뒤 iPhone 개발 빌드에서 전송 확인 (Android는 이번 범위에서 제외) |
 | 음성·알림 | 기기 TTS, 휴대폰 달력 등록, 로컬 알림. STT 서버 API는 Azure·faster-whisper 전환 지원 |
 | 커스텀 OCR | 추출 응답 변환 지원. 모델 학습·실제 호출 연결은 별도 작업 |
 | 배포 | `main`용 Azure App Service 배포 워크플로 포함 |
@@ -170,7 +170,7 @@ data/redacted/
 - `masks.json`은 자동 가림 평가(`eval/`)에 그대로 쓸 수 있습니다: `source`가 `automatic`이면 자동 탐지, `manual`이면 사용자가 직접 그은 곳입니다.
 - 수신기에 `RECEIVER_TOKEN`을 설정하면 앱의 `EXPO_PUBLIC_REDACTED_SAVE_TOKEN`이 같아야 저장됩니다.
 
-> **미확정:** 서버 DB 사용 여부는 아직 결정되지 않았습니다. "서버에 의료 문서를 장기 보관하지 않는다"는 원칙에 따라 서버 DB를 두지 않는 안이 제시되었으나 팀 확인 전입니다. Blob 보관 기간(7일)과 리전, `/api/ask`의 처리 방식(규칙 조회 우선 여부)도 기본안 단계의 확인 대기 항목입니다.
+> **미확정:** 서버 DB 사용 여부는 아직 결정되지 않았습니다. "서버에 의료 문서를 장기 보관하지 않는다"는 원칙에 따라 서버 DB를 두지 않는 안이 제시되었으나 팀 확인 전입니다. Blob 보관 기간은 30일(논리 만료)로 정했고, 리전과 `/api/ask`의 처리 방식(규칙 조회 우선 여부)도 기본안 단계의 확인 대기 항목입니다.
 
 ---
 
@@ -275,20 +275,21 @@ data/redacted/
 
 ## 8. API 명세 (v0.1)
 
-현재 브랜치의 API입니다. 요청 필드·제한·오류 코드는 [서버 문서](server/README.md)에 정리합니다.
+현재 서버에 구현된 API 요약입니다. 입력 제한, 오류 코드, 요청 상태별 동작, `VisitPlan` 스키마는 [API 설계서](docs/waterfall/02-시스템설계/API설계서.md)에, 실행·배포 설정은 [서버 문서](server/README.md)에 있습니다. `/api/*`는 `X-API-Key` 헤더가 필요합니다.
 
 | 메서드·경로 | 입력 | 출력·상태 |
 | --- | --- | --- |
 | `GET /health` | 없음 | 서버 상태, 인증 불필요 |
-| `POST /api/documents` | multipart `files`, `document_type`(선택) | Blob 저장·OCR 분석, `pages[].ocr_input`과 처리 상태 |
+| `POST /api/documents` | multipart `files`(JPG·PNG 1~10장), `document_type`(선택) | Blob 저장·Layout OCR, 페이지별 `ocr_input`과 처리 상태 |
 | `GET /api/documents/{document_id}` | 문서 ID | 저장된 OCR 결과 |
-| `GET /api/plans/{plan_id}` | 결과 ID | 예시 `VisitPlan` 조회 |
-| `POST /api/speech/stt` | multipart `audio` (PCM WAV) | 인식 문장·엔진·처리시간. 질문 의도 해석은 별도 |
-| `POST /api/plans` | 문서 ID 목록 | 별도 Vision PR에서 연결 |
-| `POST /api/speech/tts` | JSON `text`, `rate`·`voice`(선택) | Azure 음성 mp3. 앱 연결은 별도 |
-| `POST /api/ask` | — | 후속 연결 대상 |
+| `POST /api/plans` | JSON `document_ids`(1~10개) | Vision 해석·검증 후 `VisitPlan`. 같은 요청은 결과 재사용 |
+| `GET /api/plans/{plan_id}` | 결과 ID | 저장된 `VisitPlan` (만료 시 410) |
+| `GET /api/operations/{operation_id}` | 요청 ID | 처리 상태·결과 ID·재시도 가능 여부 |
+| `POST /api/speech/tts` | JSON `text`(500자 이하), `rate`·`voice`(선택) | mp3. 앱 읽어주기에서 사용 |
+| `POST /api/speech/stt` | multipart `audio`(PCM WAV) | 인식 문장·엔진·처리시간. 앱 연결 전 |
+| `POST /api/ask` | — | 미구현(음성 질문 후속 과제) |
 
-앱은 이미지 1장씩 업로드합니다. OCR 요청의 처리 제한은 60초이며 일부 페이지 실패 시 사용 가능한 결과와 오류 상태를 함께 반환합니다.
+앱은 촬영 확인에서 앞 장과 이어진다고 선택한 사진을 한 안내문으로 묶습니다. 안내문별로 가린 사진을 업로드한 뒤 문서 ID 목록으로 방문 계획을 요청합니다. OCR 요청의 처리 제한은 60초이며 일부 페이지 실패 시 사용 가능한 결과와 오류 상태를 함께 반환합니다.
 
 ---
 
@@ -340,7 +341,7 @@ hospital-chaebi/
 │     │  ├─ add.tsx            # 일정 직접 입력
 │     │  ├─ schedule/[id].tsx  # 직접 입력한 일정 보기·지우기
 │     │  ├─ upload.tsx         # 촬영 (다른 담당)
-│     │  ├─ review.tsx, redact*.tsx  # 사진 확인·이름 가리기·보내기 전 확인 (다른 담당)
+│     │  ├─ review.tsx, redact*.tsx  # 사진 확인·개인정보 가리기·보내기 전 확인 (다른 담당)
 │     │  └─ result/[planId]/   # 안내·일정(일정표), event/[eventId] 상세 안내, read(듣기)
 │     ├─ components/           # 공통 UI (카드, 배지, 알림 등)
 │     ├─ features/             # plan(데이터 변환·일정표 구성 요소), schedule(내 일정 저장·캘린더 데이터), checklist(완료 상태), redaction(가림, 다른 담당)
@@ -387,14 +388,9 @@ npx expo start --dev-client
 
 #### 카카오톡 일정 공유 설정
 
-설정·실기기 테스트·문제 해결은 [카카오톡 일정 공유 문서](docs/kakao-share.md)에 있습니다. 요약하면 다음과 같습니다.
+문구 규칙·실기기 테스트는 [카카오톡 일정 공유 문서](docs/kakao-share.md)에 있습니다. 카카오 SDK를 쓰지 않고 휴대폰 기본 공유 창으로 보내므로 카카오 앱 키, 카카오 콘솔 번들 ID 등록, 네트워크 검사기 설정이 필요 없습니다. 일반 개발 빌드(`npm run ios:device`)에서 일정 상세 → ‘가족에게 카카오톡 공유하기’ → ‘카카오톡으로 공유하기’ → 공유 창의 카카오톡 → 테스트 대화방 순으로 보내고, 미리보기와 수신 문구를 비교합니다.
 
-1. 카카오 앱 관리자에게 네이티브 앱 키와 소개 페이지 주소를 받고, 본인 개발용 iOS 번들 ID를 카카오 콘솔에 추가해 달라고 요청합니다. 공식 번들 ID는 다른 Apple 개발자 팀에 등록되어 있어 개인 Apple ID로는 서명할 수 없으므로, `app/app.json`의 번들 ID를 로컬에서만 바꿉니다(커밋하지 않음).
-2. `app/.env.local`에 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`와 `EXPO_PUBLIC_KAKAO_SHARE_INTRO_URL`(https)을 넣습니다. 소개 URL에는 일정 식별자나 환자 정보가 들어가지 않습니다.
-3. `npx expo prebuild --platform ios` 후 `app/ios/Podfile.properties.json`의 `EX_DEV_CLIENT_NETWORK_INSPECTOR`를 `false`로 바꾸고 `pod install`, `npm run ios:device` 순으로 빌드합니다. **이 설정을 하지 않으면 개발 빌드에서 ‘카카오톡 열기’를 누를 때 앱이 꺼집니다.**
-4. 카카오톡이 설치된 iPhone에서 테스트 대화방에 공유해 미리보기와 수신 문구를 비교합니다.
-
-Android 패키지·키 해시 등록과 Android 실기기 확인은 하지 않았습니다.
+Android 실기기 확인은 하지 않았습니다.
 
 ### 브랜치·배포
 

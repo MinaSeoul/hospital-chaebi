@@ -1,38 +1,49 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { DeleteScheduleButton } from '../../../../features/schedule/DeleteScheduleButton';
+import { removeDocumentEvent, useScheduleStore } from '../../../../features/schedule/scheduleStore';
+import { LinkedGuides } from '../../../../features/plan/LinkedGuides';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText as Text } from '../../../../components/AppText';
 
+import { Badge } from '../../../../components/Badge';
+import { InfoBox, SuccessBanner } from '../../../../components/Blocks';
 import { Button } from '../../../../components/Button';
-import { Card } from '../../../../components/Card';
+import { Icon } from '../../../../components/Icon';
 import { AddToPhoneCalendar } from '../../../../features/calendar/AddToPhoneCalendar';
 import { draftFromEvent } from '../../../../features/calendar/phoneEventDraft';
 import { ShareSchedule } from '../../../../features/share/ShareSchedule';
 import { eventShareDraft } from '../../../../features/share/scheduleShareMessage';
-import { ListenButton } from '../../../../components/ListenButton';
-import { Notice } from '../../../../components/Notice';
+import { useLinkedInstructions } from '../../../../features/share/useLinkedInstructions';
+import { PlanReader } from '../../../../features/plan/PlanReader';
 import { Screen } from '../../../../components/Screen';
-import { SectionTitle } from '../../../../components/SectionTitle';
 import { useChecklist } from '../../../../features/checklist/checklistStore';
 import { useDateEdits } from '../../../../features/plan/planStore';
+import { ddayText, toPlanView } from '../../../../features/plan/viewModel';
 import { editKey } from '../../../../features/plan/planEdits';
-import { CandidatePicker } from '../../../../features/plan/CandidatePicker';
 import { DateConfirm } from '../../../../features/plan/DateConfirm';
 import { ContactsCard } from '../../../../features/plan/ContactsCard';
+import { Checklist } from '../../../../features/plan/Checklist';
+import { MustKeepBox } from '../../../../features/plan/MustKeepBox';
 import { EventHero } from '../../../../features/plan/EventHero';
 import { ReminderSettings } from '../../../../features/reminders/ReminderSettings';
-import { InstructionList } from '../../../../features/plan/InstructionList';
 import { PlanLoadState } from '../../../../features/plan/PlanLoadState';
 import { usePlanView } from '../../../../features/plan/usePlanView';
-import { colors, fontSize, lineHeight } from '../../../../theme';
+import { colors, fontSize, lineHeight, radius, spacing } from '../../../../theme';
 
 /**
- * 상세 안내 화면: 일정 한 건의 핵심 정보와 준비사항 체크리스트.
- * 꼭 지켜야 하는 안내(금식·복약·주의사항)를 먼저 보여 주고, 나머지는 그 아래에 둔다.
+ * 일정 상세 (시안 ui_06_2): 일정 카드(읽어주기 포함) → 확인 필요 → 꼭 지켜 주세요 → 준비 체크리스트
+ * → 연결된 안내문 → 직접 수정 → 알림 → 문의처. 아래에 공유·달력 저장 버튼을 고정한다.
  */
 export default function EventDetailScreen() {
-  const { planId, eventId } = useLocalSearchParams<{ planId: string; eventId: string }>();
-  const { status, view, errorMessage, retry } = usePlanView(planId);
+  const { planId, eventId, linked } = useLocalSearchParams<{ planId: string; eventId: string; linked?: string }>();
+  const [showLinked, setShowLinked] = useState(linked === '1');
+  const { status, plan, view, errorMessage, retry } = usePlanView(planId);
   const { isDone, toggleDone } = useChecklist(planId ?? '');
+  const store = useScheduleStore();
+  const registered = !store.mergedEvents.some(m => m.planId === planId && m.eventId === eventId) && store.planIds.includes(planId) && (!store.selections[planId] || store.selections[planId].includes(eventId));
   const edits = useDateEdits();
+  const linkedInstructions = useLinkedInstructions(`d:${planId}:${eventId}`);
 
   if (status !== 'ready' || !view) {
     return (
@@ -48,31 +59,44 @@ export default function EventDetailScreen() {
   if (!event) {
     return (
       <Screen>
-        <Card>
-          <Text style={styles.body}>이 일정을 찾을 수 없어요.</Text>
-        </Card>
+        <InfoBox tone="neutral" icon="event-busy" title="이 일정을 찾을 수 없어요" />
       </Screen>
     );
   }
 
+  const original = plan && edits[editKey(view.planId, event.id)] ? toPlanView(plan).events.find(e => e.id === event.id) : null;
   const phoneDraft = draftFromEvent(event, view.hospital, view.contacts);
   const important = event.instructions.filter((i) => i.important);
-  const normal = event.instructions.filter((i) => !i.important);
-  const doneCount = event.instructions.filter((i) => isDone(i.id)).length;
+  const openEdit = () => router.push(`/result/${planId}/event/${event.id}/edit`);
+  const reviewCount = event.reviewCount + view.contacts.filter(contact => contact.review.needsReview).length;
+  const openConfirm = () => router.push(`/result/${planId}/event/${eventId}/confirm`);
+  const firstTime = event.times.find(t => t.text)?.text;
 
   return (
-    <Screen footer={<AddToPhoneCalendar result={phoneDraft} />}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <ListenButton onPress={() => router.push(`/result/${planId}/read?scope=event:${event.id}`)} />
-          ),
+    <Screen footer={<>
+      <ShareSchedule
+        draft={eventShareDraft(event, view.hospital, linkedInstructions)}
+        onEdit={openConfirm}
+        preview={{
+          title: event.title,
+          hospital: view.hospital,
+          when: event.dateText ? [event.yearText, event.dateText, firstTime].filter(Boolean).join(' ') : null,
+          dday: ddayText(event.dateKey, new Date()),
+          caution: important[0]?.text ?? null,
         }}
       />
-      <EventHero event={event} hospital={view.hospital} />
+      {registered ? <AddToPhoneCalendar result={phoneDraft} /> : null}
+    </>}>
+      {showLinked ? <SuccessBanner title="준비사항을 연결했어요" onClose={() => setShowLinked(false)} /> : null}
+      <EventHero onEditTitle={openEdit} event={event} hospital={view.hospital}>
+        <PlanReader view={view} scope={`event:${event.id}`} inline />
+      </EventHero>
 
-      {event.candidateGroups.length > 0 ? (
-        <CandidatePicker planId={view.planId} eventId={event.id} groups={event.candidateGroups} />
+      {reviewCount > 0 ? (
+        <InfoBox tone="caution" icon="priority-high" title={`확인이 필요한 내용이 ${reviewCount}개 있어요`}
+          message="안내문이나 병원에 꼭 확인해 주세요">
+          <Button label="안내문에서 확인하기" icon="fact-check" variant="outline" onPress={openConfirm} />
+        </InfoBox>
       ) : null}
 
       {!event.dateKey || event.dateReview.needsReview || edits[editKey(view.planId, event.id)]?.dateKey !== undefined ? (
@@ -86,85 +110,60 @@ export default function EventDetailScreen() {
         />
       ) : null}
 
-      <ShareSchedule
-        draft={eventShareDraft(event, view.hospital)}
-        onEdit={() => router.push(`/result/${planId}/event/${event.id}/edit`)}
-      />
-      <Button label="일정 수정" variant="outline" size="large"
-        onPress={() => router.push(`/result/${planId}/event/${event.id}/edit`)} />
-      {edits[editKey(view.planId, event.id)] ? (
-        <Text style={styles.body}>직접 수정한 일정이에요. 원문 보기에는 처음 받은 안내가 표시돼요.</Text>
-      ) : null}
+      <MustKeepBox items={important.map((item) => ({ key: item.id, text: item.text, condition: item.condition }))} />
 
-      <ReminderSettings
+      {event.instructions.length === 0 ? (
+        <InfoBox tone="neutral" icon="checklist" title="이 일정에 연결된 준비사항이 없어요" />
+      ) : (
+        <Checklist items={event.instructions} isDone={isDone} onToggle={toggleDone} />
+      )}
+
+      <LinkedGuides scheduleKey={`d:${planId}:${event.id}`} />
+
+      {original ? <OriginalValues text={[original.title !== event.title ? original.title : null, original.dateText ?? '날짜 없음',
+      ...original.times.map(t => [t.label, t.text ?? '시간 없음'].join(' ')),
+      ...original.details.filter(d => d.label === '장소').map(d => d.text)].filter(Boolean).join(' · ')} /> : null}
+
+      <Button label="일정 정보 직접 수정하기" icon="edit-calendar" variant="secondary" size="large"
+        onPress={openEdit} />
+
+      {registered && <DeleteScheduleButton label="이 일정만 빼기" title={event.title}
+        when={[event.yearText, event.dateText ?? '날짜 미정', firstTime].filter(Boolean).join(' ')}
+        onDelete={() => removeDocumentEvent(view.planId, event.id, view.events.map(e => e.id))} />}
+
+      {registered && <ReminderSettings
         storeKey={`d:${planId}:${event.id}`}
         result={phoneDraft}
         route={`/result/${planId}/event/${event.id}`}
-      />
+      />}
 
-      {event.reviewCount > 0 ? (
-        <Notice
-          title={`확인이 필요한 내용이 ${event.reviewCount}개 있어요`}
-          message="표시된 항목은 원문을 확인하거나 병원에 문의해 주세요."
-        />
-      ) : null}
-
-      <View style={styles.sectionHead}>
-        <SectionTitle>준비사항</SectionTitle>
-        {event.instructions.length > 0 ? (
-          <Text style={styles.progress} accessibilityLiveRegion="polite">
-            {doneCount}/{event.instructions.length} 확인
-          </Text>
-        ) : null}
-      </View>
-
-      {event.instructions.length === 0 ? (
-        <Card>
-          <Text style={styles.body}>이 일정에 연결된 준비사항이 없어요.</Text>
-        </Card>
-      ) : (
-        <>
-          {important.length > 0 ? (
-            <>
-              <Text style={styles.group}>꼭 지켜 주세요</Text>
-              <InstructionList items={important} isDone={isDone} onToggle={toggleDone} />
-            </>
-          ) : null}
-          {normal.length > 0 ? (
-            <>
-              <Text style={styles.group}>미리 챙겨 주세요</Text>
-              <InstructionList items={normal} isDone={isDone} onToggle={toggleDone} />
-            </>
-          ) : null}
-        </>
-      )}
-
-      {view.contacts.length > 0 ? (
-        <>
-          <SectionTitle>문의처</SectionTitle>
-          <ContactsCard contacts={view.contacts} />
-        </>
-      ) : null}
+      {view.contacts.length > 0 ? <ContactsCard contacts={view.contacts} onReview={openConfirm} /> : null}
     </Screen>
+  );
+}
+
+/** 시안 ui_13_2: ‘✓ 내가 확인함’과 접어 둔 ‘원래 읽은 값 보기’ */
+function OriginalValues({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={styles.original}>
+      <View style={styles.originalTop}>
+        <Badge label="내가 확인함" icon="done" tone="success" />
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(v => !v)}
+          hitSlop={8} style={styles.originalToggle}>
+          <Text style={styles.originalToggleText}>원래 읽은 값 보기</Text>
+          <Icon name={open ? 'expand-less' : 'expand-more'} size={24} />
+        </Pressable>
+      </View>
+      {open ? <InfoBox tone="info" icon="info-outline" title="안내문에서 읽은 값" message={text} /> : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   body: { fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.text },
-  sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  progress: {
-    marginTop: 12,
-    paddingHorizontal: 4,
-    fontSize: fontSize.body,
-    lineHeight: lineHeight.body,
-    fontWeight: '600',
-    color: colors.textSub,
-  },
-  group: {
-    paddingHorizontal: 4,
-    fontSize: fontSize.body,
-    lineHeight: lineHeight.body,
-    fontWeight: '700',
-    color: colors.textSub,
-  },
+  original: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.card },
+  originalTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs },
+  originalToggle: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  originalToggleText: { fontSize: fontSize.body, fontWeight: '700', color: colors.primary },
 });
