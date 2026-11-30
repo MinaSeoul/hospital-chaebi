@@ -38,6 +38,7 @@ class DocResult:
     doc_id: str
     scope: str = ''
     usage: str = ''
+    confirm_status: str = ''      # 정답 시트의 확인 상태 (확인 / 미확인 등). 결과표를 정답 검수 구분별로 나눌 때 쓴다
     judgement: str = ''           # ok / false_rejection / wrong_in_scope / no_prediction / ''
     pred_doc_type: str = ''
     n_truth_events: int = 0
@@ -69,6 +70,7 @@ def evaluate_doc(variant: str, truth_doc: TruthDoc, pred_doc: PredDoc | None) ->
         doc_id=truth_doc.doc_id,
         scope=truth_doc.scope,
         usage=truth_doc.usage,
+        confirm_status=truth_doc.confirm_status,
         judgement=judge_doc(truth_doc.scope, pred_doc),
         pred_doc_type='' if pred_doc is None else pred_doc.doc_type,
         n_truth_events=len(truth_doc.events),

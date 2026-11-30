@@ -113,7 +113,7 @@ def main(argv=None) -> int:
     if exclusions:
         first = args.variant[0][0]
         meta['제외한 칸'] = f"{sum(1 for r in removed if r['variant'] == first)}칸 (사유와 목록: excluded_cases.csv)"
-    written = write_outputs(args.out, summaries, results, meta)
+    written = write_outputs(args.out, summaries, results, meta, removed)
     if exclusions:
         columns = ['variant', 'doc_id', 'truth_event_id', 'field', 'outcome_before', 'reason']
         with open(args.out / 'excluded_cases.csv', 'w', encoding='utf-8-sig', newline='') as handle:
@@ -134,6 +134,6 @@ def main(argv=None) -> int:
         'documents': len(selected), 'excluded': excluded, 'variants': variant_info, 'written': written,
     }
     (args.out / 'run.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
-    print(summary_markdown(summaries, meta))
+    print(summary_markdown(summaries, meta, results, removed))
     print(f'결과 파일: {args.out} (summary.md, cases.csv, errors.csv, docs.csv, run.json)')
     return 0

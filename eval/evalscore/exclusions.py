@@ -29,6 +29,9 @@ HEADERS = {
 }
 
 
+EXTRA_COLUMNS = '\0extra'  # 헤더보다 열이 많은 행의 남는 값을 담는 키
+
+
 class ExclusionError(ValueError):
     pass
 
@@ -55,9 +58,13 @@ def _pick(row: dict, names: tuple[str, ...]) -> str:
 
 def load_exclusions(path: Path) -> list[Exclusion]:
     with open(path, encoding='utf-8-sig', newline='') as handle:
-        rows = [{(k or '').strip(): v for k, v in row.items()} for row in csv.DictReader(handle)]
+        rows = [{(EXTRA_COLUMNS if k is None else (k or '').strip()): v for k, v in row.items()}
+                for row in csv.DictReader(handle)]
     result, problems = [], []
     for number, row in enumerate(rows, start=2):
+        if EXTRA_COLUMNS in row:  # 사유 안의 쉼표를 따옴표로 묶지 않으면 뒷부분이 조용히 사라진다
+            problems.append(f'{number}행: 열이 헤더보다 많습니다. 사유에 쉼표가 있으면 사유를 큰따옴표(")로 묶으세요.')
+            continue
         doc_id, event_id = _pick(row, HEADERS['doc_id']), _pick(row, HEADERS['event_id'])
         raw_field, reason = _pick(row, HEADERS['field']), _pick(row, HEADERS['reason'])
         if not doc_id and not raw_field and not reason:
