@@ -21,6 +21,7 @@ python eval/score.py --events data/eval/events.csv --docs data/eval/docs.csv `
 | `--include-unconfirmed` | 확인 상태가 확정이 아닌 문서도 채점 |
 | `--confirmed-status` | 확정으로 보는 확인 상태 값. 여러 번 지정 가능. 기본은 `확정`, `확인` (현재 평가시트는 `확인`/`미확인`을 씀) |
 | `--exclude-cases` | 정답이 불확실해 채점에서 뺄 칸의 CSV (`문서ID`, `일정ID`, `필드`, `사유`). `일정ID`·`필드`를 비우면 문서 전체·모든 필드. **사유는 필수**이고, 모든 비교군에 같은 목록을 적용한다 |
+| `--planned-variants 이름...` | 보고하기로 한 비교군 전체(예: `A B0 B C`). 이 중 `--variant`로 채점하지 않은 것을 `summary.md` 머리에 **"실행하지 않은 비교군"** 으로 적고 `run.json`에도 남긴다. A를 못 쓰게 되면 보고 범위가 B0/B/C임이 결과표에서 바로 보인다 |
 | `--allow-problems` | 정답 시트에 형식 오류가 있어도 그 문서만 빼고 채점 (기본은 오류를 보여 주고 중단) |
 
 `data/`는 git에서 제외되어 있다. 정답과 실행 결과는 그 아래에 둔다.

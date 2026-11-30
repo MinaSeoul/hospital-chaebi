@@ -52,6 +52,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help='확정으로 보는 확인 상태 값. 여러 번 지정. 기본: 확정, 확인')
     parser.add_argument('--exclude-cases', type=Path, metavar='CSV',
                         help='정답이 불확실해 채점에서 뺄 칸 목록 (문서ID, 일정ID, 필드, 사유). 모든 비교군에 같이 적용')
+    parser.add_argument('--planned-variants', nargs='+', metavar='이름',
+                        help='보고하기로 한 비교군 전체(예: A B0 B C). 이 중 --variant로 채점하지 않은 것을 결과표 머리에 '
+                             '"실행하지 않은 비교군"으로 표시한다')
     parser.add_argument('--allow-problems', action='store_true', help='정답 시트에 문제가 있어도 그 문서만 빼고 채점')
     return parser
 
@@ -110,6 +113,10 @@ def main(argv=None) -> int:
         '비교군': ', '.join(n for n, _ in args.variant),
         '용도': ', '.join(args.usage) if args.usage else '전체',
     }
+    scored = [name for name, _ in args.variant]
+    not_run = [name for name in dict.fromkeys(args.planned_variants or []) if name not in scored]
+    if not_run:
+        meta['실행하지 않은 비교군'] = ', '.join(not_run) + ' (이 결과표에는 실행한 비교군만 있다)'
     if exclusions:
         first = args.variant[0][0]
         meta['제외한 칸'] = f"{sum(1 for r in removed if r['variant'] == first)}칸 (사유와 목록: excluded_cases.csv)"
@@ -131,7 +138,8 @@ def main(argv=None) -> int:
         'exclude_cases': ({'path': str(args.exclude_cases), 'sha256': _sha256(args.exclude_cases),
                            'entries': len(exclusions), 'unused': len(unused)} if exclusions else None),
         'usage': args.usage, 'include_unconfirmed': args.include_unconfirmed, 'confirmed_statuses': list(confirmed_values),
-        'documents': len(selected), 'excluded': excluded, 'variants': variant_info, 'written': written,
+        'documents': len(selected), 'excluded': excluded, 'variants': variant_info, 'not_run_variants': not_run,
+        'written': written,
     }
     (args.out / 'run.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
     print(summary_markdown(summaries, meta, results, removed))

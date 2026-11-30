@@ -95,6 +95,17 @@ class SummaryTests(unittest.TestCase):
         # 뺀 칸은 집계에서 빠진다: B의 틀린 확정이 0이 된다
         self.assertIn('| 틀린 확정 건수 (날짜·예약 시각) | 0 | 0 |', summary)
 
+    def test_variants_that_were_not_run_are_named_at_the_top(self):
+        summary = self.run_cli('--planned-variants', 'A', 'B0', 'B', 'C')
+        head = summary.split('## 한눈에 보기')[0]
+        self.assertIn('- 실행하지 않은 비교군: A, C', head)
+        manifest = json.loads((self.root / 'out' / 'run.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['not_run_variants'], ['A', 'C'])
+
+    def test_no_not_run_line_when_everything_planned_was_scored(self):
+        self.assertNotIn('실행하지 않은 비교군', self.run_cli('--planned-variants', 'B0', 'B'))
+        self.assertNotIn('실행하지 않은 비교군', self.run_cli())
+
     def test_no_exclusion_section_without_exclusions(self):
         self.assertNotIn('채점에서 뺀 칸과 사유', self.run_cli())
 
