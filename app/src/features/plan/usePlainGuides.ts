@@ -1,13 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
-import { PLAIN_GUIDES_ENABLED, fetchPlainGuides, plainRequestItems, type PlainGuide } from '../../api/plainGuides';
+import { PLAIN_GUIDES_ENABLED, fetchPlainGuides, plainRequestItems } from '../../api/plainGuides';
 import type { VisitPlan } from '../../types/visitPlan';
-
-export type PlainStatus = 'off' | 'loading' | 'on' | 'error';
+import { PLAIN_OFF, createPlainToggle, type PlainState } from './plainToggle';
 
 export function usePlainGuides(plan: VisitPlan | null | undefined, instructionIds: readonly string[]) {
-  const [status, setStatus] = useState<PlainStatus>('off');
-  const [guides, setGuides] = useState<ReadonlyMap<string, PlainGuide> | null>(null);
+  const [state, setState] = useState<PlainState>(PLAIN_OFF);
   const idKey = instructionIds.join('|');
 
   const items = useMemo(() => {
@@ -16,22 +14,18 @@ export function usePlainGuides(plan: VisitPlan | null | undefined, instructionId
     return plainRequestItems(plan.instructions.filter((i) => wanted.has(i.instruction_id)), plan.events);
   }, [plan, idKey]);
 
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const toggle = useRef<ReturnType<typeof createPlainToggle> | null>(null);
+  if (!toggle.current) toggle.current = createPlainToggle(() => fetchPlainGuides(itemsRef.current), setState);
+
   const available = PLAIN_GUIDES_ENABLED && items.length > 0;
 
-  async function toggle() {
-    if (status === 'loading') return;
-    if (status === 'on') {
-      setStatus('off');
-      return;
-    }
-    setStatus('loading');
-    try {
-      setGuides(await fetchPlainGuides(items));
-      setStatus('on');
-    } catch {
-      setStatus('error');
-    }
-  }
-
-  return { available, status, guides: status === 'on' ? guides : null, toggle };
+  return {
+    available,
+    status: state.status,
+    guides: state.status === 'on' ? state.guides : null,
+    showEasy: toggle.current.showEasy,
+    showOriginal: toggle.current.showOriginal,
+  };
 }

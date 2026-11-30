@@ -22,9 +22,6 @@ export function PlainInstructions({
 }) {
   const plain = usePlainGuides(plan, items.map((i) => i.id));
   const easyOn = plain.status === 'on' || plain.status === 'loading';
-  const select = (wantEasy: boolean) => {
-    if (wantEasy !== easyOn) plain.toggle();
-  };
 
   if (items.length === 0) {
     return <InfoBox tone="neutral" icon="checklist" title="이 일정에 연결된 준비사항이 없어요" />;
@@ -34,10 +31,13 @@ export function PlainInstructions({
     <View style={styles.wrap}>
       {plain.available ? (
         <View style={styles.switch} accessibilityRole="tablist">
-          <ModeTab label="원문" selected={!easyOn} onPress={() => select(false)} />
+          <ModeTab label="원문" selected={!easyOn} onPress={plain.showOriginal} />
           <ModeTab label={plain.status === 'loading' ? '바꾸는 중…' : '쉬운 말'} icon="auto-fix-high"
-            selected={easyOn} disabled={plain.status === 'loading'} onPress={() => select(true)} />
+            selected={easyOn} disabled={plain.status === 'loading'} onPress={plain.showEasy} />
         </View>
+      ) : null}
+      {plain.status === 'loading' ? (
+        <Text style={styles.note}>쉬운 말로 바꾸는 중이에요. 원문을 누르면 바로 원문으로 돌아가요.</Text>
       ) : null}
       {plain.status === 'on' ? (
         <Text style={styles.note}>쉬운 말로 바꿨어요. 원문과 함께 확인해 주세요.</Text>
