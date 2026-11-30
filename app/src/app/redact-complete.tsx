@@ -4,7 +4,7 @@ import { Alert, AppState, BackHandler, Image, StyleSheet, View } from 'react-nat
 import { AppText as Text } from '../components/AppText';
 import { API_MOCK_MODE, MOCK_PLAN_ID, PlanApiError, createPlan, createPlanFromDocuments, getDocumentOcr, getOperation, sendDocumentResult, type DocumentOcrResult } from '../api/plans';
 import { listRecoveryRecords, removeRecoveryRecord, saveRecoveryRecord } from '../api/recoveryStore';
-import { MAX_USER_RETRIES, RECOVERY_MAX_AGE_MS, isOperationErrorDetail, mayUserRetry, pollOperation, recoveryMessage, type RecoveryRecord } from '../api/requestRecovery';
+import { MAX_USER_RETRIES, RECOVERY_MAX_AGE_MS, isOperationErrorDetail, mayAutoResumeAfterRunning, mayUserRetry, pollOperation, recoveryMessage, type RecoveryRecord } from '../api/requestRecovery';
 import { SendingProgress } from '../components/DocumentProcessing';
 import { Badge } from '../components/Badge';
 import { InfoBox, StatusHero } from '../components/Blocks';
@@ -199,6 +199,7 @@ export default function RedactComplete() {
             setRecovery(null);
             await openResult(planId, []);
         } catch (error) {
+            let shownError: unknown = error;
             if (error instanceof PlanApiError && activeRecovery && isOperationErrorDetail(error.detail)) {
                 activeRecovery = { ...activeRecovery, operationId: error.detail.operation_id, state: error.detail.state, errorCode: error.code };
                 if (error.status === 410) activeRecovery.expiresAt = Date.now();
@@ -235,6 +236,13 @@ export default function RedactComplete() {
                         } else if (outcome.status.state === 'persisting' && outcome.status.retryable && activeRecovery.persistingAutoRetries < 1) {
                             activeRecovery = { ...activeRecovery, persistingAutoRetries: activeRecovery.persistingAutoRetries + 1 };
                             automaticResume = activeRecovery;
+                        } else if (mayAutoResumeAfterRunning(activeRecovery, outcome.status)) {
+                            activeRecovery = { ...activeRecovery, runningAutoResumes: (activeRecovery.runningAutoResumes ?? 0) + 1 };
+                            automaticResume = activeRecovery;
+                        } else {
+                            // 처음 받은 '처리 중' 문구 대신 조회로 바뀐 상태에 맞는 문구를 보여 준다.
+                            const message = recoveryMessage(activeRecovery.errorCode ?? '', outcome.status.state);
+                            if (message) shownError = new PlanApiError(error.code, message, error.detail, error.status);
                         }
                         await saveRecoveryRecord(activeRecovery);
                         if (mounted.current) setRecovery(activeRecovery);
@@ -247,11 +255,11 @@ export default function RedactComplete() {
                             await removeRecoveryRecord(activeRecovery.id);
                             setRecovery(null);
                         }
-                        if (mounted.current) fail([outcome.error], []);
+                        shownError = outcome.error;
                     }
                 }
             }
-            if (mounted.current && !automaticResume) fail([error], []);
+            if (mounted.current && !automaticResume) fail([shownError], []);
         } finally {
             sendingRef.current = false;
             if (mounted.current) setSending(false);
