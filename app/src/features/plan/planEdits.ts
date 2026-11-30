@@ -7,10 +7,21 @@ export interface TimeEdit {
   end: string | null;
 }
 
+/** 날짜·시각·장소 말고 사용자가 고칠 수 있는 항목 */
+export type DetailFieldKey = 'department' | 'exam_name';
+
 export interface EventEdit {
+  title?: string;
   dateKey?: string;
   location?: string | null;
   times?: TimeEdit[];
+  /** 진료과·검사명을 고친 값 (null이면 비움) */
+  details?: Partial<Record<DetailFieldKey, string | null>>;
+  /**
+   * 값은 그대로 두고 ‘원문과 같아요’로 확인만 한 항목.
+   * 'date' · 'time:0' · 'location' · 'department' · 'exam_name' · 'instruction:<id>'
+   */
+  confirmed?: string[];
 }
 
 export type DateEdits = Readonly<Record<string, EventEdit>>;
@@ -20,10 +31,21 @@ export function editKey(planId: string, eventId: string): string {
 }
 
 export function validateEventEdit(edit: EventEdit, event?: VisitEvent): void {
+  if (edit.title !== undefined && (typeof edit.title !== 'string' || !edit.title.trim())) {
+    throw new Error('일정 이름을 입력해 주세요.');
+  }
   if (edit.times !== undefined && !Array.isArray(edit.times)) throw new Error('시간을 확인해 주세요.');
   if (edit.dateKey !== undefined && !validDate(edit.dateKey)) throw new Error('날짜를 확인해 주세요.');
   if (edit.location !== undefined && edit.location !== null && typeof edit.location !== 'string') {
     throw new Error('장소를 확인해 주세요.');
+  }
+  for (const [key, value] of Object.entries(edit.details ?? {})) {
+    if ((key !== 'department' && key !== 'exam_name') || (value !== null && typeof value !== 'string')) {
+      throw new Error('고친 내용을 확인해 주세요.');
+    }
+  }
+  if (edit.confirmed !== undefined && (!Array.isArray(edit.confirmed) || edit.confirmed.some(item => typeof item !== 'string'))) {
+    throw new Error('확인한 항목을 찾을 수 없어요.');
   }
   const seen = new Set<number>();
   for (const time of edit.times ?? []) {
@@ -40,6 +62,8 @@ export function mergeEventEdit(previous: EventEdit | undefined, patch: EventEdit
   for (const time of patch.times ?? []) times.set(time.index, time);
   const merged = { ...previous, ...patch };
   if (times.size) merged.times = [...times.values()].sort((a,b) => a.index - b.index);
+  if (previous?.details || patch.details) merged.details = { ...previous?.details, ...patch.details };
+  if (previous?.confirmed || patch.confirmed) merged.confirmed = [...new Set([...(previous?.confirmed ?? []), ...(patch.confirmed ?? [])])];
   return merged;
 }
 
@@ -53,12 +77,28 @@ function confirmed(source?: ExtractionMeta): ExtractionMeta {
 // 원문과 서버 결과는 보존하고, 화면·알림에 사용할 값만 덧씌운다.
 export function applyDateEdits(plan: VisitPlan, edits: DateEdits): VisitPlan {
   if (Object.keys(edits).length === 0) return plan;
+  // 준비사항 확인은 안내문 전체에 걸려 있으므로, 이 안내문의 어느 일정에서 확인했든 함께 반영한다.
+  const confirmedInstructions = new Set(plan.events.flatMap(event =>
+    (edits[editKey(plan.document_id, event.event_id)]?.confirmed ?? [])
+      .filter(item => item.startsWith('instruction:')).map(item => item.slice('instruction:'.length))));
+  const instructions = confirmedInstructions.size
+    ? plan.instructions.map(item => confirmedInstructions.has(item.instruction_id) ? { ...item, ...confirmed(item) } : item)
+    : plan.instructions;
   const events = plan.events.map(event => {
     const edit = edits[editKey(plan.document_id, event.event_id)];
     if (!edit) return event;
     const fields = { ...event.fields };
     if (edit.dateKey !== undefined) fields.date = { ...confirmed(fields.date), value: edit.dateKey };
     if (edit.location !== undefined) fields.location = { ...confirmed(fields.location), value: edit.location };
+    for (const [key, value] of Object.entries(edit.details ?? {}) as [DetailFieldKey, string | null][]) {
+      fields[key] = { ...fields[key], ...confirmed(fields[key]), value };
+    }
+    const ok = new Set(edit.confirmed ?? []);
+    if (ok.has('date') && fields.date) fields.date = { ...fields.date, ...confirmed(fields.date) };
+    for (const key of ['location', 'department', 'exam_name'] as const) {
+      const field = fields[key];
+      if (ok.has(key) && field) fields[key] = { ...field, ...confirmed(field) };
+    }
     const times = [...event.times];
     for (const time of edit.times ?? []) {
       const source = times[time.index];
@@ -67,9 +107,12 @@ export function applyDateEdits(plan: VisitPlan, edits: DateEdits): VisitPlan {
         ...confirmed(source), kind: source?.kind ?? 'appointment', start: time.start, end: time.end,
       };
     }
+    times.forEach((time, index) => {
+      if (time && ok.has(`time:${index}`)) times[index] = { ...time, ...confirmed(time) };
+    });
     return { ...event, fields, times };
   });
-  return { ...plan, events };
+  return { ...plan, events, instructions };
 }
 
 function isRealDate(year: number, month: number, day: number): boolean {

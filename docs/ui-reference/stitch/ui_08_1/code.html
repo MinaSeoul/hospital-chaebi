@@ -1,0 +1,343 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_stack" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@100..900&amp;display=swap" rel="stylesheet"><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css"><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "error": "#ba1a1a", "secondary-fixed": "#8ff6d1", "error-container": "#FFF0EF", "surface": "#ecfdf5", "warning-text": "#8A4B00", "on-secondary-fixed-variant": "#00513d", "inverse-primary": "#a2d0bf", "on-secondary": "#ffffff", "surface-container": "#e0f2ea", "secondary-container": "#8cf3ce", "on-surface": "#0f1e1a", "primary-container": "#1f4b3e", "surface-container-low": "#e6f8ef", "on-primary-container": "#8dbaa9", "accent-mint": "#7ED9B7", "on-tertiary-fixed": "#002018", "tertiary-container": "#254a3f", "tertiary-fixed": "#c3ebdc", "outline-variant": "#c0c8c3", "warning-container": "#FFF4E5", "surface-container-highest": "#d5e7de", "background-mint": "#F2FFF9", "on-tertiary": "#ffffff", "surface-container-lowest": "#ffffff", "surface-tint": "#3b6758", "text-muted": "#455C53", "surface-container-high": "#dbece4", "secondary-fixed-dim": "#72d9b6", "on-background": "#0f1e1a", "error-text": "#B3261E", "on-surface-variant": "#414845", "on-tertiary-fixed-variant": "#294e42", "primary-fixed-dim": "#a2d0bf", "tertiary": "#0c3329", "surface-variant": "d5e7de", "on-primary-fixed-variant": "#234e41", "on-error-container": "#93000a", "on-secondary-container": "#007056", "on-tertiary-container": "#91b9aa", "primary": "#033428", "on-primary-fixed": "#002118", "outline": "#717975", "inverse-surface": "#24332e", "surface-bright": "#ecfdf5", "outline-border": "#71877D", "background": "#ecfdf5", "surface-dim": "#cdded6", "on-secondary-fixed": "#002117", "secondary": "#006c52", "on-primary": "#ffffff", "tertiary-fixed-dim": "#a7cfc0", "primary-fixed": "#beedda", "surface-card": "#FFFFFF", "on-error": "#ffffff", "inverse-on-surface": "#e3f5ed" }, borderRadius: { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, spacing: { "margin": "1.5rem", "space-lg": "1.5rem", "margin-sm": "1rem", "space-xl": "2rem", "space-md": "1rem", "space-xs": "0.5rem", "gutter": "1rem", "space-sm": "0.75rem" }, fontFamily: { "label-lg": ["Pretendard"], "title-md": ["Pretendard"], "headline-lg": ["Pretendard"], "body-lg": ["Pretendard"], "headline-md": ["Pretendard"], "label-md": ["Pretendard"] }, fontSize: { "label-lg": ["20px", { "lineHeight": "28px", "fontWeight": "700" }], "title-md": ["22px", { "lineHeight": "32px", "fontWeight": "700" }], "headline-lg": ["30px", { "lineHeight": "42px", "fontWeight": "700" }], "body-lg": ["18px", { "lineHeight": "29px", "fontWeight": "500" }], "headline-md": ["24px", { "lineHeight": "34px", "fontWeight": "700" }], "label-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }] } } } };</script><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style></head><body class="bg-surface font-body-lg text-body-lg text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/80 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-space-md flex items-center justify-between"><button aria-label="이전 화면으로 돌아가기" class="min-h-[44px] min-w-[44px] px-space-xs flex items-center gap-1 text-on-surface hover:text-primary transition-colors focus:outline-none" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[26px]">arrow_back_ios_new</span><span class="font-label-md text-label-md">뒤로</span></button><h1 class="font-title-md text-title-md text-on-surface text-center flex-1 truncate px-space-xs tracking-tight">새 일정 등록</h1><div class="min-w-[44px] flex items-center justify-end"><div aria-label="사용자 프로필" class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-safe bg-surface px-margin"><style>* { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif; } input, textarea, select, button { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif !important; } .material-symbols-outlined { font-family: 'Material Symbols Outlined' !important; }</style><div class="flex flex-col w-full pb-36">
+<!-- Top Reassuring Intro Card -->
+<section class="w-full bg-surface-card rounded-full p-5 shadow-sm mb-space-md relative overflow-hidden">
+<div class="flex items-start justify-between gap-space-xs mb-space-xs">
+<div class="flex items-center gap-2">
+<span aria-hidden="true" class="w-2.5 h-2.5 rounded-full bg-secondary animate-pulse"></span>
+<span class="font-headline-md text-headline-md text-on-surface">직접 다녀올 병원 일정을 입력해 주세요</span>
+</div>
+</div>
+<div class="flex items-center justify-between gap-space-sm mt-1">
+<p class="font-body-lg text-body-lg text-text-muted flex-1">종이 안내문이 없어도 날짜와 장소를 등록해 두면 잊지 않고 챙겨드려요</p>
+<span class="inline-flex items-center px-3 py-1.5 rounded-full bg-secondary-container text-on-secondary-container font-label-md text-label-md shrink-0">
+        직접 등록
+      </span>
+</div>
+</section>
+<!-- Interactive Form Area -->
+<form class="flex flex-col gap-space-md w-full" id="schedule-register-form" onsubmit="event.preventDefault()">
+<!-- Field 1: Visiting Hospital -->
+<div class="w-full bg-surface-card rounded-full p-5 shadow-sm flex flex-col gap-2">
+<label class="font-label-lg text-label-lg text-on-surface flex items-center gap-1.5" for="hospital-input">
+<span aria-hidden="true" class="text-[22px]">🏥</span>
+<span>방문 병원</span>
+<span class="text-error font-bold" title="필수 입력 항목">*</span>
+</label>
+<div class="relative w-full">
+<input class="w-full min-h-[56px] px-4 rounded-xl bg-surface-container-low text-on-surface font-body-lg text-body-lg placeholder:text-text-muted/70 focus:bg-surface-card focus:outline-none transition-colors" id="hospital-input" placeholder="예: 서울대학교병원, 분당서울대병원" type="text">
+</div>
+<p class="font-label-md text-label-md text-text-muted flex items-center gap-1">
+<span class="material-symbols-outlined text-[18px]">info</span>
+<span>진료받으실 병원의 이름을 적어주세요</span>
+</p>
+</div>
+<!-- Field 2: Treatment / Test Name -->
+<div class="w-full bg-surface-card rounded-full p-5 shadow-sm flex flex-col gap-2">
+<label class="font-label-lg text-label-lg text-on-surface flex items-center gap-1.5" for="treatment-input">
+<span aria-hidden="true" class="text-[22px]">📋</span>
+<span>진료 또는 검사 이름</span>
+<span class="text-error font-bold" title="필수 입력 항목">*</span>
+</label>
+<div class="relative w-full">
+<input class="w-full min-h-[56px] px-4 rounded-xl bg-surface-container-low text-on-surface font-body-lg text-body-lg placeholder:text-text-muted/70 focus:bg-surface-card focus:outline-none transition-colors" id="treatment-input" placeholder="예: 정기 진료, 혈액 검사, 내시경" type="text">
+</div>
+<!-- Quick Chips -->
+<div aria-label="추천 진료 및 검사 항목" class="flex items-center gap-2 pt-1 overflow-x-auto pb-1" role="group">
+<button class="min-h-[44px] px-4 py-2 rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-secondary-container hover:text-on-secondary-container transition-colors shrink-0 flex items-center gap-1" onclick="fillChipValue('treatment-input', '정기 진료')" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>정기 진료</span>
+</button>
+<button class="min-h-[44px] px-4 py-2 rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-secondary-container hover:text-on-secondary-container transition-colors shrink-0 flex items-center gap-1" onclick="fillChipValue('treatment-input', '혈액 검사')" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>혈액 검사</span>
+</button>
+<button class="min-h-[44px] px-4 py-2 rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-secondary-container hover:text-on-secondary-container transition-colors shrink-0 flex items-center gap-1" onclick="fillChipValue('treatment-input', 'CT·MRI')" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>CT·MRI</span>
+</button>
+<button class="min-h-[44px] px-4 py-2 rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-secondary-container hover:text-on-secondary-container transition-colors shrink-0 flex items-center gap-1" onclick="fillChipValue('treatment-input', '물리치료')" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>물리치료</span>
+</button>
+</div>
+</div>
+<!-- Field 3: Visiting Date -->
+<div class="w-full bg-surface-card rounded-full p-5 shadow-sm flex flex-col gap-2">
+<label class="font-label-lg text-label-lg text-on-surface flex items-center gap-1.5">
+<span aria-hidden="true" class="text-[22px]">📅</span>
+<span>방문 날짜</span>
+<span class="text-error font-bold" title="필수 입력 항목">*</span>
+</label>
+<div class="relative w-full">
+<button aria-label="방문 날짜 선택창 열기" class="w-full min-h-[56px] px-4 rounded-xl bg-surface-container-low text-left font-body-lg text-body-lg flex items-center justify-between text-on-surface hover:bg-surface-container transition-colors" id="date-picker-button" onclick="openNativeCalendar()" type="button">
+<span class="text-text-muted/70" id="date-display-text">날짜를 선택해 주세요</span>
+<span class="material-symbols-outlined text-primary text-[26px]">calendar_month</span>
+</button>
+<input class="sr-only" id="real-date-input" onchange="updateDateDisplay(this.value)" type="date">
+</div>
+<!-- Quick Date Selectors -->
+<div aria-label="빠른 날짜 선택" class="grid grid-cols-4 gap-2 pt-1" role="group">
+<button class="min-h-[48px] py-2 px-1 rounded-xl bg-surface-container text-on-surface font-label-md text-label-md hover:bg-secondary-container text-center transition-colors" onclick="setRelativeDate(0, '오늘')" type="button">
+          오늘
+        </button>
+<button class="min-h-[48px] py-2 px-1 rounded-xl bg-surface-container text-on-surface font-label-md text-label-md hover:bg-secondary-container text-center transition-colors" onclick="setRelativeDate(1, '내일')" type="button">
+          내일
+        </button>
+<button class="min-h-[48px] py-2 px-1 rounded-xl bg-surface-container text-on-surface font-label-md text-label-md hover:bg-secondary-container text-center transition-colors" onclick="setThisWeekDate()" type="button">
+          이번 주
+        </button>
+<button class="min-h-[48px] py-2 px-1 rounded-xl bg-primary-fixed text-on-primary-fixed font-label-md text-label-md text-center transition-colors flex items-center justify-center gap-0.5" onclick="openNativeCalendar()" type="button">
+<span class="material-symbols-outlined text-[18px]">event</span>
+<span>달력</span>
+</button>
+</div>
+</div>
+<!-- Field 4: Visiting Time -->
+<div class="w-full bg-surface-card rounded-full p-5 shadow-sm flex flex-col gap-3">
+<label class="font-label-lg text-label-lg text-on-surface flex items-center gap-1.5">
+<span aria-hidden="true" class="text-[22px]">⏰</span>
+<span>방문 시간</span>
+<span class="text-error font-bold" title="필수 입력 항목">*</span>
+</label>
+<!-- AM / PM Segment Buttons -->
+<div aria-label="오전 오후 선택" class="grid grid-cols-2 gap-2 bg-surface-container p-1 rounded-xl" role="radiogroup">
+<button aria-checked="true" class="min-h-[48px] rounded-lg font-label-lg text-label-lg transition-all flex items-center justify-center gap-1.5 bg-primary-container text-on-primary shadow-sm" id="btn-ampm-am" onclick="toggleAmPm('AM')" role="radio" type="button">
+<span class="material-symbols-outlined text-[20px]">wb_sunny</span>
+<span>오전</span>
+</button>
+<button aria-checked="false" class="min-h-[48px] rounded-lg font-label-lg text-label-lg transition-all flex items-center justify-center gap-1.5 bg-transparent text-text-muted hover:text-on-surface" id="btn-ampm-pm" onclick="toggleAmPm('PM')" role="radio" type="button">
+<span class="material-symbols-outlined text-[20px]">bedtime</span>
+<span>오후</span>
+</button>
+</div>
+<!-- Time Pickers (Hour / Minute) -->
+<div class="grid grid-cols-2 gap-3">
+<div class="flex flex-col gap-1">
+<label class="font-label-md text-label-md text-text-muted" for="select-hour">시 선택</label>
+<div class="relative">
+<select class="w-full min-h-[56px] px-4 pr-10 rounded-xl bg-surface-container-low text-on-surface font-title-md text-title-md appearance-none focus:outline-none focus:bg-surface-card" id="select-hour">
+<option disabled="" selected="" value="">시간 선택</option>
+<option value="09">09시</option>
+<option value="10">10시</option>
+<option value="11">11시</option>
+<option value="01">01시</option>
+<option value="02">02시</option>
+<option value="03">03시</option>
+<option value="04">04시</option>
+<option value="05">05시</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted">expand_more</span>
+</div>
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-label-md text-label-md text-text-muted" for="select-minute">분 선택</label>
+<div class="relative">
+<select class="w-full min-h-[56px] px-4 pr-10 rounded-xl bg-surface-container-low text-on-surface font-title-md text-title-md appearance-none focus:outline-none focus:bg-surface-card" id="select-minute">
+<option disabled="" selected="" value="">분 선택</option>
+<option value="00">00분</option>
+<option value="10">10분</option>
+<option value="15">15분</option>
+<option value="20">20분</option>
+<option value="30">30분</option>
+<option value="40">40분</option>
+<option value="45">45분</option>
+<option value="50">50분</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted">expand_more</span>
+</div>
+</div>
+</div>
+<p class="font-label-md text-label-md text-text-muted flex items-center gap-1">
+<span class="material-symbols-outlined text-[18px]">schedule</span>
+<span>병원 예약 시간을 정확하게 맞춰주세요</span>
+</p>
+</div>
+<!-- Field 5: Location in Hospital (Optional) -->
+<div class="w-full bg-surface-card rounded-full p-5 shadow-sm flex flex-col gap-2">
+<label class="font-label-lg text-label-lg text-on-surface flex items-center gap-1.5" for="location-input">
+<span aria-hidden="true" class="text-[22px]">📍</span>
+<span>진료·검사 장소</span>
+<span class="text-text-muted font-normal text-[16px]">(선택)</span>
+</label>
+<div class="relative w-full">
+<input class="w-full min-h-[56px] px-4 rounded-xl bg-surface-container-low text-on-surface font-body-lg text-body-lg placeholder:text-text-muted/70 focus:bg-surface-card focus:outline-none transition-colors" id="location-input" placeholder="예: 본관 2층 심장내과, 1동 1층 채혈실" type="text">
+</div>
+<p class="font-label-md text-label-md text-text-muted flex items-center gap-1">
+<span class="material-symbols-outlined text-[18px]">pin_drop</span>
+<span>동 번호와 층수를 함께 적으시면 당일 길 찾기가 수월해요</span>
+</p>
+</div>
+<!-- Field 6: Doctor / Department (Optional) -->
+<div class="w-full bg-surface-card rounded-full p-5 shadow-sm flex flex-col gap-2">
+<label class="font-label-lg text-label-lg text-on-surface flex items-center gap-1.5" for="doctor-input">
+<span aria-hidden="true" class="text-[22px]">👨‍⚕️</span>
+<span>담당 의사 또는 진료과</span>
+<span class="text-text-muted font-normal text-[16px]">(선택)</span>
+</label>
+<div class="relative w-full">
+<input class="w-full min-h-[56px] px-4 rounded-xl bg-surface-container-low text-on-surface font-body-lg text-body-lg placeholder:text-text-muted/70 focus:bg-surface-card focus:outline-none transition-colors" id="doctor-input" placeholder="예: 김영수 교수, 순환기내과" type="text">
+</div>
+</div>
+<!-- Field 7: Notes & Preparations (Optional) -->
+<div class="w-full bg-surface-card rounded-full p-5 shadow-sm flex flex-col gap-3">
+<label class="font-label-lg text-label-lg text-on-surface flex items-center gap-1.5" for="precaution-input">
+<span aria-hidden="true" class="text-[22px]">⚠️</span>
+<span>꼭 지켜야 할 준비사항</span>
+<span class="text-text-muted font-normal text-[16px]">(선택)</span>
+</label>
+<textarea class="w-full p-4 rounded-xl bg-surface-container-low text-on-surface font-body-lg text-body-lg placeholder:text-text-muted/70 focus:bg-surface-card focus:outline-none transition-colors resize-none" id="precaution-input" placeholder="예: 전날 밤 10시 이후 금식, 복용 중인 약 처방전 지참" rows="3"></textarea>
+<!-- Quick Note Chips -->
+<div aria-label="준비사항 자주 쓰는 문구" class="flex items-center gap-2 overflow-x-auto pb-1" role="group">
+<button class="min-h-[44px] px-4 py-2 rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-secondary-container hover:text-on-secondary-container transition-colors shrink-0 flex items-center gap-1" onclick="appendPrecaution('전날 밤 금식')" type="button">
+<span class="material-symbols-outlined text-[18px]">add_circle</span>
+<span>전날 밤 금식</span>
+</button>
+<button class="min-h-[44px] px-4 py-2 rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-secondary-container hover:text-on-secondary-container transition-colors shrink-0 flex items-center gap-1" onclick="appendPrecaution('혈압약 복용')" type="button">
+<span class="material-symbols-outlined text-[18px]">add_circle</span>
+<span>혈압약 복용</span>
+</button>
+<button class="min-h-[44px] px-4 py-2 rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-secondary-container hover:text-on-secondary-container transition-colors shrink-0 flex items-center gap-1" onclick="appendPrecaution('신분증 지참')" type="button">
+<span class="material-symbols-outlined text-[18px]">add_circle</span>
+<span>신분증 지참</span>
+</button>
+</div>
+<!-- Highlight Option Checkbox -->
+<label class="flex items-center gap-3 p-3 rounded-xl bg-warning-container text-warning-text cursor-pointer select-none">
+<input checked="" class="w-6 h-6 rounded accent-primary cursor-pointer shrink-0" id="pin-warning-checkbox" type="checkbox">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md font-bold">홈 화면에 주의사항 강조해서 띄우기</span>
+<span class="font-label-md text-label-md opacity-90">당일 출발 전 잊지 않도록 큰 글씨 알림판으로 띄워드려요</span>
+</div>
+</label>
+</div>
+</form>
+<!-- Persistent Bottom Action Area -->
+<div class="fixed bottom-0 inset-x-0 bg-surface/95 backdrop-blur-md px-margin py-3 pb-safe shadow-[0_-4px_16px_rgba(24,39,34,0.06)] z-40 flex flex-col gap-2 max-w-lg mx-auto">
+<button aria-label="새 일정 저장하기" class="w-full min-h-[56px] rounded-full bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 active:scale-[0.99] transition-transform shadow-md" onclick="handleSaveSchedule()" type="button">
+<span class="material-symbols-outlined text-[24px]">save</span>
+<span>새 일정 저장하기</span>
+</button>
+<button aria-label="일정 등록 취소하고 이전 화면으로 돌아가기" class="w-full min-h-[48px] rounded-full bg-surface-container text-on-surface font-body-lg text-body-lg flex items-center justify-center active:scale-[0.99] transition-transform" onclick="history.back()" type="button">
+<span>등록 취소하고 돌아가기</span>
+</button>
+</div>
+<div class="hidden fixed top-20 inset-x-4 mx-auto max-w-sm bg-primary text-on-primary p-4 rounded-xl shadow-xl z-50 flex items-center gap-3 animate-bounce" id="save-toast">
+<span class="material-symbols-outlined text-secondary-fixed text-[28px]">check_circle</span>
+<span class="font-label-md text-label-md">새 일정이 든든하게 등록되었습니다</span>
+</div>
+</div>
+<script>
+  function fillChipValue(inputId, value) {
+    const el = document.getElementById(inputId);
+    if (el) {
+      el.value = value;
+      el.focus();
+    }
+  }
+
+  function openNativeCalendar() {
+    const dateInput = document.getElementById('real-date-input');
+    if (dateInput) {
+      if (typeof dateInput.showPicker === 'function') {
+        dateInput.showPicker();
+      } else {
+        dateInput.focus();
+      }
+    }
+  }
+
+  function updateDateDisplay(val) {
+    const display = document.getElementById('date-display-text');
+    if (!val) return;
+    const parts = val.split('-');
+    if (parts.length === 3) {
+      display.textContent = `${parts[0]}년 ${parseInt(parts[1], 10)}월 ${parseInt(parts[2], 10)}일`;
+      display.classList.remove('text-text-muted/70');
+      display.classList.add('text-on-surface', 'font-bold');
+    }
+  }
+
+  function setRelativeDate(offsetDays, label) {
+    const today = new Date();
+    today.setDate(today.getDate() + offsetDays);
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    const val = `${yyyy}-${mm}-${dd}`;
+    const realInput = document.getElementById('real-date-input');
+    if (realInput) {
+      realInput.value = val;
+    }
+    const display = document.getElementById('date-display-text');
+    display.textContent = `${label} (${yyyy}년 ${today.getMonth() + 1}월 ${today.getDate()}일)`;
+    display.classList.remove('text-text-muted/70');
+    display.classList.add('text-on-surface', 'font-bold');
+  }
+
+  function setThisWeekDate() {
+    const today = new Date();
+    const dayOfWeek = today.getDay();
+    const daysUntilFriday = 5 - dayOfWeek >= 0 ? 5 - dayOfWeek : 2;
+    today.setDate(today.getDate() + daysUntilFriday);
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    const val = `${yyyy}-${mm}-${dd}`;
+    const realInput = document.getElementById('real-date-input');
+    if (realInput) {
+      realInput.value = val;
+    }
+    const display = document.getElementById('date-display-text');
+    display.textContent = `이번 주 금요일 (${yyyy}년 ${today.getMonth() + 1}월 ${today.getDate()}일)`;
+    display.classList.remove('text-text-muted/70');
+    display.classList.add('text-on-surface', 'font-bold');
+  }
+
+  function toggleAmPm(type) {
+    const amBtn = document.getElementById('btn-ampm-am');
+    const pmBtn = document.getElementById('btn-ampm-pm');
+    if (type === 'AM') {
+      amBtn.className = "min-h-[48px] rounded-lg font-label-lg text-label-lg transition-all flex items-center justify-center gap-1.5 bg-primary-container text-on-primary shadow-sm";
+      amBtn.setAttribute('aria-checked', 'true');
+      pmBtn.className = "min-h-[48px] rounded-lg font-label-lg text-label-lg transition-all flex items-center justify-center gap-1.5 bg-transparent text-text-muted hover:text-on-surface";
+      pmBtn.setAttribute('aria-checked', 'false');
+    } else {
+      pmBtn.className = "min-h-[48px] rounded-lg font-label-lg text-label-lg transition-all flex items-center justify-center gap-1.5 bg-primary-container text-on-primary shadow-sm";
+      pmBtn.setAttribute('aria-checked', 'true');
+      amBtn.className = "min-h-[48px] rounded-lg font-label-lg text-label-lg transition-all flex items-center justify-center gap-1.5 bg-transparent text-text-muted hover:text-on-surface";
+      amBtn.setAttribute('aria-checked', 'false');
+    }
+  }
+
+  function appendPrecaution(text) {
+    const textarea = document.getElementById('precaution-input');
+    if (!textarea) return;
+    if (textarea.value.trim() === '') {
+      textarea.value = text;
+    } else if (!textarea.value.includes(text)) {
+      textarea.value += ', ' + text;
+    }
+    textarea.focus();
+  }
+
+  function handleSaveSchedule() {
+    const hospital = document.getElementById('hospital-input').value.trim();
+    const treatment = document.getElementById('treatment-input').value.trim();
+    if (!hospital || !treatment) {
+      alert('방문 병원과 진료 이름을 입력해 주세요');
+      return;
+    }
+    const toast = document.getElementById('save-toast');
+    if (toast) {
+      toast.classList.remove('hidden');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+        history.back();
+      }, 1500);
+    }
+  }
+</script></main>
+
+</body></html>

@@ -7,6 +7,8 @@ policy. Losing *all* journal and result data destroys deduplication evidence.
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
+import math
+import logging
 import re
 from uuid import uuid4
 
@@ -15,6 +17,7 @@ from azure.core.exceptions import AzureError, ResourceExistsError, ResourceModif
 from azure.storage.blob import ContentSettings
 
 LEASE_SECONDS = 180
+logger = logging.getLogger(__name__)
 # 결과·체크포인트·가림 이미지의 보관 기간. 예약이 보통 2~4주 뒤라 방문 전까지 원문을 다시 볼 수 있게 30일로 둔다.
 RESULT_RETENTION_SECONDS = 30 * 24 * 60 * 60
 _ID = re.compile(r'^(ocr|plan)_[0-9a-f]{64}$')
@@ -29,10 +32,17 @@ def stamp(value=None):
 
 
 class OperationError(RuntimeError):
-    def __init__(self, status_code, code, operation_id, state, retryable=False):
+    def __init__(self, status_code, code, operation_id, state, retryable=False, retry_after_seconds=0):
         super().__init__(code)
         self.status_code, self.code = status_code, code
         self.operation_id, self.state, self.retryable = operation_id, state, retryable
+        self.retry_after_seconds = retry_after_seconds
+
+
+def retry_delay_seconds(record) -> int:
+    if not record or record.get('state') != 'retryable' or not record.get('retry_not_before'):
+        return 0
+    return max(0, math.ceil((datetime.fromisoformat(record['retry_not_before']) - now()).total_seconds()))
 
 
 def _read(container, name):
@@ -146,7 +156,8 @@ class Claim:
                         **({'result_policy': result_policy} if result_policy else {}))
 
     def reject(self, code):
-        self.transition('rejected', error_code=code, lease_until=stamp())
+        self.transition('rejected', error_code=code, lease_until=stamp(),
+                        rejection_source='hospital_validation')
 
     def complete(self):
         self.transition('completed')
@@ -155,14 +166,16 @@ class Claim:
         record, _ = _read(self.container, self.name)
         return int((record or {}).get('failed_attempts', 0))
 
-    def release_for_retry(self, error_code):
+    def release_for_retry(self, error_code, *, retry_after_seconds=0):
         """The provider answered with a known transient failure (no result to keep).
 
         Only failed pages are retried later; successful pages are kept in a
         checkpoint by the caller, so a retry never pays for them again.
         """
         self.transition('retryable', lease_until=stamp(), safe_retry_after_intent=True,
-                        failed_attempts=self.failed_attempts() + 1, error_code=error_code)
+                        failed_attempts=self.failed_attempts() + 1, error_code=error_code,
+                        retry_not_before=stamp(now() + timedelta(seconds=retry_after_seconds))
+                            if retry_after_seconds else None)
 
     def failed(self):
         # Storage failure while writing this transition is safe: a stale calling
@@ -190,6 +203,10 @@ def acquire(container, kind, digest, result_id, read_result, publish_result, leg
             code = record.get('error_code')
             if code not in {'hospital_mismatch', 'hospital_unconfirmed'}:
                 raise OperationError(422, 'operation_record_invalid', operation_id, 'uncertain')
+            source = record.get('rejection_source')
+            source = source if isinstance(source, str) and source in {'hospital_validation', 'unverified_stored_result'} else 'legacy_unknown'
+            logger.warning('Hospital merge rejection reused operation=%s code=%s source=%s',
+                           operation_id, code, source)
             raise OperationError(422, code, operation_id, 'rejected')
         if record and record.get('expires_at') and datetime.fromisoformat(record['expires_at']) <= now():
             raise OperationError(410, 'analysis_expired', operation_id, 'expired')
@@ -205,11 +222,15 @@ def acquire(container, kind, digest, result_id, read_result, publish_result, leg
                     'version': 1, 'operation_id': operation_id, 'result_id': result_id,
                     'owner': None, 'created_at': stamp(),
                 }
-                rejected.update(state='rejected', error_code='hospital_unconfirmed', updated_at=stamp())
+                rejected.update(state='rejected', error_code='hospital_unconfirmed', updated_at=stamp(),
+                                rejection_source='unverified_stored_result')
                 try:
                     _write(container, name, rejected, etag)
                 except (ResourceExistsError, ResourceModifiedError):
                     continue
+                logger.warning('Hospital merge blocked unverified stored result operation=%s '
+                               'stored_result=%s staged_result=%s',
+                               operation_id, result is not None, staged is not None)
                 raise OperationError(422, 'hospital_unconfirmed', operation_id, 'rejected')
         if result is not None:
             if record is None:
@@ -268,6 +289,10 @@ def acquire(container, kind, digest, result_id, read_result, publish_result, leg
             return Claim(container, operation_id, result_id, None, result)
         if record:
             state = record['state']
+            delay = retry_delay_seconds(record)
+            if delay:
+                raise OperationError(409, 'analysis_in_progress', operation_id, 'preparing',
+                                     retry_after_seconds=delay)
             if state in {'completed', 'persisting', 'expired'}:
                 raise OperationError(410, 'analysis_result_missing', operation_id, 'expired')
             if state == 'uncertain':
@@ -331,8 +356,12 @@ def get_status(operation_id):
     state = record['state']
     if record.get('expires_at') and datetime.fromisoformat(record['expires_at']) <= now():
         state = 'expired'
+    elif retry_delay_seconds(record):
+        # Existing apps poll preparing/calling and do not consume user retries.
+        state = 'preparing'
     elif state in {'preparing', 'calling'} and datetime.fromisoformat(record['lease_until']) <= now():
         state = 'retryable' if state == 'preparing' else 'uncertain'
+    delay = retry_delay_seconds(record) if state == 'preparing' else 0
     return {key: record.get(key) for key in ('operation_id', 'result_id', 'created_at', 'updated_at', 'expires_at')} | {
         'state': state, 'retryable': state in {'retryable', 'persisting'}, 'requires_reconciliation': state == 'uncertain',
-    }
+    } | ({'retry_after_seconds': delay, 'retry_not_before': record['retry_not_before']} if delay else {})

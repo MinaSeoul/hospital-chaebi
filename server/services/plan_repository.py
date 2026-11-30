@@ -46,7 +46,7 @@ def _results_container():
     ).get_container_client(RESULTS_CONTAINER)
 
 
-def claim_plan_request(document_ids: list[str]):
+def claim_plan_request(document_ids: list[str], device_hash: str | None = None):
     from .operations import acquire
     from .plan_builder import HOSPITAL_MERGE_POLICY
     from .vision import OUTPUT_SCHEMA, SYSTEM_PROMPT, deployment_name
@@ -58,6 +58,8 @@ def claim_plan_request(document_ids: list[str]):
     }, sort_keys=True, ensure_ascii=False).encode('utf-8')
     digest = hashlib.sha256(identity).hexdigest()
     plan_id = str(UUID(bytes=bytes.fromhex(digest)[:16], version=4))
+    from .device_access import bind_result_owner
+    bind_result_owner(_results_container(), 'plan', plan_id, device_hash)
     def read():
         try:
             return get_plan(plan_id)

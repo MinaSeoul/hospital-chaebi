@@ -1,0 +1,134 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_stack" name="shell-type"><link as="style" crossorigin="" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@100..900&amp;display=swap" rel="stylesheet"><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "error": "#ba1a1a", "secondary": "#006c52", "on-secondary": "#ffffff", "outline-variant": "#c0c8c3", "surface-container-lowest": "#ffffff", "primary-fixed": "#beedda", "outline": "#717975", "on-primary-container": "#8dbaa9", "on-error-container": "#93000a", "secondary-container": "#8cf3ce", "surface-container-highest": "#d5e7de", "on-surface": "#0f1e1a", "on-error": "#ffffff", "on-tertiary-container": "#91b9aa", "on-secondary-fixed-variant": "#00513d", "inverse-on-surface": "#e3f5ed", "surface-variant": "#d5e7de", "on-primary-fixed-variant": "#234e41", "on-primary": "#ffffff", "error-container": "#ffdad6", "surface-dim": "#cdded6", "tertiary-fixed-dim": "#a7cfc0", "secondary-fixed-dim": "#72d9b6", "inverse-surface": "#24332e", "on-surface-variant": "#414845", "on-tertiary-fixed-variant": "#294e42", "surface-tint": "#3b6758", "surface-container": "#e0f2ea", "background": "#ecfdf5", "surface-container-low": "#e6f8ef", "primary-fixed-dim": "#a2d0bf", "secondary-fixed": "#8ff6d1", "on-tertiary": "#ffffff", "primary": "#033428", "surface-container-high": "#dbece4", "on-tertiary-fixed": "#002018", "tertiary-container": "#254a3f", "surface": "#ecfdf5", "surface-bright": "#ecfdf5", "on-secondary-fixed": "#002117", "on-background": "#0f1e1a", "tertiary-fixed": "#c3ebdc", "primary-container": "#1f4b3e", "on-secondary-container": "#007056", "inverse-primary": "#a2d0bf", "tertiary": "#0c3329", "on-primary-fixed": "#002118" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "gutter": "24px", "space-lg": "24px", "margin": "24px", "space-xl": "32px", "space-sm": "12px", "space-xs": "8px", "space-md": "16px" }, fontFamily: { "headline-lg": ["Pretendard"], "label-lg": ["Pretendard"], "title-md": ["Pretendard"], "body-lg": ["Pretendard"], "label-md": ["Pretendard"], "headline-md": ["Pretendard"] }, fontSize: { "headline-lg": ["30px", { lineHeight: "1.4", fontWeight: "700" }], "label-lg": ["20px", { lineHeight: "1.4", fontWeight: "700" }], "title-md": ["22px", { lineHeight: "1.45", fontWeight: "700" }], "body-lg": ["18px", { lineHeight: "1.6", fontWeight: "500" }], "label-md": ["16px", { lineHeight: "1.5", fontWeight: "600" }], "headline-md": ["24px", { lineHeight: "1.4", fontWeight: "700" }] } } } }</script><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;font-family:'Pretendard',sans-serif;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface font-body-lg text-body-lg text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-gutter flex items-center justify-between"><div class="flex items-center gap-space-xs"><button aria-label="뒤로 가기" class="w-12 h-12 -ml-2 flex items-center justify-center text-on-surface rounded-full hover:bg-surface-container-high active:bg-surface-container transition-colors" onclick="history.back()"><span class="material-symbols-outlined text-[28px]">arrow_back</span></button><h1 class="text-title-md font-title-md text-on-surface truncate">일정 상세</h1></div></div></header><main class="flex flex-col relative w-full pt-16 pb-safe bg-surface px-gutter flex-1"><div class="flex flex-col w-full pb-36">
+<!-- 연결 완료 알림 플로팅 토스트 -->
+
+<!-- 일정 요약 헤더 카드 -->
+<aside aria-live="polite" class="mt-space-md flex items-center justify-between px-space-md py-3 bg-surface-container rounded-xl shadow-sm text-primary transition-all" id="connection-toast"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[22px]">check_circle</span><span class="font-label-md text-primary">준비사항을 연결했어요</span></div><button aria-label="닫기" class="w-7 h-7 flex items-center justify-center text-outline hover:text-on-surface rounded-full transition-colors" onclick="dismissToast()" type="button"><span class="material-symbols-outlined text-[18px]">close</span></button></aside><section class="mt-space-md flex flex-col bg-surface-container-lowest rounded-xl p-space-md shadow-sm"><div class="flex items-center justify-between mb-space-xs"><span class="inline-flex items-center gap-1 px-3 py-1 bg-surface-container rounded-full text-secondary font-label-md text-label-md"><span class="w-2 h-2 rounded-full bg-secondary"></span>D-3 예정</span></div><h2 class="font-headline-lg text-headline-lg text-on-surface tracking-tight mt-1">MRI 검사</h2><p class="font-title-md text-title-md text-secondary mt-1">3월 18일 (수) 오후 2:00</p><div class="flex items-start gap-1.5 mt-space-xs text-on-surface-variant"><span class="material-symbols-outlined text-[22px] text-outline shrink-0 mt-0.5">location_on</span><p class="font-body-lg text-body-lg text-on-surface-variant leading-snug">한빛대학병원 영상의학과</p></div><button class="mt-space-md w-full min-h-[52px] bg-surface-container hover:bg-surface-container-high active:bg-surface-dim text-primary font-label-lg text-label-lg rounded-lg flex items-center justify-center gap-space-xs transition-colors" onclick="playAudioGuidance()" type="button"><span class="material-symbols-outlined text-[26px] text-secondary" style="font-variation-settings: 'FILL' 1;">volume_up</span><span>안내문 소리로 듣기</span></button></section>
+<!-- 중요 준비 주의사항 카드 -->
+<section class="mt-space-md"><div class="bg-error-container text-on-error-container p-space-md rounded-xl flex items-start gap-3 shadow-sm"><div class="w-10 h-10 rounded-full bg-surface-container-lowest/80 flex items-center justify-center shrink-0 mt-0.5"><span class="material-symbols-outlined text-error text-[24px]">restaurant</span></div><div class="flex flex-col"><span class="font-label-md text-error text-[15px] leading-tight">가장 중요한 준비</span><p class="font-title-md text-[20px] font-bold text-on-error-container leading-snug mt-0.5">전날 밤 12시부터 금식</p></div></div></section>
+<!-- 준비 체크리스트 섹션 -->
+<section class="mt-space-xl flex flex-col">
+<div class="flex items-center justify-between mb-space-sm">
+<h3 class="font-title-md text-title-md text-on-surface">
+        준비 체크리스트
+      </h3>
+<span class="font-label-md text-label-md text-secondary bg-surface-container px-2.5 py-1 rounded-full" id="check-counter">0/4 완료</span>
+</div>
+<div class="bg-surface-container-lowest rounded-xl p-space-xs shadow-sm flex flex-col"><label class="flex items-center gap-space-sm p-space-md rounded-lg active:bg-surface-container-low transition-colors cursor-pointer select-none"><input class="sr-only peer" onchange="toggleCheck(this)" type="checkbox"><div class="w-7 h-7 rounded-lg bg-surface-container flex items-center justify-center shrink-0 peer-checked:bg-secondary text-transparent peer-checked:text-on-secondary transition-all"><span class="material-symbols-outlined text-[20px]">check</span></div><span class="font-body-lg text-body-lg text-on-surface flex-1 peer-checked:line-through peer-checked:text-outline transition-all">전날 밤 12시부터 금식</span></label><div class="h-px bg-surface-container-high mx-space-md"></div><label class="flex items-center gap-space-sm p-space-md rounded-lg active:bg-surface-container-low transition-colors cursor-pointer select-none"><input class="sr-only peer" onchange="toggleCheck(this)" type="checkbox"><div class="w-7 h-7 rounded-lg bg-surface-container flex items-center justify-center shrink-0 peer-checked:bg-secondary text-transparent peer-checked:text-on-secondary transition-all"><span class="material-symbols-outlined text-[20px]">check</span></div><span class="font-body-lg text-body-lg text-on-surface flex-1 peer-checked:line-through peer-checked:text-outline transition-all">아스피린은 7일 전부터 중단</span></label><div class="h-px bg-surface-container-high mx-space-md"></div><label class="flex items-center gap-space-sm p-space-md rounded-lg active:bg-surface-container-low transition-colors cursor-pointer select-none"><input class="sr-only peer" onchange="toggleCheck(this)" type="checkbox"><div class="w-7 h-7 rounded-lg bg-surface-container flex items-center justify-center shrink-0 peer-checked:bg-secondary text-transparent peer-checked:text-on-secondary transition-all"><span class="material-symbols-outlined text-[20px]">check</span></div><span class="font-body-lg text-body-lg text-on-surface flex-1 peer-checked:line-through peer-checked:text-outline transition-all">신분증·보험증 지참</span></label><div class="h-px bg-surface-container-high mx-space-md"></div><label class="flex items-center gap-space-sm p-space-md rounded-lg active:bg-surface-container-low transition-colors cursor-pointer select-none"><input class="sr-only peer" onchange="toggleCheck(this)" type="checkbox"><div class="w-7 h-7 rounded-lg bg-surface-container flex items-center justify-center shrink-0 peer-checked:bg-secondary text-transparent peer-checked:text-on-secondary transition-all"><span class="material-symbols-outlined text-[20px]">check</span></div><span class="font-body-lg text-body-lg text-on-surface flex-1 peer-checked:line-through peer-checked:text-outline transition-all">수술 당일 오전 6시까지 도착</span></label></div>
+</section>
+<!-- 새로 추가된 섹션: 연결된 안내문 -->
+<section class="mt-space-xl flex flex-col">
+<div class="flex items-center justify-between mb-space-sm">
+<div class="flex items-center gap-1.5">
+<h3 class="font-title-md text-title-md text-on-surface">
+          연결된 안내문
+        </h3>
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+</div>
+
+</div>
+<!-- 연결된 안내문 카드 -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex items-center justify-between gap-space-md" id="linked-document-card">
+<!-- 좌측 썸네일 및 안내문 정보 -->
+<div class="flex items-center gap-space-md min-w-0 flex-1">
+<!-- 썸네일 프리뷰 이미지 -->
+<div class="relative w-16 h-20 rounded-lg overflow-hidden shrink-0 bg-surface-container-high shadow-inner">
+<img class="w-full h-full object-cover" data-alt="A clean, close-up photograph of a printed Korean medical appointment and surgery preparation instruction sheet from Hanbit University Hospital, clear black Korean typography on white paper with gentle warm natural clinic lighting, soft pastel mint medical folder background, photorealistic, professional hospital document preview." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD_g6E9ggafDcpNMxpgpi6yrG6JaDeG-xzrLJLhtVCpwM3OMPgI5K5OWNy_jQCMaDy3RNOybw2X52iaPZshgLp6JjQke5BqDQmSsucA7kuikplcbMlXF9l_2ZEKCmuHr3IM5zX_7Xyq4nVlBmEbYEPj9mZXvV41dGyAN6Q5k8Vp_Sv5MECcL8qOhA3rP4UjCZzlwGObHnOAMWNW3aMDdGp-ZnTwOFzvOgH45fAgp04">
+<div class="absolute bottom-1 right-1 bg-on-surface/75 text-on-primary rounded px-1 text-[11px] font-label-md leading-none py-0.5">
+            1장
+          </div>
+</div>
+<!-- 텍스트 정보 -->
+<div class="flex flex-col min-w-0"><span class="font-title-md text-[19px] font-bold text-on-surface truncate leading-tight">MRI 검사 전 준비 안내</span><span class="font-body-lg text-[15px] text-on-surface-variant mt-1 truncate">준비사항 4개 · 내가 연결함</span></div>
+</div>
+<!-- 우측 연결 풀기 버튼 -->
+<button aria-label="안내문 연결 풀기" class="shrink-0 min-h-[48px] px-3 py-2 text-error font-label-md text-label-md rounded-lg hover:bg-error-container/40 active:bg-error-container transition-colors flex items-center justify-center gap-1" onclick="confirmUnlink()" type="button">
+<span>연결 풀기</span>
+</button>
+</div>
+</section>
+<!-- 하단 고정 CTA 버튼 영역 -->
+<div class="fixed bottom-0 inset-x-0 bg-surface/95 backdrop-blur-md px-gutter pt-3 pb-safe z-30">
+<div class="max-w-md mx-auto flex flex-col gap-2">
+<!-- 1순위: 카카오톡으로 일정 공유 (기본 버튼) -->
+<button class="w-full min-h-[56px] bg-primary text-on-primary font-label-lg text-label-lg rounded-xl flex items-center justify-center gap-2 shadow-md active:bg-primary-container transition-colors" onclick="shareToKakao()" type="button">
+<span class="material-symbols-outlined text-[24px]">share</span>
+<span>카카오톡으로 일정 공유</span>
+</button>
+<!-- 2순위: 일정 수정하기 (보조 버튼) -->
+<button class="w-full min-h-[48px] bg-surface-container hover:bg-surface-container-high text-primary font-label-md text-label-md rounded-xl flex items-center justify-center transition-colors" onclick="editSchedule()" type="button">
+<span>일정 수정하기</span>
+</button>
+</div>
+</div>
+</div>
+<script>
+  function dismissToast() {
+    const toast = document.getElementById('connection-toast');
+    if (toast) {
+      toast.classList.add('opacity-0', '-translate-y-2');
+      setTimeout(() => toast.remove(), 400);
+    }
+  }
+
+  function toggleCheck(checkbox) {
+    const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+    const total = checkboxes.length;
+    let checkedCount = 0;
+    checkboxes.forEach(cb => {
+      if (cb.checked) checkedCount++;
+    });
+    
+    const counter = document.getElementById('check-counter');
+    if (counter) {
+      counter.textContent = checkedCount + '/' + total + ' 완료';
+      if (checkedCount === total) {
+        counter.classList.remove('bg-surface-container', 'text-secondary');
+        counter.classList.add('bg-secondary', 'text-on-secondary');
+      } else {
+        counter.classList.add('bg-surface-container', 'text-secondary');
+        counter.classList.remove('bg-secondary', 'text-on-secondary');
+      }
+    }
+  }
+
+  function confirmUnlink() {
+    if (confirm('이 안내문과의 연결을 풀까요?\n일정에 저장된 준비사항 목록은 그대로 유지됩니다.')) {
+      const card = document.getElementById('linked-document-card');
+      if (card) {
+        card.innerHTML = `
+          <div class="w-full py-4 flex flex-col items-center justify-center text-center">
+            <span class="material-symbols-outlined text-outline text-[32px] mb-1">link_off</span>
+            <p class="font-body-lg text-on-surface-variant text-[16px]">연결된 안내문이 없습니다</p>
+            <button onclick="location.reload()" class="mt-2 text-secondary font-label-md text-[15px] underline">다시 연결하기</button>
+          </div>
+        `;
+      }
+    }
+  }
+
+  function playAudioGuidance() {
+    alert('안내문 음성 안내를 재생합니다:\n"3월 18일 수요일 오후 2시 한빛대학병원 영상의학과 MRI 검사입니다. 검사 6시간 전부터 물과 음식을 금식해 주세요."');
+  }
+
+  function shareToKakao() {
+    alert('카카오톡으로 일정을 공유할 가족이나 보호자를 선택해 주세요.');
+  }
+
+  function editSchedule() {
+    alert('일정 수정 화면으로 이동합니다.');
+  }
+
+  // 4초 후 토스트 상단으로 부드럽게 자연 퇴장
+  setTimeout(() => {
+    dismissToast();
+  }, 4200);
+</script></main>
+
+</body></html>

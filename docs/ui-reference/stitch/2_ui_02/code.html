@@ -1,0 +1,250 @@
+<!DOCTYPE html><html lang="ko"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport">
+<title>병원채비 - 안내문 찍기</title>
+<!-- Tailwind CSS v3 -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Pretendard Font -->
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" rel="stylesheet">
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<!-- Tailwind Configuration -->
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              pine: '#1F4B3E',      /* Main primary CTA & dark accent */
+              lightPine: '#455C53', /* Secondary dark text & guides */
+              mint: '#2E9C7C',      /* Brand accent green */
+              mintLight: '#C9F2E2', /* Container & secondary button fill */
+              mintSubtle: '#E6F8EF',/* Subtle card backgrounds */
+              bg: '#F2FFF9',        /* Hospital soothing mint background */
+              textPrimary: '#182722',
+              muted: '#71877D',
+            }
+          },
+          fontFamily: {
+            sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Roboto', 'sans-serif'],
+          },
+          boxShadow: {
+            paper: '0 4px 14px -2px rgba(31, 75, 62, 0.08), 0 2px 6px -1px rgba(31, 75, 62, 0.05)',
+            btn: '0 6px 16px -4px rgba(31, 75, 62, 0.25)',
+          }
+        }
+      }
+    }
+  </script>
+<!-- Custom Typography and Reset Styles -->
+<style data-purpose="base-styling">
+    body, button, input, p, h1, h2, h3, h4, span {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+    }
+    
+    .material-symbols-outlined {
+      font-family: 'Material Symbols Outlined' !important;
+      font-weight: normal;
+      font-style: normal;
+      line-height: 1;
+      letter-spacing: normal;
+      text-transform: none;
+      display: inline-block;
+      white-space: nowrap;
+      word-wrap: normal;
+      direction: ltr;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Prevent accidental iOS double-tap zoom & bounce */
+    html {
+      -webkit-tap-highlight-color: transparent;
+    }
+  </style>
+<!-- Visual Elements Styling -->
+<style data-purpose="document-preview-styling">
+    .paper-card {
+      aspect-ratio: 1 / 1.45;
+      background-color: #FFFFFF;
+      position: relative;
+    }
+    
+    /* Simulated document lines */
+    .doc-line {
+      height: 3px;
+      border-radius: 2px;
+      background-color: #E2ECE8;
+    }
+    .doc-line-dense {
+      height: 2px;
+      border-radius: 1px;
+      background-color: #EBF3F0;
+    }
+    .doc-stamp {
+      border: 1px dashed #2E9C7C;
+      color: #2E9C7C;
+      font-size: 7px;
+      font-weight: 700;
+      padding: 1px 3px;
+      border-radius: 3px;
+      transform: rotate(-6deg);
+    }
+  </style>
+</head>
+<body class="bg-brand-bg min-h-screen text-brand-textPrimary flex justify-center antialiased selection:bg-brand-mintLight selection:text-brand-pine">
+<!-- Mobile Viewport Container (iOS standard ratio) -->
+<div class="w-full max-w-[430px] min-h-screen flex flex-col justify-between bg-brand-bg relative pb-6 select-none">
+<!-- BEGIN: TopStatusBarAndAppBar -->
+<header class="w-full pt-2">
+<!-- iOS Status Bar Placeholder (Visual spacer for native layout) -->
+<div aria-hidden="true" class="h-11 px-7 flex items-center justify-between text-xs font-semibold text-brand-textPrimary tracking-tight">
+<span>9:41</span>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px]">signal_cellular_4_bar</span>
+<span class="material-symbols-outlined text-[16px]">wifi</span>
+<span class="material-symbols-outlined text-[18px]">battery_full</span>
+</div>
+</div>
+<!-- Navigation Bar -->
+<nav aria-label="상단 메뉴" class="relative h-14 px-4 flex items-center justify-between">
+<!-- Back Button -->
+<button aria-label="이전 화면으로 돌아가기" class="flex items-center gap-0.5 text-brand-pine hover:opacity-75 transition-opacity py-2 pr-3 -ml-1 text-[17px] font-medium" onclick="history.back()" type="button">
+<span class="material-symbols-outlined text-[26px]">arrow_back_ios_new</span>
+<span class="font-semibold text-[17px] -ml-0.5">뒤로</span>
+</button>
+<!-- Screen Title -->
+<h1 class="absolute left-1/2 -translate-x-1/2 text-[20px] font-bold text-brand-textPrimary tracking-tight">
+          안내문 찍기
+        </h1>
+<!-- Spacer for balanced centering -->
+<div aria-hidden="true" class="w-12 h-6"></div>
+</nav>
+</header>
+<!-- END: TopStatusBarAndAppBar -->
+<!-- BEGIN: MainContent -->
+<main class="flex-1 flex flex-col px-5 pt-3 pb-2 justify-start" data-purpose="document-status-content">
+<!-- Counter Headline Section -->
+<section aria-label="촬영 현황" class="text-center pt-1">
+<h2 class="text-[34px] leading-tight font-extrabold text-brand-textPrimary tracking-tight"><span class="text-brand-pine text-[40px] font-black mr-0.5">2</span><span class="text-[26px] font-bold">장 찍었어요</span></h2>
+</section>
+<!-- Thumbnails Carousel / Grid Row -->
+<section aria-label="촬영된 안내문 목록" class="w-full py-2 mt-3">
+<div class="grid grid-cols-3 gap-3 w-full max-w-[360px] mx-auto items-center">
+<!-- Thumbnail 1: Document 1 -->
+<div aria-label="1번 안내문 상세 확인 또는 삭제" class="relative group cursor-pointer" data-purpose="document-item-1" role="button" tabindex="0">
+<div class="paper-card rounded-2xl p-2.5 flex flex-col justify-between border border-[#D5EADB] shadow-paper bg-white overflow-hidden transition-transform active:scale-95">
+<!-- Document Header Details Mockup -->
+<div class="space-y-1.5">
+<div class="flex items-center justify-between pb-1 border-b border-gray-100">
+<div class="flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-brand-mint"></span>
+<span class="text-[8px] font-bold text-brand-pine tracking-tighter">서울대병원</span>
+</div>
+<span class="doc-stamp">외래진료</span>
+</div>
+<div class="doc-line w-full bg-brand-pine/20"></div>
+<div class="doc-line w-3/4"></div>
+<div class="doc-line-dense w-full"></div>
+<div class="doc-line-dense w-5/6"></div>
+</div>
+<!-- Document Schedule / Table Mockup -->
+<div class="bg-[#F8FAF9] rounded p-1 border border-gray-100 space-y-1 my-1">
+<div class="flex justify-between items-center text-[6.5px] text-gray-500 font-medium">
+<span>진료일시</span>
+<span class="text-brand-pine font-bold">10:30 AM</span>
+</div>
+<div class="doc-line-dense w-full"></div>
+<div class="doc-line-dense w-4/5"></div>
+</div>
+<!-- Document Footer Mockup -->
+<div class="space-y-1 pt-0.5">
+<div class="doc-line w-full"></div>
+<div class="doc-line w-2/3"></div>
+</div>
+</div>
+<!-- Number Badge 1 -->
+<div class="absolute -bottom-3 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-brand-pine text-white flex items-center justify-center font-bold text-sm shadow-md border-2 border-brand-bg">
+              1
+            </div>
+</div>
+<!-- Thumbnail 2: Document 2 -->
+<div aria-label="2번 안내문 상세 확인 또는 삭제" class="relative group cursor-pointer" data-purpose="document-item-2" role="button" tabindex="0">
+<div class="paper-card rounded-2xl p-2.5 flex flex-col justify-between border border-[#D5EADB] shadow-paper bg-white overflow-hidden transition-transform active:scale-95">
+<!-- Document Header Mockup -->
+<div class="space-y-1.5">
+<div class="flex items-center justify-between pb-1 border-b border-gray-100">
+<div class="flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-brand-pine"></span>
+<span class="text-[8px] font-bold text-brand-pine tracking-tighter">신경외과 안내</span>
+</div>
+<span class="doc-stamp">검사안내</span>
+</div>
+<div class="doc-line w-full bg-brand-pine/20"></div>
+<div class="doc-line w-4/5"></div>
+<div class="doc-line-dense w-full"></div>
+<div class="doc-line-dense w-full"></div>
+</div>
+<!-- Document Caution Box Mockup -->
+<div class="bg-brand-mintSubtle/70 rounded p-1 border border-brand-mintLight space-y-1 my-1">
+<div class="text-[6.5px] text-brand-pine font-bold flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[8px]">info</span>
+<span>금식 및 주의사항</span>
+</div>
+<div class="doc-line-dense w-full bg-brand-mint/20"></div>
+<div class="doc-line-dense w-3/4 bg-brand-mint/20"></div>
+</div>
+<!-- Document Signature/Note Mockup -->
+<div class="space-y-1 pt-0.5">
+<div class="doc-line w-5/6"></div>
+<div class="doc-line w-1/2"></div>
+</div>
+</div>
+<!-- Number Badge 2 -->
+<div class="absolute -bottom-3 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-brand-pine text-white flex items-center justify-center font-bold text-sm shadow-md border-2 border-brand-bg">
+              2
+            </div>
+</div>
+<!-- Add Tile 3: Add button -->
+<button aria-label="안내문 추가 촬영" class="paper-card rounded-2xl border-2 border-dashed border-brand-muted/40 hover:border-brand-pine/60 bg-white/70 hover:bg-brand-mintSubtle/50 flex flex-col items-center justify-center text-brand-pine/70 hover:text-brand-pine transition-all active:scale-95 group focus:outline-none focus:ring-2 focus:ring-brand-pine/30" data-purpose="add-document-tile" type="button">
+<span class="material-symbols-outlined text-4xl text-brand-pine group-hover:scale-110 transition-transform">
+              add
+            </span>
+</button>
+</div>
+</section>
+<!-- Interrogative Question Prompt -->
+<section aria-label="추가 촬영 질문" class="text-center pb-1 pt-6">
+<p class="text-[25px] font-bold text-brand-textPrimary leading-snug tracking-tight">
+          다른 안내문이<br>
+          더 있으신가요?
+        </p>
+</section>
+</main>
+<!-- END: MainContent -->
+<!-- BEGIN: BottomActionSection -->
+<footer class="w-full px-5 flex flex-col items-center gap-3 pt-2" data-purpose="screen-action-buttons">
+<!-- Primary CTA: Take One More Picture -->
+<button aria-label="카메라로 한 장 더 찍기" class="w-full h-[60px] min-h-[58px] bg-brand-mintLight hover:bg-[#b8ebd7] active:bg-[#a5e4cb] text-brand-pine rounded-2xl flex items-center justify-center gap-2 font-bold text-[20px] transition-all active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-brand-mintLight/40" data-purpose="btn-take-more" type="button">
+<span class="text-[22px] leading-none select-none">📷</span>
+<span>한 장 더 찍기</span>
+</button>
+<!-- Secondary Button: Done (2 Sheets) -->
+<button aria-label="촬영 완료하고 다음 단계로 진행 (총 2장)" class="w-full h-[60px] min-h-[58px] bg-brand-pine active:bg-[#16372d] text-white rounded-2xl flex items-center justify-center font-bold text-[20px] shadow-btn transition-transform active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-brand-pine/20" data-purpose="btn-done" type="button">
+<span>다 찍었어요 (2장)</span>
+</button>
+<!-- Text Button: Select from Album -->
+<button aria-label="스마트폰 앨범에서 사진 고르기" class="text-brand-pine active:text-brand-mint font-semibold text-[18px] py-1.5 px-4 rounded-lg transition-colors hover:bg-brand-pine/5 focus:outline-none" data-purpose="btn-open-gallery" type="button">
+        앨범에서 고르기
+      </button>
+<!-- Helper Accessibility Sub-text -->
+<p class="text-[15px] font-medium text-brand-lightPine text-center mt-1" data-purpose="photo-removal-guidance">잘못 찍은 사진은 눌러서 뺄 수 있어요</p>
+<!-- iOS Home Indicator Safe Area Bar -->
+<div aria-hidden="true" class="w-32 h-1 bg-black/25 rounded-full mt-3 mb-1"></div>
+</footer>
+<!-- END: BottomActionSection -->
+</div>
+
+
+
+
+</body></html>

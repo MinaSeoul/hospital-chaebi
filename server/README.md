@@ -248,16 +248,16 @@ claim 생성은 create-if-absent, 상태 변경은 ETag/If-Match 조건부 쓰�
 
 인증이 필요한 `GET /api/operations/{operation_id}`로 상태, 결과 ID, 시각, retryable, requires_reconciliation을 확인합니다. 오류 응답의 detail에 operation_id/state/retryable을 제공합니다. status 조회는 AI를 호출하거나 상태를 수정하지 않습니다. persisting의 retryable은 저장 재시도만 의미합니다.
 
-결과·체크포인트·이미지의 논리 만료는 30일입니다(`RESULT_RETENTION_SECONDS`, 앱 `RECOVERY_MAX_AGE_MS`와 같은 값). 이 기간이 지나면 조회 시 410 `analysis_expired`를 반환합니다. 이미 저장된 결과는 저장할 때 정해진 만료 시각을 그대로 따릅니다. Azure 수명 주기 규칙이나 실제 삭제 작업은 이번에 적용하지 않았습니다. 운영 배포 전에 기간을 합의하고 payload/이미지 물리 삭제 정책을 맞춰야 합니다. operations/analysis-history/result-index는 payload보다 오래 보존해야 하며 컨테이너 전체를 보관 기간 후 삭제하는 규칙을 적용하면 안 됩니다. 구형 결과의 최초 재사용 시 생성 시각을 알 수 없어 논리 만료를 등록 시점부터 계산합니다. 구형 이미지/결과 마이그레이션도 배포 전에 결정해야 합니다.
+결과·체크포인트·이미지의 논리 만료는 30일입니다(`RESULT_RETENTION_SECONDS`, 앱 `RECOVERY_MAX_AGE_MS`와 같은 값). 이 기간이 지나면 조회 시 410 `analysis_expired`를 반환합니다. 이미 저장된 결과는 저장할 때 정해진 만료 시각을 그대로 따릅니다. 물리 삭제 규칙은 2026-11-30 마지막 수정 후 31일 조건으로 활성화했습니다(아래 검토 기록 참고). 실제 삭제 실행 검증은 아직 하지 않았습니다. operations/analysis-history/result-index는 payload보다 오래 보존해야 하며 컨테이너 전체를 보관 기간 후 삭제하는 규칙을 적용하면 안 됩니다. 구형 결과의 최초 재사용 시 생성 시각을 알 수 없어 논리 만료를 등록 시점부터 계산합니다. 구형 이미지/결과 마이그레이션 정책은 별도 확인이 필요합니다.
 
-신규 `uploads/<document_id>/pNN.jpg`와 `uploads/<document_id>/ocr.json`에는 Blob 인덱스 태그 `retention_class=payload_7d`를 저장합니다. operation journal, intent, 결과 인덱스, 체크포인트, legacy 요청 및 `results` 컨테이너에는 이 태그를 적용하지 않습니다. 기존 uploads payload 태그 보정은 기본 dry-run인 아래 도구로 대상 확인 후에만 실행합니다. 도구는 Blob을 이동하거나 삭제하지 않으며 기존 태그를 보존합니다.
+신규 `uploads/<document_id>/pNN.jpg`, `uploads/<document_id>/ocr.json`, `uploads/page-checkpoints/<document_id>.json`에는 Blob 인덱스 태그 `retention_class=payload_7d`를 저장합니다. operation journal, intent, 결과·소유권 인덱스, `staged-results/` 체크포인트, legacy 요청 및 `results` 컨테이너에는 이 태그를 적용하지 않습니다. 기존 UUID 경로의 uploads payload 태그 보정은 기본 dry-run인 아래 도구로 대상 확인 후에만 실행합니다. 이 도구는 page-checkpoints를 점검하지 않으며 Blob을 이동하거나 삭제하지 않고 기존 태그를 보존합니다.
 
 ```bash
-python tools/backfill_upload_retention_tags.py
-python tools/backfill_upload_retention_tags.py --apply
+python -m tools.backfill_upload_retention_tags
+python -m tools.backfill_upload_retention_tags --apply
 ```
 
-Azure 수명 주기 규칙 활성화는 별도 운영 작업입니다. 진료 정보가 들어 있어 삭제 대상에 넣어야 하는 경로는 `uploads/<document_id>/`(가림 이미지·OCR 결과), `uploads/page-checkpoints/`(OCR 재시도용 성공 페이지), `uploads/staged-results/`(OCR 저장 복구용 사본), `results/plans/`(일정 결과), `results/staged-results/`(저장 복구용 사본), `results/vision-results/`(문서별 Vision 해석 결과)입니다. `results/`의 경로와 `uploads/staged-results/`에는 보관 태그가 없으므로 경로 기준 규칙이 필요합니다. 태그 기반 규칙은 `uploads/`와 `retention_class == payload_7d`를 함께 필터로 사용하고, 삭제 시점은 보관 기간(30일)에 맞춰야 합니다. 태그 이름의 `7d`는 처음 정한 기간에서 온 이름이며, 기존 Blob 태그와 맞추기 위해 이름은 바꾸지 않습니다.
+Azure 수명 주기 규칙 활성화는 별도 운영 작업입니다. 진료 정보가 들어 있어 삭제 대상에 넣어야 하는 경로는 `uploads/<document_id>/`(가림 이미지·OCR 결과), `uploads/page-checkpoints/`(OCR 재시도용 성공 페이지), `uploads/staged-results/`(OCR 저장 복구용 사본), `results/plans/`(일정 결과), `results/staged-results/`(저장 복구용 사본), `results/vision-results/`(문서별 Vision 해석 결과)입니다. `results/`의 경로와 `uploads/staged-results/`에는 보관 태그가 없으므로 경로 기준 규칙이 필요합니다. 태그 기반 규칙은 `uploads/`와 `retention_class == payload_7d`를 함께 필터로 사용하고, 논리 보관 30일을 위해 물리 삭제는 마지막 수정 후 31일 조건으로 정했습니다. 태그 이름의 `7d`는 처음 정한 기간에서 온 이름이며, 기존 Blob 태그와 맞추기 위해 이름은 바꾸지 않습니다.
 
 단순 결과 파일 유실은 만료 전 체크포인트에서 복구됩니다. 개인정보 삭제 요청에는 결과뿐 아니라 체크포인트/이미지도 삭제하고 만료 tombstone을 남기는 별도의 삭제 절차가 필요합니다. 현재 삭제 API/정리 worker는 제공하지 않습니다. 상태 기록, intent, 인덱스, 결과, 체크포인트가 모두 지워지면 과거 호출을 식별할 수 없어 중복 비용을 막을 수 없습니다. 운영자가 uncertain을 풀 때 공급자 처리/과금 내역을 확인하고 결정해야 하며 claim만 삭제해서는 안 됩니다.
 
@@ -265,7 +265,57 @@ Vision 동시성 2개 제한은 프로세스 단위입니다. 여러 인스턴�
 
 Linux 무료 검증 환경은 WSL Ubuntu 26.04의 사용자 영역 uv Python 3.11.18 및 `/home/eunseoyu/.venvs/chaebi311`입니다. 시스템 Python 3.14는 변경하지 않았습니다. `python -B -X utf8 tools/run_offline_checks.py`, `python -m pip check`, `python -B -X utf8 tools/package_api.py --output data/build/hospitalchaebi-api.zip`으로 검증합니다. 오프라인 runner는 서비스 환경변수를 제거하고 외부 DNS/소켓을 차단합니다. 외부 OCR/실제 Vision/Blob 경계만 fixture로 대체하며 원문 검증, Vision 메시지 구성, 결과 저장/조회 코드는 실제 구현입니다. fixture는 합성이므로 실제 Azure 모델 정확도를 입증하지는 않습니다.
 
+### 31일 수명 주기 규칙 검토 기록 (2026-11-30)
+
+적용용 JSON은 [tools/azure/blob-lifecycle-31d.json](../tools/azure/blob-lifecycle-31d.json)에 있습니다. **2026-11-30 사용자 제공 포털 화면에서 새 규칙 두 개의 활성화(사용)를 확인했습니다.** 실제 삭제 실행과 보호 경로 보존 검증은 아직 하지 않았습니다. `enabled: true`인 적용용 파일이며, 기존 정책 전체를 덮어쓰기 전에 다른 규칙이 없는지 확인합니다.
+
+- 사용자 확인: 기존 `delete-after-7days`, `delete-tagged-uploads-after-7days` 비활성화 및 Blob 소프트 삭제 활성화 완료. 소프트 삭제 보존 일수는 미확인입니다.
+- 사용자 실행 결과: dry-run `candidates=189 change=0 unchanged=189 failed=0`. UUID 경로의 이미지·OCR 결과만 점검한 결과이며 `--apply`는 실행하지 않았습니다. 연결 문자열 정리는 사용자 수행 예정이며 완료 확인 전입니다.
+- `uploads-tagged-payload-31d`: `uploads/`와 `retention_class == payload_7d`를 함께 만족하는 현재 block blob을 마지막 수정 후 31일 초과 시 삭제합니다. `7d` 태그 값은 호환을 위해 유지합니다.
+- `untagged-payload-paths-31d`: `uploads/page-checkpoints/`, `uploads/staged-results/`, `results/plans/`, `results/staged-results/`, `results/vision-results/`의 현재 block blob을 같은 조건으로 삭제합니다.
+- `save_page_checkpoint()`는 신규 OCR 체크포인트에 보관 태그를 붙입니다. 과거 체크포인트는 이번 dry-run 대상이 아니므로 태그 누락 가능성에 대비해 경로 규칙에도 명시했습니다.
+- `operations/`, `analysis-history/`, `result-index/`, `requests/`는 현재 코드에서 보관 태그를 붙이지 않으며 경로 규칙에도 포함하지 않습니다. 향후 코드나 수동 작업으로 이 경로에 보관 태그를 붙이면 안 됩니다.
+- 사용자에게서 31일 조건 적절성을 확인받았고, 나머지는 에이전트가 코드와 대조했습니다. 별도의 팀원 승인 기록은 없습니다. 실제 Azure 파일의 태그·종류 전체 확인, 스냅샷·이전 버전 보관 여부, 적용 후 정리와 복구 기록 보존 확인은 남아 있습니다.
+- 규칙 적용일: 2026-11-30 (사용자 제공 포털 화면 기준). 소프트 삭제 보존 중인 데이터까지 31일에 영구 삭제된다는 의미는 아닙니다.
+
+### 기기 토큰 서버 구현 (미배포)
+
+`X-API-Key`와 별도로 `X-Device-Token`을 받습니다. 토큰은 영문 대소문자·숫자·`_`·`-`로 구성된 32~128자이며, 앱은 충분한 난수로 생성하고 보안 저장소에 보관해야 합니다. 서버는 원문을 저장하거나 로그에 쓰지 않고 SHA-256 해시만 내부 소유권 메타데이터에 저장합니다. `server/services/operations.py`의 worker lease `owner`와 기기 소유권은 별개입니다.
+
+- 설정 `REQUIRE_DEVICE_TOKEN` 기본값은 `false`. 꺼진 동안 무토큰 업로드·기존 결과 이용을 유지합니다. 토큰이 있으면 문서 ID 계산에 해시를 추가하여 기기를 분리합니다. 토큰이 없으면 이전 ID 계산을 그대로 사용합니다.
+- 소유권은 `uploads` 또는 `results`의 `result-index/device-owners/{ocr|plan}/{result_id}.json`에 최초 생성 후 변경 불가로 저장합니다. 공개 DocumentEvidence·VisitPlan·작업 상태 응답과 Vision 입력에는 토큰·해시를 추가하지 않습니다. 이 메타데이터는 보관 태그를 붙이지 않으며, 수명 주기 삭제 대상에서 제외합니다.
+- 토큰이 있는 결과는 설정이 꺼져 있어도 다른 기기·무토큰 요청에 404를 반환합니다. 문서·계획·이미지는 `not_found`, 작업 조회는 기존 계약의 `operation_not_found`를 쓰며 각 경로에서 실제 없음과 동일한 응답으로 숨깁니다. 만료 여부를 응답하기 전에 소유권을 검사합니다.
+- `POST /api/plans`는 모든 문서의 소유권을 확인한 뒤 기존 계획 재사용·작업 선점·Vision 호출을 수행합니다. 토큰 요청에 소유권 없는 구형 문서를 섞는 것도 404입니다. 기존 계획 ID·Vision 캐시 키 계산식은 유지하며, 토큰별 문서 ID에서 분리됩니다.
+- `REQUIRE_DEVICE_TOKEN=true`이면 `/api/*`의 무토큰 요청은 401, 형식 오류는 설정과 무관하게 400입니다. 소유권 없는 구형 결과는 유효한 토큰을 보내도 404가 됩니다. 이 전환 정책은 운영 확정 전이며 **설정을 켜지 않습니다.** `/health`는 계속 인증 없이 조회합니다.
+- 이미지 API: `GET /api/documents/{document_id}/pages/{page}/image` (`page`: 1~10). 문서·소유권·30일 논리 만료를 확인하고 해당 문서에 등록된 JPEG만 반환합니다. 응답은 `Cache-Control: private, no-store`입니다. 앱 원문 사진 화면 연결은 미구현이며 정소윤 담당 작업과 규격을 맞춰야 합니다.
+- CORS 허용 헤더에 `X-Device-Token`을 추가했습니다. 앱 연결은 아래 작업본 기준이며 실제 Azure·실기기 검증 및 UI-11 문구 합의는 대기 중입니다.
+- 배포 순서: 서버(설정 꺼짐) → 앱 개발 빌드 → 실제 기기 검증 → 구형 결과 정책 합의 → 설정 켜기. 서버 기반 커밋은 `a8b884a`, 앱 연결은 `feature/device-token-app` 미커밋 작업본입니다. 이 기록은 배포 완료를 의미하지 않습니다.
+
+#### 앱 연결 작업본 (2026-11-30, 정책 회신 대기)
+
+- `app/src/api/deviceToken.ts`는 `expo-crypto` 난수 32바이트를 64자리 토큰으로 만들고 `expo-secure-store`에 보관합니다. 복구 기록에는 토큰 대신 별도 난수 식별자만 저장합니다. iOS는 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, Android는 백업 제외 설정을 사용합니다. iOS 재설치 시 저장값이 유지될 수도 있으므로 재설치를 토큰 삭제로 단정하지 않습니다.
+- 공통 요청에 문서 업로드·조회, 일정 생성·조회, 작업 조회와 서버 TTS의 토큰 헤더를 연결했습니다. 저장 완료 전에는 전송하지 않고, 저장 오류 시 무토큰으로 재전송하지 않습니다. 서버 TTS의 저장 오류는 기존 기기 음성 대체 흐름으로 처리합니다. 이미지 화면 연결은 여전히 별도 작업입니다.
+- 새 요청은 기기 식별자를 복구 기록에 고정합니다. 앱 재시작 후 토큰이 없어져 다른 식별자가 생겼으면 이전 요청의 전송·폴링을 중단하고 재등록 안내를 표시합니다. 저장 데이터가 손상되면 임의 교체하지 않고 저장 오류로 중단합니다. 토큰·해시는 로그에 쓰지 않습니다.
+- 토큰 도입 전 복구 기록은 임시로 무토큰을 유지합니다. 401·404가 오면 재등록 안내 후 중단하며 새 토큰으로 문서를 재귀속시키지 않습니다. `app/src/api/deviceTokenPolicy.ts`의 `allowLegacyRecovery`와 오류 문구를 회신 후 조정합니다. 서버 `REQUIRE_DEVICE_TOKEN=false`는 유지합니다.
+- 웹은 개발 모드에서만 `localStorage`를 사용합니다. 운영 웹에서는 보안 저장소 대신 이 방식을 사용하지 않으며 요청을 중단합니다. 모바일 수용 검증을 웹 결과로 대체하지 않습니다.
+- 네이티브 의존성 두 개가 추가되어 앱 개발 빌드를 다시 만들어야 합니다. 기존 빌드에 Metro 재시작만으로 적용할 수 없습니다. 코드 테스트 통과와 별도로 같은 기기 재시작·재전송·복구, 다른 기기 조회 거절, 저장 정보 손실, 구형 복구, 이미지 화면과 음성 통신을 실제 기기에서 확인해야 합니다. Azure 설정 변경과 실제 API 호출은 이번 앱 작업에서 수행하지 않았습니다.
+- 앱 작업본 검증: `npm run typecheck` 통과, `npm test` 신규 토큰 테스트 10개 포함 총 155개 통과, `npx expo config --type prebuild --json` 성공 및 SecureStore 플러그인 단일 등록 확인. 테스트 로그는 `app/build/device-token-tests.log`(Git 제외)입니다. 실제 네이티브 빌드 성공을 뜻하지 않습니다.
+- 2026-11-30 검증: WSL Python 3.11에서 `tools/package_api.py --output data/build/hospitalchaebi-api-device-token.zip` 실행 성공. 새 기기 접근 테스트 12개를 포함한 추출 ZIP의 서버·OCR 등 오프라인 테스트 총 475개 통과, 외부 네트워크 시도 0회, 런타임 파일 35개 포함 확인. 증빙: `data/build/device-token-package.log` (Git 제외). 실제 Azure·앱 수용 검증을 뜻하지 않습니다. Windows Python 3.12 테스트는 호스트의 asyncio 소켓 WinError 10014 때문에 완료하지 못했고 통과로 기록하지 않았습니다.
+
 ## 환경변수와 배포 전 합의
+
+### Vision 호출 한도(429) 재시도 대기 — 2026-11-30 미배포 변경
+
+429를 일반 연결 오류와 똑같이 즉시 재시도하면 최대 3회가 수 초 안에 소진될 수 있어, 공급자 대기 시간을 작업 기록에 저장합니다. 이 절은 로컬 구현 상태이며 Azure에 적용한 기록이 아닙니다.
+
+- 공급자 `retry-after-ms`, `x-ms-retry-after-ms`, `Retry-After`(초 또는 HTTP 날짜) 순서로 읽고, 값이 없거나 잘못됐으면 60초를 사용합니다. 저장하는 대기 시간은 올림한 1~86400초이며 공급자 원문 헤더·오류 본문은 로그에 남기지 않습니다.
+- 실제 호출에서 429가 발생하면 기존 내부 상태 `retryable`에 `retry_not_before`를 추가합니다. 대기 중 API 응답 상태는 `preparing`, `retryable=false`로 제공하여 기존 앱이 상태 조회를 이어가게 합니다. 실제 AI 호출이 실행 중이라는 뜻은 아닙니다.
+- 첫 응답은 503 `service_unavailable`, 실패 문서 코드는 기존 `vision_unavailable`을 유지합니다. `Retry-After` 헤더와 `detail.retry_after_seconds`를 제공합니다. 대기 중 같은 POST는 409 `analysis_in_progress`이며 Vision 재호출·실패 횟수 증가·저장 변경이 없습니다.
+- 상태 GET에도 남은 초와 `retry_not_before`를 제공합니다. 상태 조회는 저장 내용을 바꾸거나 AI를 호출하지 않습니다. 대기가 끝나면 기존 `retryable=true`로 돌아가 같은 POST로 이어갈 수 있습니다. 자동 실행 작업이나 서버 내 장시간 sleep은 추가하지 않았습니다.
+- SDK 자동 재시도 0, 실제 실패 최대 3회는 유지합니다. 대기 요청 자체는 횟수를 소모하지 않지만 대기 후 실제 호출도 실패하면 횟수가 증가합니다. 이미 `uncertain`인 과거 요청을 자동 해제하지 않습니다.
+- 성공한 문서의 해석 캐시는 유지하며 실패 문서만 재호출합니다. 결과·체크포인트가 이미 있으면 AI 호출이 필요 없으므로 대기를 적용하지 않고 기존 결과·저장 복구를 우선합니다. 429 이외 오류와 OCR 재시도 동작은 유지합니다.
+- 앱 상태 조회는 기존 90초 예산을 유지합니다. 대기 시간이 길어 조회가 끝나면 사용자가 ‘처리 상태 확인’을 눌러 확인하고, 다시 시도 가능해진 뒤 ‘이어서 처리’를 사용할 수 있습니다. 실제 앱·Azure·429 통합 검증은 별도입니다.
+- 자동 검증: `server/tests/test_vision_retry_delay.py` 신규 8개를 포함해 WSL Python 3.11 서버 테스트 432개 통과. 추출 배포 ZIP에서 서버·OCR 등 오프라인 테스트 471개 통과, 외부 호출 0회, 런타임 파일 34개 확인. 증빙: `data/build/vision-retry-delay-checks.log`, `data/build/vision-retry-delay-package.log` (Git 제외). ZIP: `data/build/hospitalchaebi-api-vision-retry-delay.zip`. 실제 Azure·앱 검증은 미실행입니다.
 
 - 기본: API_KEY, CORS_ORIGINS
 - 문서: BLOB_CONNECTION_STRING, DI_ENDPOINT, DI_KEY
@@ -341,6 +391,20 @@ Linux 무료 검증 환경은 WSL Ubuntu 26.04의 사용자 영역 uv Python 3.1
 
 기존 blob/document_analysis/plan_repository, documents/plans 라우터, main, 패키지 목록과 관련 테스트를 함께 조정했습니다. 기존 앱 코드는 변경하지 않았습니다.
 
+## 여러 문서의 같은 예약 합치기
+
+한 요청에 여러 문서를 보내면 `build_plan`이 일정을 정렬하기 전에 `services/event_merge.py`로 서로 다른 문서의 일정을 비교합니다. 같은 문서 안의 일정끼리는 비교하지 않습니다. 날짜가 같다는 이유만으로 합치지 않습니다(FR-011).
+
+| 경우 | 처리 |
+| --- | --- |
+| 날짜·검사명(둘 다 없으면 진료과)이 같고 같은 종류의 시각이 서로 다르지 않음 | 일정 하나로 합치고 양쪽 근거를 모두 남깁니다. 한쪽에서 못 읽은 시각은 다른 문서 값으로 채웁니다. |
+| 위와 같은데 장소·진료과가 서로 다르게 적힘 | 합치되 그 값은 비우고 `conflict`로 두며 양쪽 값을 후보로 남깁니다. |
+| 날짜·검사명은 같은데 같은 종류의 시각이 다름 | 합치지 않습니다. 두 일정의 시각을 `conflict`로 두고 양쪽 시각을 후보로 붙입니다. 각 일정의 값은 지우지 않습니다. |
+| 날짜·예약 시각·장소·진료과가 같고 검사명만 다름 | 합치지 않습니다. 두 일정의 검사명을 `conflict`로 두고 양쪽 이름을 후보로 붙입니다. 이미 서로 상대 문서의 일정과 합쳐진 일정끼리는 표시하지 않습니다. |
+| 날짜가 없거나 다름, 진료와 검사, 한쪽에만 검사명 | 따로 둡니다. 다음 진료(`next_visit`)는 진료로 봅니다. |
+
+합쳐진 일정을 가리키던 준비사항의 `applies_to`는 남은 일정으로 옮기고, 분류·문구(앞 글머리표 제외)·조건·대상 일정이 같은 준비사항은 하나로 남기고 근거를 합칩니다. 다른 문서 값으로 만든 후보는 원문 표기를 알 수 없어 `raw_text=null`, `mark='unknown'`입니다. 이미 등록한 일정과의 비교는 앱의 등록 전 확인 화면이 맡습니다.
+
 ## MVP 방법 A: 동일 병원 문서만 통합
 
 복수 document_ids의 병원명은 Vision 값만 보지 않고 원문 근거, 후보 충돌, OCR 검토 상태까지 기존 검증을 통과해야 합니다. 모두 확인된 병원이며 정규화한 이름이 같을 때만 하나의 VisitPlan을 만듭니다. 단일 문서는 병원명이 없더라도 기존 동작을 유지합니다.
@@ -355,6 +419,73 @@ Linux 무료 검증 환경은 WSL Ubuntu 26.04의 사용자 영역 uv Python 3.1
 
 새 다중 문서 결과와 체크포인트에는 내부 `result_policy=same-hospital-1` 검증 표식을 기록합니다. 기존 요청 fingerprint는 변경하지 않아 구형 캐시를 우회한 자동 재과금을 피합니다. 검증 표식이 없는 과거 다중 문서 결과/체크포인트는 POST 재사용·복구를 차단합니다. 이미 발행된 과거 결과의 GET과 기기 캐시는 자동 정정하지 않으므로 이전 혼합 계획은 시연에서 제외해야 합니다.
 
-개별 문서 요청이나 문서 구성·순서를 바꾼 요청은 기존 방식에서 다른 요청입니다. 문서별 Vision 결과 캐시는 이번 범위에 추가하지 않았으므로 사용자가 별도로 개별 분석을 요청하면 추가 비용이 생길 수 있습니다. 서버는 거절 후 요청을 자동 분할하거나 재호출하지 않습니다. 모든 기록이 삭제된 경우 과거 호출을 식별할 수 없다는 기존 보장 한계도 유지됩니다.
+개별 문서 요청이나 문서 구성·순서를 바꾼 요청은 기존 방식에서 다른 계획 요청입니다. 현재 코드는 문서별 Vision 캐시를 사용하므로 동일 문서·근거·모델·프롬프트 등의 캐시가 유효하면 개별 요청에서도 해석을 재사용합니다. 캐시가 없거나 만료됐거나 설정이 달라지면 추가 호출이 생길 수 있습니다. 서버는 거절 후 요청을 자동 분할하거나 재호출하지 않습니다. 모든 기록이 삭제된 경우 과거 호출을 식별할 수 없다는 기존 보장 한계도 유지됩니다.
 
-앱 API 클라이언트는 error_code를 보존하지만 현재 422 공통 문구를 사용합니다. 앱 담당이 위 두 코드에 한해 서버의 쉬운 안내를 표시하도록 연결해야 합니다. 이번 작업에서는 앱 코드를 변경하지 않습니다.
+### 병원명 거절 원인 분석 및 진단 보강 (2026-11-30, 미배포)
+
+**해결한 범위: 로컬 복구 테스트의 합성 응답 병원명 누락. 사용자가 확인한 Azure Blob에서 병원명 누락에 따른 거절 원인을 재현했고, 새 명시적 병원명 이미지 2장을 기존 배포 서버에 보내 실제 일정 생성 200을 확인했습니다.** 병원 검증·별칭·지점명 정책, API 오류 코드·응답 본문과 기존 거절의 재호출 금지는 바꾸지 않았습니다. 아래 실제 검증은 사용자 추가 요청에 따른 API 호출이며 Azure 포털은 조작하지 않았습니다.
+
+#### 사용자 Blob 확인으로 추가 확정한 사례
+
+- 사례 A: 병원을 `병원채비`, `status=extracted`, 근거 `E1`로 반환했습니다. 사용자가 제공한 OCR 제목은 `병원채비 · 가상 병원 안내문`이며 이 필드는 현재 원문 검증을 통과합니다. 다만 서비스명을 병원명으로 해석한 의미상 문제가 있습니다.
+- 사례 B: 같은 묶음의 다른 문서는 병원 `value=null`, `status=absent`입니다. 사용자가 확인한 이 문서의 OCR 제목도 동일합니다. 이 문서의 병원 누락만으로 현재 다중 문서 정책의 `hospital_unconfirmed`를 재현할 수 있습니다. 모든 문서의 모든 거절 원인을 확인했다는 뜻은 아닙니다.
+- 이는 서비스명과 가상 병원이 섞인 테스트 제목에서 모델 결과가 달라진 사례입니다. 복구 자체가 해석 결과를 훼손한 문제로 확인된 것은 아닙니다. 코드는 `병원채비`를 전역 병원 별칭으로 등록하거나 다른 문서의 병원명을 추정해서 채우지 않습니다.
+
+#### 새 테스트 이미지 생성 (Azure 호출 없음)
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.make_recovery_samples
+```
+
+`data/recovery-samples/recovery-clinic-01.png`, `recovery-clinic-02.png`를 생성합니다. 첫 줄에 `병원명: 가상병원`을 명시하고 서비스명·로고를 넣지 않았습니다. 두 장은 날짜·진료과·장소가 달라 별도 문서로 확인할 수 있습니다. 글꼴이 없으면 `--font`로 한국어 TTF/TTC 경로를 지정합니다. 생성기는 Azure 접속이나 업로드를 하지 않습니다.
+
+기존 `appointment_sample.png`와 저장된 실제 Layout 응답은 과거 재현 자료로 보존합니다. 새 이미지의 실제 OCR은 새로 실행해야 하며 기존 OCR JSON을 새 이미지의 결과인 것처럼 재사용하지 않습니다. PR #32의 `probe_recovery.py`가 반영된 작업본에서는 `--image data/recovery-samples/recovery-clinic-01.png`로 새 샘플을 명시할 수 있습니다. 새 이미지의 실제 OCR·일정 생성 검증은 아래 1회 완료했으며 앱 화면·원문 이미지 조회 검증은 별도입니다. 과거 캐시·거절 기록은 수정하거나 삭제하지 않습니다.
+
+#### 새 샘플의 실제 배포 서버 API 검증 (2026-11-30)
+
+사용자가 두 이미지를 묶어 보내도록 요청하여 앱에 설정된 HTTPS 배포 서버로 전송했습니다. 이 브랜치의 서버 변경은 아직 배포하지 않은 상태입니다. API 키는 로컬 앱 설정에서 읽었으며 결과 기록에 저장하지 않았습니다.
+
+| 단계 | 결과 | 서버 요청 시간 |
+| --- | --- | --- |
+| `/health` | 200 | 0.47초 (재개 전 확인 0.19초) |
+| 첫 이미지 업로드·OCR | 200 succeeded, 제목 `병원명: 가상병원` | 7.91초 |
+| 둘째 이미지 업로드·OCR | 200 succeeded, 제목 `병원명: 가상병원` | 6.30초 |
+| 두 문서 ID로 일정 생성 | 200, 병원 `가상병원`, 일정 2개 | 성공한 요청 15.18초 |
+
+- 실제 문서·계획·operation ID는 로컬 검증 기록 `data/review/pr41/hospital-diagnostics-original-record.md`와 아래 요청·응답 증빙에 보존하며, README에는 싣지 않습니다(`data/`는 Git 제외).
+- 일정: 2026-12-07 09:30 내과·본관 2층 내과 접수, 2026-12-08 09:30 정형외과·본관 3층 정형외과 접수. 날짜는 모두 확인 필요 아님.
+- 첫 일정 생성 요청은 로컬 `URLError`로 결과를 받지 못했습니다. 업로드를 반복하지 않고 같은 문서 ID로 재요청해 성공했습니다. 첫 요청의 서버 수신 여부와 정확한 AI 호출 수·과금은 이번 응답만으로 확인하지 않았습니다. 서버의 중복 요청 보호는 그대로 사용했습니다.
+- 요청·응답 증빙: `data/live-recovery/20261130T120533Z/`(업로드), `data/live-recovery/20261130T120648Z/`(성공한 일정 생성). 시각은 UTC, 한국시간으로 2026-11-30 21:05~21:07경입니다. Git 제외이며 원본 응답·요약을 로컬에 보관합니다.
+- 사용자 후속 확인: Blob에서 두 원문 이미지와 최종 계획 JSON의 두 일정을 확인했습니다. 앱 표시·앱 원문 이미지 조회는 기기 사정으로 미실행이며, Blob 이미지 확인과 구분합니다.
+- 사용자 제공 Azure 메트릭: `hospitalchaebi-openai`의 `Azure OpenAI Requests / Sum` 선택 구간에 총 2회, `StatusCode` 분할에서 200 응답 2회가 표시됐습니다. 사용자 설정 시간은 2026-11-30 21:05~21:10 KST입니다. 같은 구간 다른 팀 트래픽의 부재는 미확인이라 이 묶음만의 호출 횟수로 단정하지 않습니다. 캡처에는 시간대·시각은 있으나 절대 날짜는 잘려 있으므로 설정 맥락을 함께 기록합니다.
+- 메트릭 증빙 원본 2장과 해석 메모: `data/live-recovery/20261130T120648Z/evidence/azure-openai-requests-total.png`, `azure-openai-requests-status-200.png`, `verification-notes.json`. 복사 전후 SHA-256 일치를 확인했습니다. `data/`는 Git 제외입니다. 과금액·App Service 오류 빈도·백그라운드 완료 로그 집계는 확인하지 않았습니다.
+- 이는 새 더미 2장 1묶음의 정상 처리 사례이며 일반적인 정확도·실기기 수용 완료를 의미하지 않습니다. 기존 11/28 거절 기록은 그대로 남아 있습니다.
+
+#### 코드와 로컬 기록에서 확인한 내용
+
+- `data/probe-runs/20261128-024157-timeout.json`의 실제 배포 요청은 02:41:56에 502 `vision_unavailable`과 `retryable`을 기록했습니다. 같은 operation이 `20261128-024355-resume.json`의 02:43:55 요청에서는 422 `hospital_unconfirmed`와 `rejected`를 반환했습니다. 이 기록만으로는 세부 원인을 알 수 없었으나 이후 위 사용자 Blob 확인으로 병원 누락 문서를 확인했습니다. 원본 기록은 Git에서 제외됩니다.
+- `data/probe-runs/local-20261128-161642-timeout.json`에는 로컬 2장 요청의 504 calling → retryable → 422가 있습니다. `fix/app-resume-after-calling` 브랜치의 로컬 확인 도구가 사용하는 합성 Vision fixture는 병원을 항상 `absent`로 반환했습니다. 당시 로컬 서버 아카이브 `data/local-recovery/srv.tgz`의 fixture에서도 병원 `status=absent`, 값 없음이 확인됐습니다. 이 상태에서는 복구가 정상이어도 복수 문서 검증이 반드시 실패합니다.
+- 합성 fixture의 병원명을 가상 OCR 제목 E1에 실제로 있는 `가상 병원`으로 채웠습니다. `504 → 백그라운드 저장 → 재개 → 200`, Vision 총 2회(재개 시 추가 0회)를 확인하는 회귀 테스트를 추가했습니다. 병원을 누락한 구형 합성 응답이 계속 422가 되는 거절 테스트도 유지합니다. 실제 Azure 모델·프롬프트·원문을 바꾼 것은 아닙니다.
+- 코드상 422 원인은 병원 누락, 모델 확인 필요, 인용 근거 불일치·누락, 낮은 OCR 점수·페이지 검토, 일반명·잘못된 괄호 등 병원 식별 불가, 또는 병원 검증 표식 없는 구형 결과입니다. 확인된 병원명이 실제로 다르면 별도 `hospital_mismatch`입니다.
+- 부분 실패 뒤에는 성공한 첫 문서의 캐시를 보존하고 실패 문서만 새로 해석합니다. 이후 병원 검증이 실패해도 같은 요청은 기존 거절을 재사용하며, 개별 문서 요청은 유효한 문서 캐시를 재사용합니다. 이미 거절된 요청을 재전송해 자동으로 새 병원명을 얻도록 하지는 않습니다.
+
+#### 새 진단 로그
+
+- `Hospital merge rejected`: 최초 병원 검증 거절. operation ID, 오류 코드, 캐시 재사용 문서의 순번, 문서별 안전한 진단 항목을 기록합니다.
+- `diagnostics[].position`: POST의 중복 제거된 문서 목록에서 1부터 시작하는 순번. `reason`: `missing`, `ambiguous`, `insufficient_evidence`, `low_confidence`, `invalid_hospital_name`, `confirmed` 등 고정 코드. `model_status`, `evidence_count`, `invalid_evidence_refs`, `input_review`로 모델 판정과 원문 검증을 구분합니다.
+- `Hospital merge blocked unverified stored result`: 구형 결과·체크포인트에 병원 검증 표식이 없어 차단함. 모델이 새로 병원명을 잘못 읽었다는 의미가 아닙니다.
+- `Hospital merge rejection reused`: 기존 거절 재사용. `source=hospital_validation`, `unverified_stored_result`, `legacy_unknown`으로 구분합니다. 구형 거절은 원래 원인을 복원할 수 없으므로 `legacy_unknown`입니다.
+- 병원명·환자 정보·문서 원문·OCR·후보 값·토큰·해시·자유 형식 모델 오류는 새 로그에 기록하지 않습니다. 응답 본문에도 진단 내용을 추가하지 않습니다.
+
+#### 확인 상태와 남은 검증
+
+1. 사용자가 사례 A/B 묶음의 과거 App Service 로그를 조회했으나 데이터가 없었습니다. 이 확인을 반복할 필요는 없습니다.
+2. 사용자가 해당 Blob 작업 기록의 `state=rejected`, `error_code=hospital_unconfirmed`를 확인했습니다. `result_policy`, `rejection_source`는 없었습니다. 추가로 위 두 문서의 Vision 병원 필드와 OCR 제목을 확인해 모델 누락에 따른 거절을 코드로 재현했습니다. 실제 식별자는 로컬 검증 기록에 보존합니다.
+3. 새 명시적 병원명 이미지 2장의 실제 OCR·일정 생성 200 확인과 처리 시각·문서 ID 기록은 사용자 추가 요청에 따라 위와 같이 완료했습니다. 앱 화면·원문 이미지 조회 및 실제 AI 호출 수·과금 집계는 남아 있습니다. 다른 사례에서도 명시적 병원명이 누락되면 새 진단 로그·해석 결과로 추가 분석하며, 근거 없는 병원명 추정이나 서로 다른 지점 통합으로 해결하지 않습니다.
+4. 진단 변경을 배포한 뒤 새 실패가 발생하면 위 세 로그를 확인합니다. 과거 거절을 지우거나 강제로 재호출하여 진단하지 않습니다. 새 로그는 과거 문서별 원인을 소급해서 만들어 주지 않습니다.
+
+자동 테스트: `server/tests/test_hospital_diagnostics.py` 신규 12개. 2026-11-30 미커밋 작업본에서 WSL Python 3.11로 배포 ZIP을 생성하고 추출 코드의 오프라인 테스트 총 475개 통과, 외부 통신 시도 0회, 런타임 파일 34개 포함을 확인했습니다. 증빙: `data/build/hospital-diagnostics-package.log`, ZIP: `data/build/hospitalchaebi-api-hospital-diagnostics.zip` (Git 제외). 새 이미지의 실제 Azure·실기기 수용 완료를 뜻하지 않습니다.
+
+현재 앱 API 클라이언트는 `error_code`를 보존하고, `app/src/api/planErrors.ts`의 `hospitalMessage()`에서 HTTP 422의 `hospital_mismatch`와 `hospital_unconfirmed`를 구분해 안내합니다. 전자는 병원별로 나누어 보내기, 후자는 안내문을 한 장씩 보내기를 안내합니다. 비어 있지 않은 서버 오류 메시지가 있을 때 적용하며, 그 밖의 422 처리는 기존 공통 흐름을 따릅니다. 이 설명은 현재 코드 기준이며 실제 앱 화면 검증은 팀원 확인 예정입니다.
+
+2026-12-01 PR #41 리뷰 반영 검증: `main` 병합 중 RTM 충돌을 해결한 미커밋 작업본에서 WSL Python 3.11로 `tools/run_offline_checks.py`의 서버·평가 테스트 628개를 모두 통과했습니다. `tools/package_api.py`의 배포 ZIP 검증도 통과했습니다(런타임 파일 35개, 추출 코드 테스트 628개 중 Git 저장소 확인 2개 제외). 두 실행의 외부 통신 시도는 모두 0회입니다. 증빙은 `data/review/pr41/offline-checks-wsl.log`, `package-checks-wsl.log`, `hospitalchaebi-api-pr41.zip`에 보존합니다(Git 제외). Windows Python 3.12 검사는 로컬 소켓 생성 오류로 실패했으며, 이번 통과 결과는 WSL 기준입니다. 실제 Azure 재호출·배포·앱 실기기 검증은 이번에 수행하지 않았습니다.
