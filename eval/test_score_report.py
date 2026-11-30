@@ -77,6 +77,20 @@ class SummaryTests(unittest.TestCase):
         self.assertIn('| 틀린 확정 건수 | 0 | 1 |', unconfirmed)      # D5(미확인): B가 틀린 값을 확정
         self.assertLess(summary.index('### 사람이 확인한 정답'), summary.index('### 사람 확인 전 정답'))
 
+    def test_documents_with_blank_confirm_status_get_their_own_group_so_counts_add_up(self):
+        (self.root / 'events.csv').write_text(
+            EVENTS + 'D6,1,이번 예약,내분비내과,2026-12-03,09:30,-,-\n', encoding='utf-8-sig')
+        (self.root / 'docs.csv').write_text(DOCS + 'D6,진료예약,dev,\n', encoding='utf-8-sig')
+        for variant in ('B0', 'B'):
+            (self.root / 'runs' / variant / 'D6.plan.json').write_text(json.dumps(plan('09:30')), encoding='utf-8')
+        summary = self.run_cli()
+        section = summary.split('## 정답 검수 구분별 결과')[1].split('## 집중 필드')[0]
+        self.assertIn('### 확인 상태가 비어 있는 정답 (사람 확인 여부를 알 수 없음) — 시트 값 (빈칸), 문서 1건', section)
+        self.assertIn('묶음별 문서 수를 합하면 채점 문서 3건이다', section)
+        counts = [int(line.split('|')[2]) for line in section.splitlines() if line.startswith('| 문서 수 |')]
+        self.assertEqual((len(counts), sum(counts)), (3, 3))  # 묶음 3개, 비교군 B0 열의 문서 수 합 = 채점 문서 수
+        self.assertLess(section.index('사람 확인 전 정답 (AI'), section.index('확인 상태가 비어 있는 정답 (사람'))
+
     def test_without_docs_sheet_there_is_no_status_split(self):
         out = io.StringIO()
         with redirect_stdout(out):

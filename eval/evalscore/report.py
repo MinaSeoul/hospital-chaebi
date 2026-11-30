@@ -18,6 +18,7 @@ ERROR_OUTCOMES = (Outcome.WRONG_CONFIRMED.value, Outcome.HALLUCINATION_CONFIRMED
 STATUS_LABEL = {
     '확인': '사람이 확인한 정답', '확정': '사람이 확인한 정답',
     '미확인': '사람 확인 전 정답 (AI 판독·AI 검수)', '검토 중': '사람 확인 전 정답 (검토 중)',
+    '': '확인 상태가 비어 있는 정답 (사람 확인 여부를 알 수 없음)',
 }
 STATUS_ORDER = {'확인': 0, '확정': 0, '검토 중': 1, '미확인': 2}
 OUTCOME_LABEL = {
@@ -83,15 +84,17 @@ def status_breakdown_lines(results: dict | None) -> list[str]:
     if not results:
         return []
     names = list(results)
-    statuses = {doc.confirm_status for docs in results.values() for doc in docs if doc.confirm_status}
-    if not statuses:
+    statuses = {doc.confirm_status for docs in results.values() for doc in docs}
+    if not any(statuses):  # 정답 시트(①)가 없거나 확인 상태가 모두 비어 있으면 나눌 수 없다
         return []
     keys = ('value_total', 'wrong_confirmed', 'completion_rate', 'needless_review_rate')
+    total = len(results[names[0]])
     lines = ['## 정답 검수 구분별 결과', '',
              '채점한 문서를 정답 시트의 `확인 상태`로 나눠 날짜·예약 시각 지표를 다시 계산했다. '
              '`사람 확인 전 정답`은 AI가 판독했거나 AI로 원본과 대조한 것이라 정답 자체가 틀렸을 수 있다. '
-             '두 묶음의 숫자가 크게 다르면 사람이 확인한 묶음을 우선해서 읽는다.', '']
-    for status in sorted(statuses, key=lambda s: (STATUS_ORDER.get(s, 9), s)):
+             '묶음의 숫자가 크게 다르면 사람이 확인한 묶음을 우선해서 읽는다. '
+             f'확인 상태가 비어 있는 문서도 따로 묶어서 보이므로 묶음별 문서 수를 합하면 채점 문서 {total}건이다.', '']
+    for status in sorted(statuses, key=lambda s: (10 if s == '' else STATUS_ORDER.get(s, 9), s)):
         subsets = {name: [doc for doc in docs if doc.confirm_status == status] for name, docs in results.items()}
         summaries = [summarize(name, subsets[name]) for name in names]
 
@@ -99,7 +102,8 @@ def status_breakdown_lines(results: dict | None) -> list[str]:
             metrics = field_metrics(summary.by_group['집중'])
             return [Metric('docs', '문서 수', summary.docs['total'])] + [m for m in metrics if m.key in keys]
         label = STATUS_LABEL.get(status, status)
-        lines += _metric_table(f'{label} — 시트 값 `{status}`, 문서 {len(subsets[names[0]])}건', summaries,
+        shown = f'`{status}`' if status else '(빈칸)'
+        lines += _metric_table(f'{label} — 시트 값 {shown}, 문서 {len(subsets[names[0]])}건', summaries,
                                rows_for, level='###')
     return lines
 
