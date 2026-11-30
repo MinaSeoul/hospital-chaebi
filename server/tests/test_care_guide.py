@@ -82,4 +82,7 @@ class CareGuideTests(unittest.TestCase):
 
     def test_contract_example_matches_verified_output(self):
         example=json.loads((Path(__file__).resolve().parents[2]/'schema/examples/EX_CARE_GUIDE_001_v1.json').read_text(encoding='utf-8'))
-        self.assertEqual(example,plan_from((document('care',CARE_LINES,marks=['selected','selected']),care_output())))
+        plan=plan_from((document('care',CARE_LINES,marks=['selected','selected']),care_output()))
+        for item in plan['instructions']:
+            self.assertEqual(set(item.pop('review_details')), {'content', 'linking'})
+        self.assertEqual(example,plan)

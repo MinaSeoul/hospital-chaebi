@@ -106,6 +106,7 @@ def default_services() -> Services:
     from server.services.document_intelligence import analyze_layout
     from server.services.layout_ocr import prepare_layout_input
     from server.services.plan_builder import build_plan
+    from server.services.visual_reading import PROMPT as READING_PROMPT, VERSION as READING_VERSION
     return Services(
         analyze_layout=lambda data: asyncio.run(analyze_layout(data)),
         interpret=vision.interpret_document,
@@ -121,6 +122,8 @@ def default_services() -> Services:
             'detail': os.environ.get('VISION_IMAGE_DETAIL', 'auto'),
             'prompt': hashlib.sha256(vision.SYSTEM_PROMPT.encode('utf-8')).hexdigest(),
             'schema': hashlib.sha256(json.dumps(vision.OUTPUT_SCHEMA, sort_keys=True).encode('utf-8')).hexdigest(),
+            'reading_version': READING_VERSION,
+            'reading_prompt': hashlib.sha256(READING_PROMPT.encode('utf-8')).hexdigest(),
         })
 
 

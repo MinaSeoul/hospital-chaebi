@@ -8,6 +8,7 @@ import { Icon } from '../../components/Icon';
 import { colors, radius, shadow, spacing, typo } from '../../theme';
 import type { ScheduleItem } from '../schedule/useSchedules';
 import type { EventView } from './viewModel';
+import { eventTimeLabel } from './eventDisplay';
 
 /**
  * 등록 전 확인의 일정 카드 (시안 ui_12_1, ui_12_2, ui_12_3).
@@ -37,7 +38,7 @@ export function ReviewEventCard({
   onMerge: (targetKey: string | null) => void;
 }) {
   const times = event.times.map((t) => t.text).filter((t): t is string => !!t);
-  const headline = [event.dateText, times[0]].filter(Boolean).join(' ');
+  const headline = [event.dateText ?? '날짜 확인 필요', times[0] ?? eventTimeLabel(event)].join(' ');
   const place = event.details.find((d) => d.label === '장소')?.text ?? null;
 
   return (
@@ -63,7 +64,7 @@ export function ReviewEventCard({
         </Pressable>
       </View>
 
-      <Text style={[styles.headline, (!event.dateText || !times.length) && styles.incomplete]}>
+      <Text style={[styles.headline, (!event.dateText || event.times.some(time => time.review.needsReview)) && styles.incomplete]}>
         {headline || '날짜와 시간을 확인해 주세요'}
       </Text>
       {event.reviewCount > 0 ? <ReviewBadge count={event.reviewCount} onPress={onReview} /> : null}

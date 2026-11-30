@@ -31,7 +31,7 @@ const HELP_TEXT = '병원에서 받은 안내문을 찍으면, 날짜와 시간,
  */
 export default function Home() {
   const [hasRecovery, setHasRecovery] = useState(false);
-  const { items, hydrated } = useSchedules();
+  const { displayItems: items, hydrated, loading, incomplete, recoverable, retry } = useSchedules();
   const today = todayKey();
 
   const upcoming = items.filter((i) => i.dateKey && i.dateKey >= today);
@@ -47,7 +47,7 @@ export default function Home() {
   }, []));
 
   const days = next ? daysUntil(next.dateKey, new Date()) : null;
-  const title = next && days !== null
+  const title = incomplete ? '병원 일정을 확인해 주세요' : next && days !== null
     ? days === 0
       ? <>오늘 <Text style={styles.highlight}>병원 가는 날</Text>이에요</>
       : <>다음 진료까지{'\n'}<Text style={styles.highlight}>{days}일</Text> 남았어요</>
@@ -57,12 +57,16 @@ export default function Home() {
     <Screen>
       <PageTitle title={title} />
 
+      {incomplete ? <InfoBox tone="info" icon="sync-problem" message="일부 일정을 불러오지 못했어요. 불러온 일정은 아래에서 볼 수 있어요.">
+        {recoverable ? <Button label={loading ? '불러오고 있어요' : '일정 다시 불러오기'} variant="outline" disabled={loading} onPress={() => void retry()} />
+          : <Button label="안내문 보관함 보기" variant="outline" onPress={() => router.push('/archive')} />}
+      </InfoBox> : null}
       {next ? (
         <>
           <NextCard item={next} />
           {next.important ? <MustKeepBox items={[{ key: 'important', text: next.important }]} /> : null}
         </>
-      ) : hydrated ? (
+      ) : hydrated && !loading && !incomplete ? (
         <Card style={styles.empty}>
           <View style={styles.emptyIcon}><Icon name="calendar-today" size={44} /></View>
           <Text style={styles.emptyTitle}>{items.length ? '다가오는 진료 일정이 없어요' : '등록한 일정이 없어요'}</Text>
@@ -86,7 +90,7 @@ export default function Home() {
 
       {more.length > 0 ? (
         <>
-          <SectionHeader title="그 다음 병원 일정" right={`총 ${more.length}건`} />
+          <SectionHeader title="다가오는 병원 일정" right={`목록 ${more.length}개`} />
           {more.map((item) => (
             <ScheduleRow key={item.key} item={item} onPress={() => openSchedule(item)} />
           ))}
@@ -95,7 +99,7 @@ export default function Home() {
 
       {upcoming.length === 0 && past.length > 0 ? (
         <>
-          <SectionHeader title="지난 일정" right={`총 ${Math.min(past.length, 3)}건`} />
+          <SectionHeader title="지난 일정" right={`목록 ${Math.min(past.length, 3)}개`} />
           {past.slice(0, 3).map((item) => (
             <ScheduleRow key={item.key} item={item} onPress={() => openSchedule(item)} />
           ))}
@@ -133,7 +137,7 @@ function NextCard({ item }: { item: ScheduleItem }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`가장 가까운 일정, ${item.hospital ?? ''} ${item.title}, ${item.dateText ?? ''} ${item.timeText ?? '시간 확인 필요'}${item.place ? `, ${item.place}` : ''}. 눌러서 자세히 보기`}
+      accessibilityLabel={`가장 가까운 일정, ${item.hospital ?? ''} ${item.title}, ${item.dateText ?? ''} ${item.timeText ?? item.missingTimeLabel ?? '시각 미기재'}${item.place ? `, ${item.place}` : ''}. 눌러서 자세히 보기`}
       onPress={() => openSchedule(item)}
       style={({ pressed }) => [styles.next, pressed && styles.pressed]}
     >
@@ -148,7 +152,7 @@ function NextCard({ item }: { item: ScheduleItem }) {
       <Text style={styles.nextTitle}>{item.title}</Text>
       <View style={styles.nextBox}>
         <IconRow icon="event" size="heading" tone="primary" strong>
-          {[item.dateText, item.timeText ?? '시간을 확인해 주세요'].filter(Boolean).join(' ')}
+          {[item.dateText, item.timeText ?? item.missingTimeLabel ?? '시각 미기재'].filter(Boolean).join(' ')}
         </IconRow>
         {item.place ? <IconRow icon="place">{item.place}</IconRow> : null}
       </View>

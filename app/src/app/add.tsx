@@ -20,7 +20,7 @@ import { CALENDAR_EDIT_NOTE, showReminderResult } from '../features/schedule/edi
 import { colors, spacing, typo } from '../theme';
 
 export default function AddScheduleScreen() {
-  const { date, id, guide, hospital } = useLocalSearchParams<{ date?: string; id?: string; guide?: string; hospital?: string }>();
+  const { date, id, guide, hospital, linkFrom } = useLocalSearchParams<{ date?: string; id?: string; guide?: string; hospital?: string; linkFrom?: string }>();
   const { manual, hydrated } = useScheduleStore();
   const item = manual.find(value => value.id === id);
   if (id && !hydrated) return <Screen><Text>일정을 불러오고 있어요.</Text></Screen>;
@@ -28,17 +28,18 @@ export default function AddScheduleScreen() {
     <Text>이 일정을 찾을 수 없어요.</Text>
     <Button label="돌아가기" onPress={() => router.back()} />
   </Screen>;
-  return <ScheduleForm key={id ?? 'new'} item={item} guide={guide} hospital={hospital} initialDate={date && validDate(date) ? date : guide || hospital !== undefined ? '' : todayKey()} />;
+  return <ScheduleForm key={id ?? 'new'} item={item} guide={guide} hospital={hospital} linkFrom={linkFrom} initialDate={date && validDate(date) ? date : guide || hospital !== undefined ? '' : todayKey()} />;
 }
 
-function ScheduleForm({ item, initialDate, guide, hospital }: { guide?: string; hospital?: string; item?: ManualSchedule; initialDate: string }) {
+function ScheduleForm({ item, initialDate, guide, hospital, linkFrom }: { guide?: string; hospital?: string; item?: ManualSchedule; initialDate: string; linkFrom?: string }) {
   const [title, setTitle] = useState(item?.title ?? (guide ? '병원 방문' : ''));
-  const [place, setPlace] = useState(item?.place ?? hospital ?? '');
+  const [hospitalName, setHospitalName] = useState(item?.hospital ?? hospital ?? '');
+  const [place, setPlace] = useState(item?.place ?? '');
   const [memo, setMemo] = useState(item?.memo ?? '');
   const [dateKey, setDateKey] = useState(item?.dateKey ?? initialDate);
   const [time, setTime] = useState<TimeValue>(item?.time ?? null);
   const [saving, setSaving] = useState(false);
-  const { pendingGuides } = useSchedules();
+  const { pendingGuides, items } = useSchedules();
   const saveLock = useRef(false);
   useEffect(() => {
     if (!saving) return;
@@ -50,7 +51,7 @@ function ScheduleForm({ item, initialDate, guide, hospital }: { guide?: string; 
     if (saveLock.current || !title.trim() || !validDate(dateKey)) return;
     saveLock.current = true;
     setSaving(true);
-    const input = { title, place: place.trim() || null, memo: memo.trim() || null, dateKey, time };
+    const input = { title, hospital: hospitalName.trim() || null, place: place.trim() || null, memo: memo.trim() || null, dateKey, time };
     try {
       if (item) {
         const result = await updateManual(item.id, input);
@@ -59,6 +60,10 @@ function ScheduleForm({ item, initialDate, guide, hospital }: { guide?: string; 
       } else {
         const newId = addManual({ ...input, title: title.trim() }, guide);
         if (guide) { router.replace(`/schedule/${newId}`); return; }
+        if (linkFrom) {
+          router.replace({ pathname: '/guide-link', params: { planId: linkFrom, select: `m:${newId}` } });
+          return;
+        }
         // 아직 일정에 연결하지 않은 준비 안내문이 있으면, 방금 만든 일정에 연결할지 바로 묻는다(홈에는 띄우지 않는다).
         if (pendingGuides.length && dateKey >= todayKey()) {
           router.replace({ pathname: '/guide-link', params: { planId: pendingGuides[0], select: `m:${newId}` } });
@@ -93,8 +98,11 @@ function ScheduleForm({ item, initialDate, guide, hospital }: { guide?: string; 
       <FieldCard label="방문 시간" icon="schedule" hint={guide ? null : '병원 예약 시간을 정확하게 맞춰 주세요'}>
         <TimePicker value={time} onChange={setTime} />
       </FieldCard>
-      <TextField label="병원·진료·검사 장소" icon="place" value={place} onChangeText={setPlace} placeholder="예: 서울대병원 본관 2층"
-        badge={hospital && place === hospital ? '안내문에서 읽었어요' : null}
+      <TextField label="병원 이름" icon="local-hospital" value={hospitalName} onChangeText={setHospitalName}
+        placeholder="예: 서울대학교병원" badge={hospital && hospitalName === hospital ? '안내문에서 읽었어요' : null}
+        suggestions={[...new Set(items.map(item => item.hospital).filter((name): name is string => !!name))].slice(0, 4)}
+        hint="병원 이름이 있으면 이 예약에 맞는 준비 안내를 찾을 수 있어요" />
+      <TextField label="진료·검사 장소" icon="place" value={place} onChangeText={setPlace} placeholder="예: 본관 2층 검사실"
         hint="동 번호와 층수를 함께 적으시면 당일 길 찾기가 수월해요" />
       <TextField label="메모" icon="sticky-note-2" value={memo} onChangeText={setMemo} multiline maxLength={300}
         placeholder="예: 신분증 지참, 전날 밤 금식" />
@@ -104,7 +112,7 @@ function ScheduleForm({ item, initialDate, guide, hospital }: { guide?: string; 
   </Screen>;
 }
 
-const SUGGESTIONS = ['정기 진료', '혈액 검사', 'CT·MRI', '물리치료'];
+const SUGGESTIONS = ['정기 진료', '혈액 검사', 'CT 검사', 'MRI 검사', '물리치료'];
 
 /** 시안 ui_10_6: 새 일정에 함께 저장될 준비사항 */
 function GuidePreview({ planId }: { planId: string }) {

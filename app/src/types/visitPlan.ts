@@ -96,6 +96,8 @@ export interface Instruction extends ExtractionMeta {
   applies_to: string[] | null;
   condition: string | null;
   timing: InstructionTiming | null;
+  /** 내용과 일정 연결의 독립적인 확인 사유. 이전 응답에는 없을 수 있다. */
+  review_details?: { content: ReviewReason | null; linking: ReviewReason | null } | null;
 }
 
 export interface Contact extends ExtractionMeta {

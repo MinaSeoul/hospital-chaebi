@@ -62,6 +62,11 @@ class InstructionTiming(ContractModel):
     offset_minutes: int | float
 
 
+class InstructionReview(ContractModel):
+    content: str | None
+    linking: str | None
+
+
 class Instruction(ExtractionMeta):
     instruction_id: str
     category: str
@@ -69,6 +74,7 @@ class Instruction(ExtractionMeta):
     applies_to: list[str] | None
     condition: str | None
     timing: InstructionTiming | None
+    review_details: InstructionReview | None = None
 
 
 class Contact(ExtractionMeta):

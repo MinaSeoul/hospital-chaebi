@@ -55,6 +55,43 @@ def merge_two(a, b):
 
 
 class ReviewRegressionTests(unittest.TestCase):
+    def test_time_candidates_are_preserved_in_both_document_orders(self):
+        from copy import deepcopy
+        confirmed = slot('09:30', ids=['a'])
+        uncertain = slot(None, ids=['b'], reason='ambiguous', candidates=[
+            cand('09:30', 'printed', ['b']), cand('10:30', 'handwritten', ['b'])])
+        for left, right in ((confirmed, uncertain), (uncertain, confirmed)):
+            with self.subTest(first=left['start']):
+                merged = merge_two(event('a1', times=[deepcopy(left)]), event('a2', times=[deepcopy(right)]))
+                time = merged[0]['times'][0]
+                self.assertIsNone(time['start'])
+                self.assertEqual(time['review_reason'], 'conflict')
+                self.assertEqual({c['value'] for c in time['candidates']}, {'09:30', '10:30'})
+                self.assertEqual(set(time['evidence_ids']), {'a', 'b'})
+
+    def test_two_unclear_times_keep_both_sources_and_candidates(self):
+        left = slot(None, ids=['a'], reason='ambiguous', candidates=[cand('09:30', 'printed', ['a'])])
+        right = slot(None, ids=['b'], reason='ambiguous', candidates=[cand('10:30', 'printed', ['b'])])
+        merged = merge_two(event('a1', times=[left]), event('a2', times=[right]))
+        time = merged[0]['times'][0]
+        self.assertTrue(time['needs_review'])
+        self.assertEqual({c['value'] for c in time['candidates']}, {'09:30', '10:30'})
+        self.assertEqual(set(time['evidence_ids']), {'a', 'b'})
+
+    def test_shared_instruction_retains_content_and_linking_reviews(self):
+        items = [
+            {'instruction_id': 'i1', 'category': 'bring', 'text': '안내문 지참', 'condition': None,
+             'applies_to': ['a1'], 'timing': None, **meta(['e1'], 'unclear_event_link'),
+             'review_details': {'content': None, 'linking': 'unclear_event_link'}},
+            {'instruction_id': 'i2', 'category': 'bring', 'text': '안내문 지참', 'condition': None,
+             'applies_to': ['a2'], 'timing': None, **meta(['e2'], 'low_confidence'),
+             'review_details': {'content': 'low_confidence', 'linking': None}},
+        ]
+        _, merged = merge_events([event('a1'), event('a2')], items, {'a1': 0, 'a2': 1})
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]['review_details'], {'content': 'low_confidence', 'linking': 'unclear_event_link'})
+        self.assertEqual(merged[0]['review_reason'], 'low_confidence')
+
     def test_time_candidates_on_one_side_do_not_break_the_plan(self):
         handwritten = slot('09:30', ids=['a'], candidates=[cand('09:30', 'handwritten', ['a'])])
         events = merge_two(event('a1', times=[handwritten]), event('a2', times=[slot('09:30', ids=['b'])]))
@@ -207,10 +244,10 @@ class MergeInPlanTests(unittest.TestCase):
         plan = plan_from(visit('doc_a', date=False), visit('doc_b', date=False))
         self.assertEqual(len(plan['events']), 2)
 
-    def test_events_within_one_document_are_not_compared(self):
+    def test_repeated_extraction_of_the_same_confirmed_source_is_deduplicated(self):
         doc, out = visit('doc_a')
         out['events'].append({**out['events'][0], 'event_id': 'a2'})
-        self.assertEqual(len(plan_from((doc, out))['events']), 2)
+        self.assertEqual(len(plan_from((doc, out))['events']), 1)
 
 
 if __name__ == '__main__':

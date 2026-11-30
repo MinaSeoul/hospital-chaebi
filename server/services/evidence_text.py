@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from .text_presentation import comparison_text, quote_in_source
+
 if TYPE_CHECKING:
     from .vision import EvidenceItem
 
@@ -347,9 +349,13 @@ def _name_source_groups(evidence: dict[str, 'EvidenceItem'], ids: list[str]):
             keys.add(current.short_id)
             groups.append((frozenset(keys), '\n'.join(chain)))
     for cell in cells:
+        if cell.input_needs_review:
+            continue
         covered = frozenset(line.short_id for line in lines if _covered(line, cell))
+        if len(covered) < 2:
+            continue
         inside = frozenset(line.short_id for line in all_lines if _box(line) and _covered(line, cell))
-        if len(covered) >= 2 and covered == inside and not cell.input_needs_review:
+        if covered == inside:
             groups.append((covered, cell.text))
     return groups
 
@@ -359,7 +365,7 @@ def name_sources(evidence: dict[str, 'EvidenceItem'], ids: list[str]) -> list[st
 
 
 def exam_context_groups(evidence: dict[str, 'EvidenceItem'], ids: list[str], value: str,
-                        threshold: float) -> list[frozenset[str]]:
+                        threshold: float, *, quote: str | None = None) -> list[frozenset[str]]:
     """Use a complete exam label or a plain guide title as target context."""
     sources = instruction_sources(evidence, ids, threshold)
     groups = [(frozenset([key]), text) for key, text in sources]
@@ -378,7 +384,16 @@ def exam_context_groups(evidence: dict[str, 'EvidenceItem'], ids: list[str], val
                 label = label[1:-1]
                 break
         return label in {wanted + '안내', wanted + '안내문'}
-    return [keys for keys, text in groups if matches(keys, text)]
+    result = [keys for keys, text in groups if matches(keys, text)]
+    parts = [part.strip() for part in (quote or '').splitlines() if part.strip()]
+    # A fully verified wrapped name can cite one complete line as context.
+    if len(parts) > 1 and _norm(''.join(parts)) == wanted:
+        components = {_norm(part) for part in parts}
+        result.extend(frozenset([key]) for key, text in sources
+                      if _norm(text) in components and not (
+                          evidence[key].handwritten or evidence[key].input_needs_review
+                          or evidence[key].low_confidence_words))
+    return result
 
 
 def location_context_groups(evidence: dict[str, 'EvidenceItem'], ids: list[str], value: str,
@@ -387,6 +402,30 @@ def location_context_groups(evidence: dict[str, 'EvidenceItem'], ids: list[str],
     wanted = _norm(value)
     return [frozenset([key]) for key, text in instruction_sources(evidence, ids, threshold)
             if re.sub(r'^(?:장소|위치|검사장소|진료장소)[:：]', '', _norm(text)) == wanted]
+
+
+def appointment_context_groups(evidence, fields, threshold):
+    """A line may contain both the confirmed exam name and its location."""
+    names = [(name, value, set(ids), quote) for name, value, ids, quote in fields if value]
+    result = []
+    for key, item in evidence.items():
+        if item.kind != 'line' or item.input_needs_review or item.low_confidence_words or item.handwritten:
+            continue
+        values = []
+        for name, value, ids, quote in names:
+            if key not in ids:
+                continue
+            parts = [part.strip() for part in (quote or '').splitlines() if part.strip()]
+            components = parts if len(parts) > 1 and _norm(''.join(parts)) == _norm(value) else [value]
+            values.extend((name, _norm(part)) for part in components if _norm(part) in _norm(item.text))
+        if len(values) < 2:
+            continue
+        text = _norm(item.text)
+        for _, value in sorted(values, key=lambda pair: len(pair[1]), reverse=True):
+            text = text.replace(value, '', 1)
+        if re.fullmatch(r'(?:예약|검사명|검사항목|검사장소|장소|위치|[\s:：.,，·/()\[\]])*', text):
+            result.append(frozenset([key]))
+    return result
 
 
 def _location_sources(evidence, ids):
@@ -406,7 +445,7 @@ def _location_sources(evidence, ids):
                    and h.table_position.row < pos.row and same_image(h, cell)]
         if (headers and all(not h.input_needs_review and not h.low_confidence_words
                             and not h.handwritten
-                            and _norm(h.text) in {'위치', '장소', '가셔야할곳', '가야할곳', '검사장소'}
+                            and _norm(h.text) in {'위치', '장소', '가실곳', '가셔야할곳', '가야할곳', '검사장소'}
                             for h in headers)):
             parts.append(cell)
     for left in parts:
@@ -417,9 +456,86 @@ def _location_sources(evidence, ids):
                 yield left.text + '\n' + right.text
 
 
+def _labelled_exam_source(evidence, ids):
+    """Join complete value blocks under explicit exam labels on one page."""
+    lines = [e for e in evidence.values() if e.kind == 'line' and _box(e)]
+    cited = [evidence[key] for key in ids if evidence[key].kind != 'selection_mark']
+    if not cited or any(e.kind != 'line' or not same_image(cited[0], e) for e in cited):
+        return None
+    labels = [e for e in lines if same_image(cited[0], e)
+              and _norm(e.text).rstrip(':：') in {'검사명', '검사항목', '검사종류', '프로그램', '추가검사'}]
+    if len({_norm(e.text).rstrip(':：') for e in labels}) != len(labels):
+        return None
+    covered, fragments = set(), []
+    for label in sorted(labels, key=lambda e: (e.bbox[1], e.bbox[0])):
+        if label.input_needs_review or label.handwritten or label.low_confidence_words:
+            continue
+        first = [e for e in lines if same_image(label, e) and e.bbox[0] > label.bbox[2]
+                 and e.bbox[0] - label.bbox[2] < .25
+                 and min(e.bbox[3], label.bbox[3]) - max(e.bbox[1], label.bbox[1])
+                     >= .6 * min(e.bbox[3]-e.bbox[1],label.bbox[3]-label.bbox[1])
+                 and not any(other is not e and other is not label and _between(label,e,other) for other in lines)]
+        if len(first) != 1 or first[0].short_id not in ids:
+            continue
+        chain = first[:]
+        while True:
+            following = [e for e in lines if e not in chain and _follows(chain[-1], e)
+                         and not any(other is not e and other is not chain[-1]
+                                     and _between(chain[-1],e,other) for other in lines)]
+            if len(following) > 1:
+                return None
+            if not following:
+                break
+            # A new label begins a separate block, even when the values align.
+            if any(other is not label and other.bbox[0] < following[0].bbox[0]
+                   and chain[-1].bbox[3] <= other.bbox[1] <= following[0].bbox[3]
+                   and same_image(other,label) for other in lines):
+                break
+            chain.append(following[0])
+        if any(e.short_id not in ids or e.input_needs_review or e.handwritten for e in chain):
+            return None
+        covered.update(e.short_id for e in chain)
+        fragments.extend(e.text.lstrip(' :：') for e in chain)
+    return '\n'.join(fragments) if covered == {e.short_id for e in cited} and len(fragments)>1 else None
+
+
+def _joined_name_supported(source, quote, value, *, labelled=False):
+    parts = [re.escape(_norm(part)) for part in source.splitlines() if part.strip()]
+    if len(parts) < 2:
+        return False
+    # Separators are allowed only at proven line/cell boundaries; punctuation
+    # inside a name, number or parenthesized condition remains literal.
+    value_pattern = r'[,，]?'.join(parts)
+    quote_pattern = (r'[:：]?' if labelled else '') + (
+        r'[,，]?[:：]?' if labelled else r'[,，]?').join(parts)
+    return bool(re.fullmatch(value_pattern, _norm(value)) and re.fullmatch(quote_pattern, _norm(quote)))
+
+
+def _split_location_supported(evidence, ids, quote, value, anchor_ids):
+    parts = [part.strip() for part in quote.splitlines() if part.strip()]
+    if len(parts) != 2 or not re.fullmatch(r'\[[^\[\]]*\d+층\]', parts[0]):
+        return False
+    if _norm(parts[0][1:-1] + parts[1]) != _norm(value):
+        return False
+    sources = [evidence[key] for key in ids if evidence[key].kind == 'line']
+    headers = [item for item in sources if _norm(item.text).startswith(_norm(parts[0]))]
+    rooms = [item for item in sources if item.short_id in anchor_ids and _norm(parts[1]) in _norm(item.text)]
+    if len(headers) != 1 or len(rooms) != 1:
+        return False
+    header, room = headers[0], rooms[0]
+    if (not same_image(header, room) or not _box(header) or not _box(room)
+            or header.bbox[3] > room.bbox[1] or any(
+                item.input_needs_review or item.handwritten for item in (header, room))):
+        return False
+    # A page-wide location header must be unique; another section cannot lend its floor.
+    return not any(item is not header and item.kind == 'line' and same_image(item, header)
+                   and re.match(r'^\s*\[[^\[\]]*\d+\s*층\]', item.text)
+                   for item in evidence.values())
+
+
 def name_supported(evidence: dict[str, 'EvidenceItem'], ids: list[str], raw_text: str | None,
-                   value: str | None, *, target: str | None = None) -> bool:
-    quote = _norm(raw_text or value or '')
+                   value: str | None, *, target: str | None = None, anchor_ids=()) -> bool:
+    quote = comparison_text(raw_text or value or '')
     if not quote or not value:
         return False
     wanted = _norm(value)
@@ -427,5 +543,9 @@ def name_supported(evidence: dict[str, 'EvidenceItem'], ids: list[str], raw_text
     sources = name_sources(evidence, ids)
     if target == 'location':
         sources += list(_location_sources(evidence, ids))
-    return any(quote in _norm(source) and (wanted in _norm(source) or same_name)
-               for source in sources)
+    return (any(quote_in_source(source, raw_text or value) and (wanted in _norm(source) or same_name) for source in sources)
+            or any(_joined_name_supported(source, raw_text or value, value) for source in sources)
+            or target == 'exam_name' and bool(labelled := _labelled_exam_source(evidence, ids))
+                and _joined_name_supported(labelled, raw_text or value, value, labelled=True)
+            or target == 'location' and _split_location_supported(
+                evidence, ids, raw_text or '', value, anchor_ids))

@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..services.blob import (
     BlobNotConfigured, DocumentRequestInProgress, claim_document_request, failed_pages, finalize_document,
-    load_document, load_page_checkpoint, load_upload,
+    load_document, load_page_checkpoint,
 )
 from ..services.document_analysis import analyze_document
 from ..services.document_intelligence import OcrNotConfigured, layout_settings
@@ -133,12 +133,15 @@ async def read_document(document_id: str, device_hash: str | None = Depends(curr
         503: {'description': '저장소 또는 저장된 사진 정보 오류'},
     },
 )
-async def read_document_image(document_id: str, page: int,
+async def read_document_image(document_id: str, page: Annotated[int, Path(ge=1, le=10)],
                               device_hash: str | None = Depends(current_device_hash)) -> Response:
     headers = {'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'}
     try:
         await run_in_threadpool(check_document_access, document_id, device_hash)
         data = await run_in_threadpool(load_document_image, document_id, page)
+    except HTTPException as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail,
+                            headers={**(exc.headers or {}), **headers}) from None
     except (DocumentImageNotFound, ResourceNotFoundError):
         raise HTTPException(status_code=404, detail='결과를 찾을 수 없습니다.', headers=headers) from None
     except (BlobNotConfigured, AzureError, DocumentImageInvalid):

@@ -9,6 +9,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_FILES = (
+    'server/schemas/preparation_links.py', 'server/services/preparation_matching.py',
     'requirements.txt', 'server/requirements.txt', 'server/requirements-ocr.txt',
     'server/requirements-speech.txt', 'server/requirements-whisper.txt',
     'server/__init__.py', 'server/main.py',
@@ -19,10 +20,15 @@ RUNTIME_FILES = (
     'server/services/document_analysis.py', 'server/services/document_intelligence.py',
     'server/services/document_images.py',
     'server/services/ocr_recheck.py', 'server/services/instruction_linking.py',
+    'server/services/visual_reading.py',
     'server/services/reading_uncertainty.py',
+    'server/services/text_presentation.py',
     'server/services/evidence_validation.py', 'server/services/evidence_text.py',
     'server/services/event_validation.py', 'server/services/event_merge.py',
     'server/services/instruction_validation.py',
+    'server/services/instruction_presentation.py',
+    'server/services/table_instructions.py',
+    'server/services/instruction_preparation.py',
     'server/services/instruction_citations.py',
     'server/services/instruction_marks.py',
     'server/services/selection_validation.py',

@@ -7,7 +7,7 @@ import { rescheduleReminders, type ApplyResult } from '../reminders/reminderStor
 import { draftFromEvent } from '../calendar/phoneEventDraft';
 import { toPlanView, type ContactEdits } from './viewModel';
 import { readStored, writeStored } from '../schedule/storage';
-import { editKey, mergeEventEdit, validateEventEdit, type EventEdit, type DateEdits } from './planEdits';
+import { editKey, instructionEditKey, mergeEventEdit, validateEventEdit, type EventEdit, type DateEdits } from './planEdits';
 
 /**
  * 안내문 결과를 기기에 보관한다.
@@ -125,6 +125,16 @@ export async function updateEvent(planId: string, eventId: string, patch: EventE
 
 export function confirmDate(planId: string, eventId: string, dateKey: string): Promise<ApplyResult> {
   return updateEvent(planId, eventId, { dateKey });
+}
+
+export async function confirmInstruction(planId: string, instructionId: string): Promise<void> {
+  const plan = await loadPlan(planId);
+  if (!plan.instructions.some(item => item.instruction_id === instructionId)) throw new Error('이 안내를 찾을 수 없어요.');
+  const key = instructionEditKey(planId);
+  set({ ...state, edits: { ...state.edits, [key]: mergeEventEdit(state.edits[key], {
+    confirmed: [`instruction:${instructionId}`],
+  }) } });
+  await persistence;
 }
 
 /** 사용자 수정값 구독. 기존 날짜 확인 저장 형식도 지원한다. */

@@ -1,5 +1,5 @@
 import { formatDate, formatTime, type EventView, type InstructionView } from '../plan/viewModel';
-import type { ManualSchedule } from '../schedule/manualSchedule';
+import { manualLocation, type ManualSchedule } from '../schedule/manualSchedule';
 
 /** 공유 문구에 넣는 준비사항 한 줄 */
 export interface ShareInstruction {
@@ -19,7 +19,17 @@ export type ShareDraft =
     place: string | null;
     instructions: ShareInstruction[];
   }
-  | { status: 'review'; message: string };
+  | { status: 'review'; message: string }
+  | { status: 'loading'; message: string }
+  | { status: 'unavailable'; message: string };
+
+export function withPreparationReadiness(draft: ShareDraft, state: { loading: boolean; incomplete: boolean; canRetry?: boolean }): ShareDraft {
+  if (state.loading) return { status: 'loading', message: '연결한 준비 안내를 불러오고 있어요.' };
+  if (state.incomplete) return { status: 'unavailable', message: state.canRetry === false
+    ? '연결한 안내문을 열 수 없어요. 보관함에서 안내문 상태를 확인한 뒤 공유해 주세요.'
+    : '일부 준비 안내를 불러오지 못했어요. 잠시 후 다시 불러온 뒤 공유해 주세요.' };
+  return draft;
+}
 
 const HEADER = '[병원채비] 병원 일정을 알려 드려요';
 const FOOTER = '정확한 내용은 안내문을 확인해 주세요.';
@@ -105,7 +115,7 @@ export function manualShareDraft(schedule: ManualSchedule, linked: readonly Inst
     dateKey: schedule.dateKey,
     startTime: schedule.time,
     endTime: null,
-    place: schedule.place,
+    place: manualLocation(schedule),
     instructions: linked,
   });
 }

@@ -508,6 +508,7 @@ export default function RedactComplete() {
           </View>
           <ConsentLine title={`가린 사진 ${visiblePreviews.length}장만 보내요`} text="이름·번호가 가려졌는지 사진에서 한 번 더 확인해 주세요."/>
           <ConsentLine title="일정을 찾는 데만 써요" text="날짜·장소·준비물을 찾는 데만 씁니다."/>
+          <ConsentLine title="내 일정과 준비 안내를 연결해요" text="예정 일정의 병원·검사명·날짜·시간을 서버로 보내 함께 비교해요. 연결은 이 휴대폰에 저장돼요."/>
           <ConsentLine title="서버 보관 안내" text="가린 사진·결과는 서버에 저장되며, 자동 삭제는 아직 보장되지 않아요."/>
           <ConsentLine title="이 휴대폰에 30일 보관" text="가린 사진은 보관함에서 30일 동안 다시 볼 수 있고, 그 뒤 자동으로 지워져요."/>
         </View>

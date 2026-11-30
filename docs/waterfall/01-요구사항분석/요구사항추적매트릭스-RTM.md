@@ -23,11 +23,11 @@ OCR 기준 비교는 별도 고정 입력에서 0.8→0.78 시 3건, 0.8→0.75 
 | FR-003 | UC-001·002 · UI-04~05·11 | TC-FN-003 · TC-FN-004-E | 부분 검증: 생활 안내의 서버 처리·앱 데이터 변환. 복구 흐름과 실기기 수용 검증은 별도 |
 | FR-004 | UC-002 · UI-05~06·13 | TC-FN-004 · TC-FN-004-A~Q | 부분 검증: 경고 범위·강조 표시·날짜 누락·범위/예상 시각·현재 진료일·선택 검사·생활 안내·본문 분할·기호 복원과 근거 대조. 가림 이미지 API·다중 문서의 페이지/좌표 연결은 오프라인 검증. 팀 가림 더미 6장의 기존 분석 결과로 실제 Blob 조회·사진 뷰어 브라우저 검증 완료. 체크 위치 연결은 더미 4장 실제 Vision 호출·기존 50장 결과 재검증. UI-13 통합·여러 장 원문·오류 안내는 브라우저 검증. S23 관련 근거 동시 표시·기기/서버 사진 조회·확대/이동 확인. iOS 변경·전체 수용 검증은 별도 |
 | FR-005 | UC-003 · UI-06·08 | TC-FN-005 | 미실행 |
-| FR-006 | UC-002 · UI-06 | TC-FN-006 | S23 체크 후 앱 재시작에서 상태 유지 확인. iOS 재검증 대기 |
+| FR-006 | UC-002 · UI-06 | TC-FN-006 · TC-FN-006-I | S23 체크 후 앱 재시작에서 상태 유지 확인. 금식 불필요 안내의 표시·집계·근거·읽어주기는 자동 테스트 확인. 변경 화면의 실기기 검증과 iOS 재검증 대기 |
 | FR-007 | UC-002 · UI-06 | TC-FN-007 | S23 재생·중지 UI와 TTS HTTP 200 확인. 청취 품질은 별도 |
 | FR-008 | UC-003 · UI-06 | TC-FN-008 | S23 달력 입력 화면에 일정·시각·장소 전달 확인. 실제 저장·알림 울림은 이번에 재검증하지 않음 |
 | FR-009 | UC-004 · UI-06·09 | TC-FN-009 | 부분 확인: 11/28 iPhone(iOS 18.7.8) 개발 빌드에서 공유 창 방식 카카오톡 전송 확인. 항목별 결과 기록과 다른 기기 확인은 미실행 |
-| FR-010 | UC-005 · UI-06·08·10 | TC-FN-010 · TC-FN-010-A~B | 부분 검증: 서버 처리·앱 데이터 변환 자동 테스트 통과. 연결·해제 UI와 실기기 수용 검증은 미실행 |
+| FR-010 | UC-005 · UI-06·08·10 | TC-FN-010 · TC-FN-010-A~B · TC-FN-010-F~G | 부분 검증: 서버 자동 연결·앱 데이터 변환·저장 일정 추천 자동 테스트 통과. 추천 선택·연결 확인창의 새 실기기 수용 검증은 미실행 |
 | FR-011 | UC-001 · UI-12 | TC-FN-011 · TC-FN-011-A · TC-FN-004-K | 서버 선택 검사·시행 시점 분리 검증. 한 요청 안 같은 예약 합치기(TC-FN-011-A): 자동 테스트 통과, 가림본 8장 실제 OCR·Vision 호출로 케이스별 기대 결과 확인(11/28, `feature/ocr` 기반). UI-12 저장 전 확인과 실기기 수용 검증은 미실행 |
 | FR-012 | UC-001·005 · 안내문 보관함 | TC-FN-012 · TC-FN-012-A | S23 저장한 일정과 연결할 안내의 상태·버튼 분리 확인. 날짜 없는 안내 보관 확인 |
 | NFR-001 | UI-01~13 | TC-NF-001 | 미실행 |
@@ -51,6 +51,8 @@ OCR 기준 비교는 별도 고정 입력에서 0.8→0.78 시 3건, 0.8→0.75 
 2026-11-30 FR-003·004 → UC-001 → TC-FN-003-HOSP 추가: 병원 검증 정책을 바꾸지 않고 병원명 거절의 안전한 진단과 구형 결과·거절 재사용의 원인을 분류한다. 합성 응답의 병원명 누락, 2장 504 복구와 사용자가 확인한 실제 Blob의 병원 추출 편차를 재현했다. 병원명을 명시한 새 이미지 2장을 생성했다. 미커밋 작업본 WSL Python 3.11에서 신규 진단·재현 12개 포함 추출 배포 ZIP 오프라인 테스트 475개 통과, 외부 호출 0회. 이후 사용자 요청으로 기존 배포 서버에서 새 이미지 2장의 OCR 및 한 묶음 일정 생성 200을 확인했다. 증빙: `data/build/hospital-diagnostics-package.log`, `data/live-recovery/20261130T120533Z/`, `data/live-recovery/20261130T120648Z/`. 상세는 `server/README.md` 분석 절에 기록했다. AI 호출 수·과금과 앱 화면·이미지 조회 검증은 남아 있다.
 
 기능 요구사항 12개와 비기능 요구사항 4개가 각각 테스트에 연결돼 있다. 실행 후에는 검증한 커밋과 기기, 결과 증빙을 기록한다. 요구사항이 바뀌면 해당 유스케이스·화면·테스트를 함께 갱신한다.
+
+2026-12-01 NFR-004·FR-004 / UC-002·006 / TC-NF-004·TC-FN-004-O: `main` `e9bda5f`의 기기 토큰·소유권·만료 처리를 원문 사진·OCR 재시도·준비 안내 비교에 통합했다. 이미지 요청도 `deviceRequestHeaders()`를 사용한다. 자동·번들·배포 ZIP 검증 결과와 실기기 미확인 범위는 TC-NF-004에 기록했다. 커밋·운영 배포 전 작업본이다.
 
 2026-12-01 PR #41 리뷰 반영: `main`의 FR-012와 위 병원명 진단 검증 기록을 함께 보존해 병합 충돌을 해결했다. `334a9cb`에 `main`을 병합 중인 미커밋 작업본에서 WSL Python 3.11 전체 서버·평가 테스트 628개 통과, 추출 배포 ZIP 검사 통과(런타임 파일 35개, 테스트 628개 중 Git 저장소 확인 2개 제외), 두 실행의 외부 통신 시도 0회. 증빙: `data/review/pr41/offline-checks-wsl.log`, `data/review/pr41/package-checks-wsl.log`. 실제 앱·기기 수용 검증은 팀원 확인 예정이며 이번 자동 검사와 구분한다.
 
@@ -113,3 +115,21 @@ TC-FN-004-L을 추가했다. 같은 원문·대상의 분할 안내는 내용 �
 검증 단계 분리(2026-11-29): TC-FN-004-AA는 `reading_validation.py`·`interpretation_validation.py`·`instruction_review.py`·`instruction_linking.py`·`validation_result.py`에 연결한다. 판독·해석·일정 연결 원인을 내부 진단에 함께 보존하고 공개 VisitPlan은 기존 규격을 유지한다. 저장된 기존 64문서와 최근 분석 응답 20건의 전체 JSON은 정리 전후 동일했다. 최근 5장의 안내 경고는 26→26건이다. 별도 복합 오류 시험에서 잘못된 일정 참조와 낮은 OCR 점수가 겹치면 자동 연결이 판독 경고까지 지우던 동작을 재현하고 차단했다. 서버·OCR 629개 테스트와 배포 ZIP 44파일 검증을 통과했다. 새 모델 호출·최종 TEST·실기기·운영 배포는 하지 않았다. 기록: `data/local-integration/20261129-validation-refactor/`.
 
 선택 판독 분리(2026-11-29): TC-FN-004-AB는 `selection_validation.py`·`vision.py`·`reading_validation.py`·`interpretation_validation.py`에 연결한다. 기존 7장과 새 서비스 검증용 더미 3장을 실제 분석해 전체 VisitPlan을 생성했다. 기존 7장의 동일 모델 응답을 이전/현재 코드로 처리한 확인 항목은 49→33이며, 지정한 선택 대상 6개는 유지했다. 새 문서는 복수 예약·연도 없는 날짜·선택된 채혈·미선택 X-ray를 확인했다. 새 문서의 일부 응답은 인쇄 기호 연결 보완에도 사용했다. 구형 저장 응답 69건은 근거 표시 문구 외 동일했다. 654개 자동 테스트와 배포 ZIP 45파일 검증 통과. 장소/본문 인용 범위에 따른 과잉 경고는 남는다. 최종 TEST·실기기·운영 배포 검증은 포함하지 않는다. 기록: `data/feature-verification/20261129-vision-selection-plan/REPORT.txt`.
+
+준비 안내 연결 보완(2026-11-29): TC-FN-010-F·TC-FN-004-AC는 `instruction_linking.py`·`instruction_review.py`·`interpretation_validation.py`·`evidence_text.py`·`reading_validation.py`에 연결한다. 저장 응답 72장의 확인 항목은 367→363이며 나머지 69문서의 전체 결과는 동일했다. 문제 2장과 새로 선정한 더미 3장을 실제 Vision으로 분석했고, 새 3장의 OCR도 실행했다. 동일한 5개 응답을 이전/최종 코드로 비교한 확인 항목은 19→14다. 별도 가상 예약증·준비 안내 2장의 실제 분석 응답에서는 자동 연결 0/3→3/3, 안내 경고 3→0을 확인했으며 제목·조건·부정어를 보존했다. 새 신경과 문서와 가상 준비 안내는 추가 수정에도 사용했다. 자동 테스트 672개와 배포 ZIP 45파일 검증 통과. 실제 낮은 판독 점수·빠진 날짜·불명확한 대상은 유지하며 최종 TEST·실기기·운영 배포 검증은 포함하지 않는다. 기록: `data/feature-verification/20261129-preparation-linking/REPORT.md`.
+
+준비 안내 AI 연결(2026-11-30): FR-010 / UC-005 / UI-06·10 / TC-FN-010-G는 `preparation_matching.py`, `schemas/preparation_links.py`, `AutomaticPreparationLinks.tsx`, `preparationLinkStore.ts`, `preparationLinks.ts`에 연결한다. 기존 VisitPlan은 유지하며 별도 비교 API와 기기 연결 저장소를 사용한다. 비교 자료와 실행 기록은 `data/feature-verification/20261130-ai-linking/`에 있다. 팀 승인·새 실기기 수용 검증·운영 배포는 대기 중이다.
+
+| FR-010 | UC-005 공통 안내 | UI-06·10 | `preparation_matching.py`, `preparationLinks.ts`, `AutomaticPreparationLinks.tsx`, `checklistStore.ts` | TC-FN-010-H | 문서·묶음·검사·반복 범위를 구분한 복수 연결, 대상별 해제·완료 | 실기기 확인 대기 |
+
+| FR-010 | UC-005 복구·입력 | UI-01·06·08·10 | `retryCache.ts`, `manualSchedule.ts`, `preparation_matching.py`, `instruction_citations.py` | TC-FN-010-I | 통신 복구·직접 입력 병원·공통 제목 출처 | 실기기 확인 대기 |
+
+| FR-003·004·008·011 | UC-001·002·003 | UI-01·02·05·06·12 | `vision.py`, `eventDisplay.ts`, `groupSchedules.ts`, `BloodTestCard.tsx`, `result/[planId]/group/[eventId].tsx` | TC-FN-004-AH | 개별 검사 보존·채혈 목록 묶음·시각 미기재 구분 | 자동 검증·더미 분석 완료, 실기기 확인 대기 |
+
+| FR-004·006 | UC-002 | UI-06 | `table_instructions.py`, `instruction_review.py`, `plan_builder.py` | TC-FN-004-AI | 표 머리글·검사 행·주의사항 보존, 불완전한 값과 연결 검증 | 자동 검증·기존 응답 107건 비교·Azure 1장 확인, 실기기 대기 |
+
+| FR-004·010 | UC-002·005 | UI-06·10 | `instruction_preparation.py`, `instruction_review.py`, `instructionReview.ts`, `preparationLinks.ts` | TC-FN-004-AJ | 문장 준비 단일 진입점, 내용·연결 상태 분리, 연결 후 내용 경고 보존 | 로컬 검증, 실기기 수용 대기 |
+
+| FR-004·005·006·007·009·010 | UC-002·003·004·005 | UI-01·06·09·10 | `InstructionContentReview.tsx`, `linkedPreparations.ts`, `useLinkedInstructions.ts`, `localStorageGuard.ts`, `readLines.ts` | TC-FN-010-J | 날짜 없는 안내 확인, 연결 자료 누락 안내, 공유·읽기 일치, 저장 실패 보호 | 자동·브라우저 검증, 실기기 수용 대기 |
+
+이미지 판독 확인(2026-11-30): FR-003·004 / UC-002 / 기존 UI-13 / TC-FN-004-AG는 `visual_reading.py`, `reading_validation.py`, `vision.py`, `vision_cache.py`에 연결한다. OCR 답안 없는 이미지 전사로 전체 문구가 일치한 줄의 점수 경고만 해소한다. 기존 문제 문서 4장 82→72개, 새 문서 2장 8→6개의 확인 항목을 확인했다. 서버·OCR 751개 테스트와 배포 ZIP 49파일 검증 통과. 사용자 조작과 공개 응답 형식은 유지하며 실제 모호함·불일치·날짜 누락은 남긴다. 증빙: `data/feature-verification/20261130-visual-confirmation/REPORT.md`. 실기기·배포 검증은 별도다.

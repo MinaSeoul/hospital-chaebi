@@ -18,14 +18,15 @@ export function ScheduleRow({
   showDate?: boolean;
 }) {
   const dday = ddayText(item.dateKey, new Date());
-  const when = [showDate ? item.dateText ?? '날짜 확인 필요' : null, item.timeText ?? '시간 확인 필요'].filter(Boolean).join(' ');
+  const time = item.timeText ?? item.missingTimeLabel ?? '시각 미기재';
+  const when = [showDate ? item.dateText ?? '날짜 확인 필요' : null, time].filter(Boolean).join(' ');
   const sub = [item.hospital, item.place].filter(Boolean).join(' · ');
-  const missing = !item.dateKey || !item.timeText;
+  const missing = !item.dateKey || time === '시간 확인 필요';
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[item.dateText ?? '날짜 확인 필요', item.timeText ?? '시간 확인 필요', item.title, sub, item.sourceLabel,
+      accessibilityLabel={[item.dateText ?? '날짜 확인 필요', time, item.title, sub, item.sourceLabel,
         item.reviewCount > 0 ? '내용 확인' : null].filter(Boolean).join(', ')}
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}

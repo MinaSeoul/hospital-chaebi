@@ -3,6 +3,7 @@ export interface ManualSchedule {
   dateKey: string;
   time: string | null;
   title: string;
+  hospital?: string | null;
   place: string | null;
   memo: string | null;
 }
@@ -26,11 +27,17 @@ export function replaceManual(
   items: readonly ManualSchedule[], id: string, input: ManualScheduleInput,
 ): ManualSchedule[] {
   if (!items.some(item => item.id === id)) throw new Error('이 일정을 찾을 수 없어요.');
+  const updated = { ...normalizeManual(input), id };
+  return items.map(item => item.id === id ? updated : item);
+}
+
+export function normalizeManual(input: ManualScheduleInput): ManualScheduleInput {
   if (!input.title.trim()) throw new Error('일정 이름을 입력해 주세요.');
   if (!validDate(input.dateKey) || !validTime(input.time)) throw new Error('날짜와 시간을 확인해 주세요.');
-  const updated = {
-    ...input, id, title: input.title.trim(),
-    place: input.place?.trim() || null, memo: input.memo?.trim() || null,
-  };
-  return items.map(item => item.id === id ? updated : item);
+  return { ...input, title: input.title.trim(), ...(input.hospital !== undefined ? { hospital: input.hospital?.trim() || null } : {}),
+    place: input.place?.trim() || null, memo: input.memo?.trim() || null };
+}
+
+export function manualLocation(item: ManualSchedule): string | null {
+  return [item.hospital, item.place].filter(Boolean).join(' ') || null;
 }

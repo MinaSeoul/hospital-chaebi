@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 import { readStored, writeStored } from '../schedule/storage';
+import { changeChecklist, checklistDone, checklistKey } from './checklistScope';
 
 /**
  * 준비사항 체크리스트 완료 상태.
@@ -15,6 +16,7 @@ const FILE = 'checklist';
 const EMPTY: DoneSet = new Set();
 const doneByPlan = new Map<string, DoneSet>();
 const listeners = new Set<() => void>();
+let persistence = Promise.resolve();
 
 function emit() {
   listeners.forEach((l) => l());
@@ -30,7 +32,8 @@ function save() {
   doneByPlan.forEach((set, planId) => {
     if (set.size > 0) data[planId] = [...set];
   });
-  void writeStored(JSON.stringify(data), FILE);
+  const saved = JSON.stringify(data);
+  persistence = persistence.catch(() => undefined).then(() => writeStored(saved, FILE));
 }
 
 async function hydrate() {
@@ -54,14 +57,17 @@ async function hydrate() {
 /** 저장된 내용을 읽어 오는 중에 누른 항목이 사라지지 않도록, 변경은 읽기가 끝난 뒤에 반영한다. */
 const ready = hydrate();
 
-async function change(planId: string, instructionId: string | null) {
+async function change(planId: string, instructionId: string | null, legacy?: { planId: string; ids: readonly string[] }) {
   await ready;
   if (instructionId === null) {
-    doneByPlan.delete(planId);
+    for (const key of doneByPlan.keys()) {
+      if (key === planId || key.startsWith(`${planId}::`)) doneByPlan.delete(key);
+    }
   } else {
-    const next = new Set(doneByPlan.get(planId) ?? EMPTY);
-    if (next.has(instructionId)) next.delete(instructionId);
-    else next.add(instructionId);
+    const current = doneByPlan.get(planId) ?? EMPTY;
+    const checked = legacy ? checklistDone(current, doneByPlan.get(legacy.planId) ?? EMPTY, legacy.ids, instructionId)
+      : current.has(instructionId);
+    const next = changeChecklist(current, instructionId, checked);
     doneByPlan.set(planId, next);
   }
   emit();
@@ -73,17 +79,23 @@ export function clearChecklist(planId: string) {
   void change(planId, null);
 }
 
-export function useChecklist(planId: string) {
+export function useChecklist(planId: string, scheduleKey?: string, legacyIds: readonly string[] = []) {
+  const storageKey = checklistKey(planId, scheduleKey);
   // 변경 전까지 같은 참조를 돌려줘야 하므로 불변 Set을 통째로 교체한다.
   const done = useSyncExternalStore(
     subscribe,
-    () => doneByPlan.get(planId) ?? EMPTY,
+    () => doneByPlan.get(storageKey) ?? EMPTY,
     () => EMPTY,
   );
-  const isDone = useCallback((instructionId: string) => done.has(instructionId), [done]);
+  const legacy = useSyncExternalStore(subscribe, () => doneByPlan.get(planId) ?? EMPTY, () => EMPTY);
+  const legacyKey = JSON.stringify(legacyIds);
+  const isDone = useCallback((instructionId: string) => checklistDone(done, legacy, legacyIds, instructionId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [done, legacy, legacyKey]);
   const toggleDone = useCallback(
-    (instructionId: string) => void change(planId, instructionId),
-    [planId],
+    (instructionId: string) => void change(storageKey, instructionId, { planId, ids: legacyIds }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [storageKey, planId, legacyKey],
   );
   return { isDone, toggleDone };
 }

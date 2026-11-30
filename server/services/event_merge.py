@@ -1,6 +1,8 @@
 import unicodedata
 from typing import Literal
 
+from .validation_result import instruction_review_details
+
 Match = Literal['same', 'conflict', 'different']
 
 _KIND_GROUP = {'clinic': 'clinic', 'next_visit': 'clinic', 'exam': 'exam'}
@@ -63,6 +65,10 @@ def _union(*lists: list[str] | None) -> list[str]:
 
 
 def _merge_meta(target: dict, a: dict, b: dict) -> None:
+    details = None
+    if a.get('review_details') is not None or b.get('review_details') is not None:
+        left, right = instruction_review_details(a), instruction_review_details(b)
+        details = {key: left[key] or right[key] for key in ('content', 'linking')}
     review = [m for m in (a, b) if m['needs_review']]
     target['needs_review'] = bool(review)
     target['status'] = 'needs_review' if review else 'extracted'
@@ -70,6 +76,10 @@ def _merge_meta(target: dict, a: dict, b: dict) -> None:
     scores = [m['confidence'] for m in (a, b) if m['confidence'] is not None]
     target['confidence'] = min(scores) if scores else None
     target['evidence_ids'] = _union(a['evidence_ids'], b['evidence_ids'])
+    if details is not None:
+        target.update(review_details=details, review_reason=details['content'] or details['linking'],
+                      needs_review=any(details.values()),
+                      status='needs_review' if any(details.values()) else 'extracted')
 
 
 def _as_candidate(value: str, evidence_ids: list[str]) -> dict:
@@ -162,6 +172,19 @@ def _merge_times(a: list[dict], b: list[dict]) -> list[dict]:
             times[unread] = _fill_from(incoming, times[unread], 'start', _time_item)
             if times[unread]['start'] is None:
                 times[unread]['end'] = None
+        elif not incoming['start']:
+            read = next((i for i, t in enumerate(times) if t['kind'] == incoming['kind'] and t['start']), None)
+            if read is not None:
+                times[read] = _fill_from(times[read], incoming, 'start', _time_item)
+                if times[read]['start'] is None:
+                    times[read]['end'] = None
+            elif unread is not None:
+                current = times[unread]
+                if current.get('candidates') or incoming.get('candidates'):
+                    current['candidates'] = _merge_candidates(_time_item(current), _time_item(incoming))
+                _merge_meta(current, current, incoming)
+            else:
+                times.append(dict(incoming))
         elif incoming['start'] or not any(t['kind'] == incoming['kind'] for t in times):
             times.append(dict(incoming))
     return times
@@ -220,7 +243,8 @@ def _merge_instructions(instructions: list[dict], renamed: dict[str, str]) -> li
         same = next((m for m in merged if m['category'] == item['category']
                      and _text_key(m['text']) == _text_key(item['text'])
                      and _key(m['condition']) == _key(item['condition'])
-                     and m['applies_to'] == item['applies_to']), None)
+                     and m['applies_to'] == item['applies_to']
+                     and m.get('timing') == item.get('timing')), None)
         if same:
             _merge_meta(same, same, item)
         else:

@@ -2,7 +2,7 @@
 import re
 
 from .evidence_text import same_image, selection_supported
-from .evidence_validation import dates_in, times_in
+from .evidence_validation import appointment_temporal_context, dates_in, times_in
 
 
 _CURRENT_DATE = re.compile(r'^(?:(?:현재|이번|오늘)\s*)?진료\s*(?:일자|일시|일)\s*[:：]?\s*')
@@ -91,3 +91,93 @@ def selected_exam_supported(evidence, event, threshold, *, selections=None):
                 and all(same_image(evidence[name_ids[0]], evidence[key]) for key in ids))
     return selection_supported(evidence, list(dict.fromkeys(ids + name_ids)), threshold,
                                quote=field.get('raw_text') or field.get('value'))
+
+
+def explicit_schedule_row(evidence, event, selections):
+    """A dated schedule row establishes a booking without a checkbox."""
+    fields = event.get('fields') or {}
+    name = next((fields[key] for key in ('exam_name', 'department')
+                 if (fields.get(key) or {}).get('value')), {})
+    date = fields.get('date') or {}
+    groups = [name.get('evidence_ids') or [], date.get('evidence_ids') or []]
+    if not name.get('value') or not date.get('value') or not all(groups):
+        return False
+    cited = {key for group in groups for key in group}
+    if any(key not in evidence for key in cited):
+        return False
+    if selections is not None and selections.enabled:
+        for observation in selections.items.values():
+            if (observation.get('role') in {'choice', 'unclear'}
+                    and cited.intersection(observation.get('evidence_ids') or [])):
+                return False
+    elif any(evidence[key].kind == 'selection_mark' for key in event.get('basis_evidence_ids') or []
+             if key in evidence):
+        return False
+    cells = [item for item in evidence.values() if item.kind == 'table_cell'
+             and item.table_position and item.table_position.kind != 'columnHeader' and item.bbox]
+    matched = []
+    for group in groups:
+        rows = None
+        for key in group:
+            source = evidence[key]
+            if not source.bbox:
+                return False
+            covering = {(cell.table_position.table_id, cell.table_position.row, cell.page)
+                        for cell in cells if same_image(cell, source)
+                        and cell.bbox[0] - .003 <= source.bbox[0] and cell.bbox[1] - .003 <= source.bbox[1]
+                        and cell.bbox[2] + .003 >= source.bbox[2] and cell.bbox[3] + .003 >= source.bbox[3]}
+            rows = covering if rows is None else rows & covering
+        matched.append(rows or set())
+    common = matched[0] & matched[1]
+    if len(common) != 1:
+        return False
+    table_id, row, page = next(iter(common))
+    headers = {re.sub(r'\s+', '', item.text) for item in evidence.values()
+               if item.table_position and item.table_position.table_id == table_id and item.page == page
+               and item.table_position.row < row and item.table_position.kind == 'columnHeader'
+               and not (item.handwritten or item.input_needs_review or item.low_confidence_words)
+               and same_image(item, evidence[next(iter(cited))])}
+    return bool(headers & {'날짜', '검사예약일', '예약일자', '진료일시', '검사일자'}
+                and headers & {'항목', '검사명', '진료과'})
+
+
+_PADDED_CLOCK = re.compile(r'(?<![\d가-힣])0([1-9])\s*시\s*([0-5]?\d)\s*분(?!\s*(?:전|후|동안))')
+
+
+def _clock_text(text):
+    return _PADDED_CLOCK.sub(lambda m: f'0{m[1]}:{int(m[2]):02d}', text)
+
+
+def reservation_clock_supported(checker, ids, quote, values):
+    """Accept zero-padded clocks only in an explicitly dated reservation block."""
+    sources = [checker.evidence[key] for key in ids]
+    if not sources or len(sources) > 3 or any(
+            item.kind not in {'line', 'table_cell'} or item.handwritten or not item.bbox for item in sources):
+        return False
+    if not all(same_image(sources[0], item) for item in sources):
+        return False
+    ordered = sorted(sources, key=lambda item: (item.bbox[1], item.bbox[0]))
+    if any(right.bbox[1] - left.bbox[3] > .06 or abs(right.bbox[0] - left.bbox[0]) > .1
+           for left, right in zip(ordered, ordered[1:])):
+        return False
+    source = ' '.join(item.text for item in ordered)
+    if not re.search(r'(?:예약|검진|검사|진료)\s*(?:일시|일자|일)\s*[:：]', source) or not dates_in(source):
+        return False
+    if not _PADDED_CLOCK.search(source) or re.search(r'오전|오후|\b(?:AM|PM)\b', source, re.I):
+        return False
+    def parse(text):
+        return times_in(_clock_text(text), allow_ambiguous=False)
+    compact = lambda text: re.sub(r'\s+', '', text or '').casefold()
+    return bool(quote and compact(quote) in compact(source) and parse(quote) == values
+                and parse(source) == values)
+
+
+def reservation_clock_context(checker, raw, checked, date_value):
+    ids = checker.ids(raw.get('evidence_ids'))
+    if checked['needs_review'] or not checked['start'] or checked.get('end') or not date_value:
+        return set()
+    if not reservation_clock_supported(checker, ids, raw.get('raw_text'), {checked['start']}):
+        return set()
+    ordered = sorted((checker.evidence[key] for key in ids), key=lambda item: (item.bbox[1], item.bbox[0]))
+    source = checker.selections.comparison_text(raw, '\n'.join(item.text for item in ordered))
+    return set(ids) if appointment_temporal_context(_clock_text(source), date_value, [checked]) else set()

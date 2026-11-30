@@ -91,10 +91,15 @@ def load_vision(vision_dir: Path, doc_id: str, key: str | None) -> dict | None:
 
 
 def run_vision(services: Services, document, image_sha: str, vision_dir: Path) -> dict:
+    from server.services.visual_reading import confirmed
+
     key = vision_key(services, document, image_sha)
     result = services.interpret(document)
     record = {'key': key, 'document_id': document.document_id, 'output': result.output,
-              'usage': result.usage, 'elapsed_seconds': result.elapsed_seconds}
+              'usage': result.usage, 'elapsed_seconds': result.elapsed_seconds,
+              'reading_check': result.reading_check,
+              'reading_confirmations': {key: item.reading_confirmation
+                                        for key, item in result.evidence.items() if confirmed(item)}}
     write_json(Path(vision_dir) / f'{document.document_id}.vision.json', record)
     return record
 
@@ -102,12 +107,23 @@ def run_vision(services: Services, document, image_sha: str, vision_dir: Path) -
 def make_outputs(services: Services, document, record: dict, layer=None) -> dict[str, dict]:
     """같은 Vision 응답에서 B0, B, (C)를 만든다. 추가 호출이 없다."""
     from server.services.vision import VisionResult
+    from server.services.visual_reading import confirmed
+
     doc_id = document.document_id
     outputs = {'B0': raw_to_plan(record['output'], doc_id)}
+    evidence = services.collect_evidence(document)
+    confirmations = record.get('reading_confirmations') or {}
+    for key, item in evidence.items():
+        proof = confirmations.get(key) if isinstance(confirmations, dict) else None
+        if isinstance(proof, dict):
+            item.reading_confirmation = proof
+            if not confirmed(item):
+                item.reading_confirmation = None
     result = VisionResult(
-        document_id=doc_id, output=record['output'], evidence=services.collect_evidence(document),
+        document_id=doc_id, output=record['output'], evidence=evidence,
         usage=record.get('usage') or {}, elapsed_seconds=record.get('elapsed_seconds') or 0.0,
-        image_pages=[page.page for page in document.pages if page.image])
+        image_pages=[page.page for page in document.pages if page.image],
+        reading_check=record.get('reading_check') or {})
     plan = services.build_plan(
         plan_id=f'eval-{doc_id}', results=[result], page_counts=[len(document.pages)],
         file_ids=[[page.file_id for page in document.pages]])

@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from azure.core.exceptions import AzureError
 
 from ..schemas.visit_plan import ApiError, VisitPlan
+from ..schemas.preparation_links import LinkRequest, LinkResponse
+from ..services.preparation_matching import cached_match
 from ..services.plan_builder import build_plan, HospitalMergeError, HOSPITAL_MERGE_POLICY
 from ..services.operations import OperationError
 from ..services.plan_inputs import (
@@ -371,3 +373,14 @@ def read_plan(plan_id: str, device_hash: str | None = Depends(current_device_has
         raise HTTPException(status_code=404, detail='결과를 찾을 수 없습니다.') from None
     except PlanRepositoryError:
         raise HTTPException(status_code=500, detail='결과를 불러오지 못했습니다.') from None
+
+
+@router.post('/{plan_id}/links', response_model=LinkResponse)
+def link_preparations_to_schedules(plan_id: str, request: LinkRequest,
+                                  device_hash: str | None = Depends(current_device_hash)) -> LinkResponse:
+    plan = read_plan(plan_id, device_hash)
+    try:
+        return cached_match(plan, request)
+    except Exception as exc:
+        logger.warning('Preparation matching failed error=%s', type(exc).__name__)
+        raise HTTPException(status_code=503, detail='일정 연결을 비교하지 못했습니다. 직접 연결할 수 있습니다.') from None

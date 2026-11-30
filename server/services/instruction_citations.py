@@ -9,7 +9,8 @@ def _compact(text):
     return re.sub(r'\s+', '', text or '').casefold()
 
 
-def valid_instruction_roles(raw, evidence, selection_links, *, require_marks=True):
+def valid_instruction_roles(raw, evidence, selection_links, *, require_marks=True, visual_text_ids=(),
+                            structural_ids=()):
     if not any(key in raw for key in ROLE_KEYS):
         return True
     groups = {}
@@ -23,9 +24,12 @@ def valid_instruction_roles(raw, evidence, selection_links, *, require_marks=Tru
     context = groups['context_evidence_ids']
     if not body or body | condition | marks | context != groups['evidence_ids']:
         return False
-    if marks & (body | condition | context) or context & (body | condition):
+    text_marks = {key for key in marks if evidence[key].kind != 'selection_mark'}
+    # Prose stays in the body. Verified table headers and ordinals are restored
+    # by the quote renderer rather than counted as missing instruction text.
+    if not text_marks <= set(visual_text_ids) & (body | condition | set(structural_ids)):
         return False
-    if any(evidence[key].kind != 'selection_mark' for key in marks):
+    if (marks - text_marks) & (body | condition | context) or context & (body | condition | marks):
         return False
     if any(evidence[key].kind == 'selection_mark' for key in body | condition | context):
         return False

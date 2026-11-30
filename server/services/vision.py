@@ -1,10 +1,4 @@
-"""가린 이미지 + OCR 결과를 Azure OpenAI로 해석해 안내문 1건의 추출 결과를 만든다.
-
-- 문서 1건 = 모델 호출 1번 (서버 아키텍처 기본안: 요청 하나가 오래 걸리지 않게)
-- 모델은 OCR 줄에 붙인 짧은 근거 ID(E1, E2, ...)만 인용한다. 근거 원문·좌표는 서버가 OCR에서 가져온다.
-- 날짜·시각 형식, 근거 대조 같은 검증은 plan_builder.py의 코드가 한다.
-- 로그에는 문서 원문·이미지를 남기지 않는다.
-"""
+"""Interpret masked documents and confirm uncertain printed text within the request budget."""
 import base64
 import json
 import logging
@@ -20,6 +14,7 @@ from openai import APIConnectionError, APIError, APITimeoutError, OpenAI
 from .evidence_text import TablePosition, cell_line_ids, selection_links, table_positions
 from .ocr_recheck import confirmed_word
 from .reading_uncertainty import word_range
+from .visual_reading import confirm_reading
 
 
 logger = logging.getLogger(__name__)
@@ -115,6 +110,7 @@ class EvidenceItem:
     input_needs_review: bool = False
     table_position: TablePosition | None = None
     low_confidence_ranges: list[list[int] | None] = field(default_factory=list)
+    reading_confirmation: dict | None = None
 
 
 @dataclass
@@ -125,6 +121,7 @@ class VisionResult:
     usage: dict[str, int | None] = field(default_factory=dict)
     elapsed_seconds: float = 0.0
     image_pages: list[int] = field(default_factory=list)
+    reading_check: dict = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------- 출력 스키마
@@ -242,17 +239,22 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
   b. '약', '경', '쯤', '전후', '예상'이 붙은 시각은 확정 예약이 아니다. 원문 그대로 별도 안내에 남긴다. 명시된 예약 시각을 예상 시각으로 바꾸지 않는다. times에도 남겨야 하면 status="needs_review", review_reason="ambiguous"로 둔다. '약 3시간' 같은 소요시간과 예약 범위도 구분한다.
 8. "검사 30분 전 도착", "검사 4시간 전부터 금식"처럼 다른 시각을 기준으로 한 상대 시각은 계산하지 않는다. 시각으로 바꾸지 말고 준비사항 원문으로 남긴다.
 9. 한 장에 예약이 여러 개면 events를 여러 개 만든다. event_id는 a1, a2, ... 순서로 붙인다. 다음 진료 예약은 kind="next_visit".
+  0. 실제 시행할 검사표의 각 행은 별도 event로 보존한다. 같은 날·같은 장소의 CBC, LDL 등 채혈 항목을 하나의 검사명으로 합치지 않는다. 시각이 없는 실제 검사도 남기고 times=[]로 둔다. 병원·검사실 운영시간을 대신 넣지 않는다. 날짜·시각·장소가 같아도 다른 검사명은 합치지 않는다. 화면에서 묶어 보여주는 것은 앱이 처리한다.
   a. basis는 명시된 예약이면 reservation, 환자별 검사표에서 선택된 시행 검사면 selected_exam, 불명확하면 unknown이다. basis_evidence_ids에는 그 판단을 입증하는 예약 제목·행 또는 선택표시와 검사명 근거를 함께 넣는다.
   b. 환자별 검사표의 '해야 할 검사', '검사 일정', '진료 당일 검사'에서 선택된 검사는 날짜·시각이 비어 있어도 각각 exam 일정으로 남긴다. 체크된 검사명을 instructions에만 넣고 events에서 빠뜨리지 않는다. 관련 금식·준비물·도착 안내는 그 검사에 연결한다. 공란 날짜는 null·incomplete이고, '진료 1주일 전' 같은 상대 날짜는 계산하지 않는다.
   c. 예약 데스크로 가라는 절차, 검사명만 적힌 설명, 검사 후 생활 안내, 미선택 옵션은 예약 근거가 아니다. 선택 여부는 이미지에서 판단하고 selections에 기록한다. 표시가 불명확하거나 서로 충돌할 때만 확인 필요로 남긴다. 같은 검사를 받기 위한 예약·수납 절차의 반복 설명만 중복으로 본다. '진료 당일 검사'와 '다음 검사/다음 진료 전 검사'처럼 시행 시점이 다르면 검사명이 같아도 events를 따로 만든다. 한 event의 basis_evidence_ids에 두 시점의 선택 행을 섞지 말고, 해당 시점·표 머리글도 포함한다. 준비사항은 같은 시점의 검사에만 연결한다.
+  d. 날짜가 없다는 이유만으로 일반 준비 안내문으로 분류하지 않는다. 환자가 시행할 검사가 예약표·검사 지시·선택 표시로 명시되어 있으면 exam_appointment의 event로 남기고 날짜는 incomplete로 둔다. 특정 환자의 시행 근거 없이 준비물·주의사항·검사 설명만 있는 일반 안내문은 preparation_guide, events=[]다. 실제 예약표의 행에는 체크표시가 없어도 된다. 미선택임이 명확한 선택지만 제외한다.
 10. 일정 필드가 문서에 없으면 status="absent", value=null, raw_text=null, evidence_ids=[]. 단, 예약의 날짜가 없으면 status="needs_review", review_reason="incomplete", value=null로 남긴다. 칸은 있는데 가려져 있으면 masked, 잘려 있으면 cropped, 읽을 수 없으면 illegible.
-11. 준비사항 text는 요약하지 않고 원문 그대로 쓴다. 조건·예외·시점("오전 검사인 경우", "단, 소량의 물은 가능")을 빠뜨리지 않는다. 조건이 있으면 condition에도 조건 원문을 쓴다.
+11. 준비사항 text는 요약하지 않고 원문 그대로 쓴다. 조건·예외·시점("오전 검사인 경우", "단, 소량의 물은 가능")을 빠뜨리지 않는다. condition은 적용 대상·상황·예외의 원문이다. '가능하면', '가급적', '되도록' 같은 권고 표현만 있으면 본문에는 보존하고 condition=null로 둔다. '가능하면' 뒤에 실제 대상 조건이 있으면 그 조건을 생략하지 않는다.
+  0. 표의 칸 값만 준비사항으로 만들지 않는다. '불필요'는 해당 행의 검사와 '금식' 머리글을 함께 읽어야 한다. 필요한 머리글과 원문을 text에 줄바꿈으로 함께 보존하고 해당 검사에만 연결한다. '금', '약간', '결과'처럼 불완전한 낱말이나 의료진 메모를 완성된 환자 행동으로 해석하지 않는다. 필요한 안내가 잘렸다면 원문을 보존해 확인 필요로 남기고 임의로 '금식' 등으로 완성하지 않는다. 준비 행동이 없는 빈 칸·수납 상태·단순 검사명은 instructions로 만들지 않는다.
+  0-1. category는 실제 행동 기준이다. 미리 도착·접수하라는 문장은 arrival, 지참은 bring, 식사 제한은 fasting, 복약은 medication이다. 같은 문장·대상·조건을 caution과 arrival 등 여러 분류로 중복 생성하지 않는다. '검사를 위해 내원하실 때 이 안내문을 지참'처럼 표 전체의 안내는 특정 행 하나에 붙이지 않고 해당 표의 모든 검사에 연결한다. 문서 전체를 근거 없이 같은 금식·복약 대상으로 확대하지 않는다.
+  0-2. 날짜가 명확하고 시각이 기재되지 않은 실제 검사도 events에 보존하고 times=[]로 둔다. 시각이나 운영시간을 예약시각으로 만들지 않는다. 일반 검사 소개와 실제 예약표를 구분한다. 한 번의 채혈을 구성하는 검사 항목인지 서로 다른 방문인지는 행의 날짜·장소·검사분류·시점을 함께 보고, 원문 검사 항목을 누락하지 않는다. 다음 진료의 진료과는 그 예약 행이나 명시적인 같은 진료과 연결 근거가 있을 때 채우고 현재 진료과를 무조건 복사하지 않는다.
   a. 식사·목욕·활동·운동·상처 관리 등 생활 안내도 빠뜨리지 않고 category="care"로 담는다. 퇴원·검사 후 생활 안내는 다음 외래 예약의 준비사항과 구분해 applies_to=null로 둔다. 연결된 일정이 없다는 이유만으로 확인 필요를 붙이지 않는다. 원문과 선택 표시가 명확하면 extracted, 내용·선택·근거가 불명확하면 needs_review로 둔다. 생활 안내만 있어도 보존하고 날짜·기간을 새로 계산하지 않는다. 복약 지시의 조건·부정어·중단 여부는 원문 그대로 유지한다.
   b. 선택형 생활 안내는 선택된 항목마다 따로 기록하고 선택표시와 해당 선택지 글자 근거를 함께 인용한다. 미선택 항목은 넣지 않는다. 이미지에서 표시가 모호하면 needs_review로 남긴다. OCR 표시 근거 유무는 선택 판단 조건이 아니다. 다른 선택지의 선택표시를 빌려 확정하지 않는다. 같은 원문·조건·대상의 안내는 반복하지 않는다.
   c. 안내의 evidence_ids에는 완전한 본문·조건·예외·선택표시 근거를 넣는다. applies_to 연결에 별도 검사명 근거가 필요한 경우에만 그 근거를 추가한다. 분류 제목이나 다른 행정 안내를 본문 근거에 끼워 넣지 않는다. 단, 적용 조건이 제목에 있으면 제목 전체를 함께 인용한다. 다른 행정 안내도 필요한 내용이면 원문 그대로 별도 항목에 보존한다. 본문을 온전히 담은 OCR 줄이 있으면 그 줄을 우선 인용한다. 같은 내용을 담은 큰 표 셀을 중복 인용하지 않는다. 다른 선택지·다른 항목·배경 글자가 섞인 셀 전체를 본문 근거로 대신 쓰지 않는다. 본문에 필요한 조건·예외·부정어를 빼거나, OCR과 다른 글자를 몰래 고치지 않는다. 숫자·조건·부정어 등 본문 글자가 이미지와 OCR에서 다르거나 읽기 불확실하면 needs_review로 남긴다. 선택표시 판정은 이미지에 따른다.
   c-1. 표의 행·열·머리글과 포함 줄 정보는 인용 범위를 고르는 보조 자료다. 선택 여부나 임상 의미를 보증하지 않는다. 본문을 여러 안내로 나누어도 같은 줄의 조건·예외가 빠지면 안 된다. 같은 대상의 문장들이 한 표 칸에서 이어지면 한 안내로 원문 전체를 보존한다. 검사명이나 장소가 본문 줄에 섞여 분리할 수 없으면 그 줄 전체를 안내에 보존한다. 인쇄된 목록의 √·✔·□ 등 기호도 원문에 남긴다. 선택지의 체크와 인쇄 목록 기호를 구별할 수 없으면 확인 필요로 둔다.
-  d. 안내를 작성하기 전에 근거를 역할별로 나눈다. body_evidence_ids는 안내 본문 전체, condition_evidence_ids는 조건·예외가 있는 줄 전체, context_evidence_ids는 적용할 일정의 검사명·예약일·장소만 적힌 별도 근거, selection_evidence_ids는 관련 OCR 선택표시 ID다. evidence_ids는 이 네 목록의 합집합이며 중복 없이 넣는다. 본문 안에 조건이 있으면 같은 ID를 body와 condition에 함께 넣는다. 나머지 역할은 겹치지 않는다. 조건이 없으면 condition=null, condition_evidence_ids=[].
-  d-1. context는 해당 event의 검증 가능한 exam_name·date·location과 동일한 내용만 인용한다. 여러 일정에 연결하면 각 일정의 대상 근거를 모두 포함한다. 검사명·장소와 안내·조건이 같은 줄에 섞여 있으면 그 줄은 context가 아니라 body에 넣고 text에도 전체를 남긴다. 금식·복약·시점·수량·부정어·예외를 context로 빼지 않는다. 연결을 입증하지 못하면 applies_to=null, unclear_event_link로 둔다.
+  d. 안내를 작성하기 전에 근거를 역할별로 나눈다. body_evidence_ids는 안내 본문 전체, condition_evidence_ids는 조건·예외가 있는 줄 전체, context_evidence_ids는 적용할 일정의 검사명·예약일·장소 또는 공통 적용 범위를 명시한 별도 제목 근거, selection_evidence_ids는 관련 OCR 선택표시 ID다. evidence_ids는 이 네 목록의 합집합이며 중복 없이 넣는다. 본문 안에 조건이 있으면 같은 ID를 body와 condition에 함께 넣는다. 조건·제외·부정 문구가 있는 제목은 context로 빼지 말고 condition에 원문을 보존한다. 공통 제목은 해당 본문과 같은 구역에 있을 때만 인용하고 다른 검사 제목을 넘어 가져오지 않는다. 나머지 역할은 겹치지 않는다. 조건이 없으면 condition=null, condition_evidence_ids=[].
+  d-1. context는 해당 event의 검증 가능한 exam_name·date·times·location과 동일한 내용만 인용한다. 예약 날짜와 시각만 있는 줄은 context로 인용할 수 있지만, '검사 4시간 전' 같은 준비 행동의 시점은 body·condition에 남긴다. 여러 일정에 연결하면 각 일정의 대상 근거를 모두 포함한다. 검사명·장소와 안내·조건이 같은 줄에 섞여 있으면 그 줄은 context가 아니라 body에 넣고 text에도 전체를 남긴다. 금식·복약·수량·부정어·예외를 context로 빼지 않는다. 연결을 입증하지 못하면 applies_to=null, unclear_event_link로 둔다.
   d-2. 본문은 인용한 OCR 줄을 온전히 읽고 복사한다. 줄 중간에서 다른 안내가 이어지면 가능한 한 연결된 문단 전체를 한 안내로 보존한다. 각 문장이 독립적이고 대상이 다를 때만 문장 끝에서 나누며, 문장별 원문 전체와 각 조건을 모두 보존한다. 인쇄 목록 기호는 보존한다. OCR이 붙인 :selected:/:unselected: 토큰은 본문 글자가 아니므로 복사하지 않는다. 같은 표 칸과 포함 줄은 중복 인용하지 않는다. 줄만 골라 인용할 때도 상위 칸의 조건·예외·선택지를 확인하고 필요한 줄을 모두 포함한다.
   d-3. 선택·강조·목록 기호의 의미는 selections에 기록하고 해당 안내의 selection_ids에서 참조한다. selection_evidence_ids는 위치를 보여줄 OCR 표시 ID만 담으며 없어도 된다. 관계없는 인접 표시는 인용하지 않는다. condition은 원문 조건을 그대로 복사하고, text에도 조건·예외 전체를 남긴다.
 12. 준비사항 applies_to에는 해당 일정의 event_id를 넣는다. 어느 일정에 해당하는지 불명확하면 applies_to=null, status="needs_review", review_reason="unclear_event_link". 대상이 불명확한 메모를 모든 일정에 적용하지 않는다.
@@ -269,7 +271,7 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
 14. 문의처는 병원·부서 대표 번호만 넣는다. 환자 개인 연락처는 넣지 않는다.
 15. 문서 종류는 예약 날짜의 유무가 아니라 문서의 목적과 내용으로 구분한다.
   a. 예약 없이 검사·수술·방문 준비사항만 안내하면 doc_type="preparation_guide", events=[]로 둔다. instructions·contacts·hospital과 원문 근거는 보존한다. 안내문의 검사명·발행일·운영시간·"검사 N시간 전" 문구로 예약을 만들지 않는다.
-  b. preparation_guide의 instructions는 applies_to=null, status="needs_review", review_reason="unclear_event_link"로 둔다. 내용 자체가 읽히지 않거나 근거가 부족하면 그 사유를 우선한다. 연결할 일정은 사용자가 선택하므로 임의로 연결하지 않는다.
+  b. preparation_guide의 instructions는 applies_to=null, status="needs_review", review_reason="unclear_event_link"로 둔다. 내용 자체가 읽히지 않거나 근거가 부족하면 그 사유를 우선한다. 서버가 함께 제출한 예약들과 연결하므로 대상 검사 제목과 본문·조건 근거를 보존하되, 이 문서에 없는 event_id나 예약을 만들지 않는다. 환자의 상태를 모른다는 이유만으로 원문에 명시된 조건부 안내를 읽기 불확실로 분류하지 않는다.
   c. 실제 진료·검사 예약이 있지만 날짜가 비어 있거나 가려졌거나 흐린 문서는 clinic_appointment 또는 exam_appointment로 유지한다. 해당 events를 남기고 날짜 value=null, status="needs_review", review_reason은 incomplete·masked·illegible 등 원인에 맞게 쓴다. preparation_guide로 바꾸지 않는다.
   d. 예약과 준비사항이 함께 있으면 예약 문서로 분류하고, 준비사항은 12번 규칙에 따라 연결한다.
   e. 예약 없이 퇴원·검사·수술 후 생활 안내만 있으면 doc_type="care_guide", events=[]로 둔다. 생활 안내·조건·문의처·근거는 보존하고 applies_to=null로 둔다. 퇴원일·문서 발행일·"검사 후 N일"로 예약을 만들지 않는다. 실제 외래 예약도 함께 있으면 예약 문서로 분류하되 생활 안내는 다음 외래에 연결하지 않는다.
@@ -516,6 +518,19 @@ def interpret_document(document: DocumentInput, client: OpenAI | None = None) ->
         elapsed_seconds=round(elapsed, 2),
         image_pages=[page.page for page in document.pages if page.image],
     )
+    timeout = getattr(client, 'timeout', 75)
+    timeout = timeout if isinstance(timeout, (float, int)) else getattr(timeout, 'read', 75)
+    if isinstance(timeout, (float, int)):
+        result.reading_check = confirm_reading(result, document, client, deployment,
+                                               timeout=max(0, timeout - (time.perf_counter() - started) - 1))
+        for key, value in result.reading_check['usage'].items():
+            if isinstance(value, int):
+                result.usage[key] = (result.usage.get(key) or 0) + value
+        result.elapsed_seconds = round(time.perf_counter() - started, 2)
+        if result.reading_check['attempted_lines']:
+            logger.info('Vision reading document_id=%s attempted=%s confirmed=%s status=%s',
+                        document.document_id, result.reading_check['attempted_lines'],
+                        result.reading_check['confirmed_lines'], result.reading_check['status'])
     logger.info('Vision done document_id=%s seconds=%.2f tokens=%s',
-                document.document_id, elapsed, result.usage.get('total_tokens'))
+                document.document_id, result.elapsed_seconds, result.usage.get('total_tokens'))
     return result

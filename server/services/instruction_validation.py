@@ -2,6 +2,8 @@
 import re
 from dataclasses import dataclass
 
+from .text_presentation import comparison_text, strip_instruction_heading
+
 
 _LABELS = frozenset({
     '준비물', '준비사항', '주의사항', '안내사항',
@@ -10,10 +12,7 @@ _LABELS = frozenset({
     '진료전', '진료후', '귀가후',
     '진료전해야할일', '오늘진료후가실곳', '진료예약', '다음검사일정안내',
 })
-_INLINE_LABEL = re.compile(r'^\s*(?:준비\s*물|준비\s*사항|주의\s*사항|안내\s*사항)\s*[:：]\s*')
 _ADMIN_LABEL = re.compile(r'^\s*▶\s*(?:가셔야\s*할\s*곳|검사\s*안내)\s+')
-_BULLET = re.compile(r'^\s*[◆•‣★※→←↑↓]+\s+')
-_INLINE_HEADING = re.compile(r'^\s*[◆•■※*\s]*(?:준비물|준비사항|주의사항|안내사항)\s*(?:[:：]|\*{2,})\s*')
 _DEPENDENT_START = re.compile(
     r'^(?:\d+[.)])?(?:단[,，]|다만|단지|그러나|하지만|그런데|이경우|그경우|그외|'
     r'이때|그때|이를|이것|그것|이에|따라서|그러므로|또한|그리고|또는|혹은|예외|제외)'
@@ -22,12 +21,6 @@ _DEPENDENT_START = re.compile(
 
 def _compact(text: str) -> str:
     return re.sub(r'\s+', '', text).casefold()
-
-
-def _presentation_text(text: str) -> str:
-    """Normalize list decoration only; keep choices, numbers and body punctuation."""
-    lines = [_BULLET.sub('', line, count=1) for line in text.splitlines()]
-    return _compact(re.sub(r'(?<=[다요오])\.$', '', '\n'.join(lines).strip()))
 
 
 def _heading(text: str) -> str:
@@ -81,6 +74,9 @@ class InstructionQuote:
     scope: tuple[str, ...] | None
     allow_split: bool = True
     headers: frozenset[int] = frozenset()
+    decorations: frozenset[int] = frozenset()
+    literal_sources: frozenset[int] = frozenset()
+    body_sources: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -124,12 +120,19 @@ def _prepare(quote: InstructionQuote) -> _Prepared | None:
             continue
         # A condition heading must match in full; preserve it instead of dropping it.
         match = next((end for end in range(count + 1, len(sources) + 1)
-                      if condition and _heading(''.join(text for _, text in sources[count:end])) == condition), None)
+                      if condition and not any(key in quote.body_sources for key, _ in sources[count:end])
+                      and _heading(''.join(text for _, text in sources[count:end])) == condition), None)
         if match is None:
             break
         count = match
     if count == len(sources):
-        return None
+        # A complete body value such as "진료 전" may also look like a heading.
+        # Explicit body ownership wins only when the quote preserves it in full.
+        if (all(key in quote.body_sources and key not in quote.headers for key, _ in sources)
+                and _compact(''.join(text for _, text in sources)) == _compact(quote.text)):
+            count = 0
+        else:
+            return None
     headers = [text for _, text in sources[:count]]
     body_text = quote.text
     for header in headers:
@@ -155,15 +158,29 @@ def _direct(item: _Prepared) -> str | None:
     source_text = '\n'.join(text for _, text in item.sources)
     if item.body == _compact(source_text):
         return item.rendered
-    without_labels = _compact(''.join(_ADMIN_LABEL.sub('', _INLINE_LABEL.sub('', text, count=1), count=1)
+    # A sender introduction can share the first OCR line with the instruction.
+    prefix = re.match(r'^(?:안녕하세요[.!?]?)*(?:[가-힣A-Za-z0-9]+(?:병원|의원|센터|검사실|내시경실)입니다[.!?])',
+                      _compact(item.sources[0][1]))
+    if prefix and _compact(source_text)[prefix.end():] == item.body:
+        return '\n'.join([*item.headings, source_text])
+    if item.body == _compact(strip_instruction_heading(source_text)):
+        return '\n'.join([*item.headings, source_text])
+    without_labels = _compact(''.join(_ADMIN_LABEL.sub('', strip_instruction_heading(text), count=1)
                                      for _, text in item.sources))
     if item.body == without_labels:
         return item.rendered
-    if item.body == _compact(_INLINE_HEADING.sub('', source_text, count=1)):
-        return '\n'.join([*item.headings, source_text])
     # Return the source spelling, so omitted decoration is not lost in the result.
     restored = '\n'.join([*item.headings, source_text])
-    if _presentation_text(item.quote.text) in {_presentation_text(source_text), _presentation_text(restored)}:
+    visual_lines = {comparison_text(line, visual=True)
+                    for key, text in item.sources if key in item.quote.decorations
+                    and key not in item.quote.literal_sources for line in text.splitlines()}
+    normalized_quote = ''.join(comparison_text(line, visual=comparison_text(line, visual=True) in visual_lines)
+                               for line in item.quote.text.splitlines())
+    normalized_source = ''.join(_compact(text) if key in item.quote.literal_sources else
+                                comparison_text(text, visual=key in item.quote.decorations)
+                                for key, text in item.sources)
+    normalized_headers = ''.join(comparison_text(text) for text in item.headings)
+    if normalized_quote in {normalized_source, normalized_headers + normalized_source}:
         return restored
     # Flowchart arrows may be visible in the image but absent from OCR text.
     steps = re.split(r'\s+→\s+', item.quote.text)

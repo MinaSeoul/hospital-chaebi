@@ -9,7 +9,8 @@ import { colors, radius, shadow, spacing, typo } from '../../theme';
 import { EmphasizedText } from './MustKeepBox';
 import type { InstructionView } from './viewModel';
 import { ReferenceInstructions } from './ReferenceInstructions';
-import { needsInstructionAction } from './instructionAttention';
+import { isChecklistTask, needsInstructionAction } from './instructionAttention';
+import { InstructionContentReview } from './InstructionContentReview';
 
 /** 준비 완료와 내용 확인은 별도로 처리한다. 참고 안내는 완료 집계에서 제외한다. */
 export function Checklist({
@@ -18,14 +19,16 @@ export function Checklist({
   onToggle,
   title = '방문 전 준비 체크리스트',
   onReview,
+  sourcePlanId,
 }: {
   items: InstructionView[];
   isDone: (id: string) => boolean;
   onToggle: (id: string) => void;
   title?: string | null;
   onReview?: () => void;
+  sourcePlanId?: string;
 }) {
-  const tasks = items.filter(item => !item.referenceTitle);
+  const tasks = items.filter(isChecklistTask);
   const done = tasks.filter((i) => isDone(i.id)).length;
   return (
     <View style={styles.wrap}>
@@ -65,6 +68,7 @@ export function Checklist({
             {item.review.needsReview ? <View style={styles.reason}>
               <Text style={styles.condition}>{item.review.message}</Text>
           </View> : null}
+          {sourcePlanId ? <InstructionContentReview planId={sourcePlanId} item={item} /> : null}
           </View>
         );
       })}

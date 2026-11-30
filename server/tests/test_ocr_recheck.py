@@ -36,6 +36,58 @@ class RecheckVerificationTests(unittest.TestCase):
     def test_same_line_and_location_with_high_score_confirms_only_that_word(self):
         self.assertEqual(_confirmed(raw_result(self.rect), LINE, [WORD], self.rect, self.image.size), [(WORD,.99)])
 
+    def test_label_colon_is_optional_but_time_separator_is_not(self):
+        raw = raw_result(self.rect, text=TEXT.replace('장소:', '장소'))
+        self.assertEqual(_confirmed(raw, LINE, [WORD], self.rect, self.image.size), [(WORD, .99)])
+        line = {**LINE, 'text': '장소: 본관 2층 내과 접수 09:30'}
+        raw = raw_result(self.rect, text='장소: 본관 2층 내과 접수 0930')
+        self.assertEqual(_confirmed(raw, line, [WORD], self.rect, self.image.size), [])
+
+    def test_recheck_uses_the_shared_presentation_rules_without_dropping_meaning(self):
+        line = {**LINE, 'text': '※ ' + TEXT + '에서 대기하세요.'}
+        raw = raw_result(self.rect, text=TEXT + '에서 대기하세요')
+        self.assertEqual(_confirmed(raw,line,[WORD],self.rect,self.image.size),[(WORD,.99)])
+        for changed in [TEXT.replace('2층','3층')+'에서 대기하세요',
+                        TEXT+'에서 대기하지 마세요', TEXT+'에서 소아만 대기하세요']:
+            raw = raw_result(self.rect,text=changed)
+            self.assertEqual(_confirmed(raw,line,[WORD],self.rect,self.image.size),[])
+        for symbol in ['×','+','-','→']:
+            line = {**LINE,'text':symbol+' '+TEXT}
+            self.assertEqual(_confirmed(raw_result(self.rect),line,[WORD],self.rect,self.image.size),[])
+
+    def split_result(self, *, changed=False, neighbour=False):
+        raw = raw_result(self.rect)
+        parts = [('장소: 본관 ' + ('3층' if changed else '2층'), [.1,.2,.5,.24], 0, 12),
+                 ('내과 접수', [.55,.2,.8,.24], 20, 6)]
+        if neighbour:
+            parts.insert(1, ('복용 금지', [.1,.27,.5,.31], 40, 6))
+        def entry(text, box, start, length):
+            x1, y1, x2, y2 = [box[0]*1000-self.rect[0], box[1]*1000-self.rect[1],
+                              box[2]*1000-self.rect[0], box[3]*1000-self.rect[1]]
+            return {'content':text, 'spans':[{'offset':start,'length':length}],
+                    'polygon':[x1,y1,x2,y1,x2,y2,x1,y2]}
+        raw['pages'][0]['lines'] = [entry(*part) for part in parts]
+        return raw
+
+    def test_split_columns_use_geometry_not_response_order(self):
+        raw = self.split_result(neighbour=True)
+        self.assertEqual(_confirmed(raw, LINE, [WORD], self.rect, self.image.size), [(WORD, .99)])
+
+    def test_split_row_keeps_changed_numbers_and_added_negation_unconfirmed(self):
+        raw = self.split_result(changed=True)
+        self.assertEqual(_confirmed(raw, LINE, [WORD], self.rect, self.image.size), [])
+        raw = self.split_result()
+        raw['pages'][0]['lines'][1]['content'] += ' 불가'
+        self.assertEqual(_confirmed(raw, LINE, [WORD], self.rect, self.image.size), [])
+
+    def test_split_row_with_handwriting_or_missing_geometry_stays_unconfirmed(self):
+        raw = self.split_result()
+        raw['styles'] = [{'isHandwritten':True, 'spans':[{'offset':20,'length':6}]}]
+        self.assertEqual(_confirmed(raw, LINE, [WORD], self.rect, self.image.size), [])
+        raw = self.split_result()
+        raw['pages'][0]['lines'][1].pop('polygon')
+        self.assertEqual(_confirmed(raw, LINE, [WORD], self.rect, self.image.size), [])
+
     def test_handwriting_in_another_line_does_not_block_printed_line(self):
         raw = raw_result(self.rect)
         raw['styles'] = [{'isHandwritten': True, 'spans': [{'offset': 40, 'length': 3}]}]

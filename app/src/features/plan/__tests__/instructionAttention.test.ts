@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import type { VisitPlan } from '../../../types/visitPlan';
 import { toPlanView } from '../viewModel';
-import { needsInstructionAction } from '../instructionAttention';
+import { isChecklistTask, needsInstructionAction } from '../instructionAttention';
 import { buildReadContent } from '../readLines';
 
 function plan(text = '셔틀버스 이용안내 : https://example.invalid/broken') : VisitPlan {
@@ -82,4 +82,54 @@ test('검사명 경고도 확인 화면에서 수정할 수 있는 필드로 보
   value.events=[{event_id:'a',kind:'exam',times:[],fields:{exam_name:{value:'복부 초음파',confidence:null,
     status:'ambiguous',needs_review:true,review_reason:'illegible',evidence_ids:['info-source']}}}];
   assert.equal(toPlanView(value).events[0].examName?.review.needsReview,true);
+});
+
+function fastingPlan(text: string): VisitPlan {
+  const value = plan(text);
+  Object.assign(value.instructions[0], { category: 'fasting', status: 'extracted',
+    needs_review: false, review_reason: null });
+  return value;
+}
+
+test('명시적인 금식 불필요 안내는 내용·근거·읽어주기를 보존하고 체크에서 제외한다', () => {
+  for (const text of ['금식 불필요', '금식은 불필요합니다.', '금식이 필요하지 않습니다.', '금식 필요 없음',
+    '■ 별도의 금식은 필요하지 않습니다.', '1) 별도 금식 필요 없음']) {
+    const value = fastingPlan(text), before = structuredClone(value);
+    const view = toPlanView(value), item = view.unlinkedInstructions[0];
+    assert.equal(item.informational, true);
+    assert.equal(item.important, false);
+    assert.equal(isChecklistTask(item), false);
+    assert.equal(item.text, text);
+    assert.equal(item.evidence[0].text, text);
+    assert.ok(buildReadContent(view, 'all').lines.includes(text));
+    assert.deepEqual(value, before);
+  }
+});
+
+test('금식 면제에 조건·다른 행동·불확실성이 있거나 표의 단편이면 그대로 표시한다', () => {
+  for (const text of ['불필요', '금', '금식 불필요 시 병원 문의', '금식 불필요. 물은 마시지 마세요.',
+    '금식은 필요합니다.', '혈액검사는 금식 불필요, 내시경은 금식 필요']) {
+    const item = toPlanView(fastingPlan(text)).unlinkedInstructions[0];
+    assert.equal(item.informational, false, text);
+    assert.equal(isChecklistTask(item), true, text);
+    assert.equal(item.important, true, text);
+  }
+  for (const change of [{ condition: '오후 검사인 경우' }, { needs_review: true, review_reason: 'low_confidence' },
+    { status: 'ambiguous' }, { category: 'medication' },
+    { timing: { event_id: 'a', time_kind: 'appointment', reference: 'start', offset_minutes: -120 } }]) {
+    const value = fastingPlan('금식 불필요');
+    Object.assign(value.instructions[0], change);
+    assert.equal(toPlanView(value).unlinkedInstructions[0].informational, false);
+  }
+});
+
+test('금식 불필요 안내의 일정 연결 대상은 그대로 유지한다', () => {
+  const value = fastingPlan('금식 불필요');
+  value.events = [{ event_id: 'a', kind: 'exam', fields: {}, times: [] },
+    { event_id: 'b', kind: 'exam', fields: {}, times: [] }];
+  value.instructions[0].applies_to = ['a'];
+  const view = toPlanView(value);
+  assert.equal(view.events[0].instructions[0].informational, true);
+  assert.equal(view.events[1].instructions.length, 0);
+  assert.equal(view.linkableInstructions.length, 1);
 });

@@ -22,7 +22,7 @@ import { colors, radius, spacing, typo } from '../../theme';
 export default function CalendarTab() {
   const params = useLocalSearchParams<{ date?: string }>();
   const today = todayKey();
-  const { items } = useSchedules();
+  const { displayItems: items } = useSchedules();
 
   const initial = params.date && parseDateKey(params.date) ? params.date : today;
   const [selected, setSelected] = useState(initial);
@@ -45,7 +45,7 @@ export default function CalendarTab() {
     const kinds: Record<string, string> = {};
     for (const i of items) {
       if (!i.dateKey) continue;
-      out[i.dateKey] = (out[i.dateKey] ?? 0) + 1;
+      out[i.dateKey] = (out[i.dateKey] ?? 0) + (i.groupMembers?.length ?? 1);
       // 같은 날 종류가 섞이면 ‘일정’으로 묶어 보여 준다.
       kinds[i.dateKey] = kinds[i.dateKey] && kinds[i.dateKey] !== i.kindLabel ? '일정' : i.kindLabel;
     }
@@ -81,7 +81,7 @@ export default function CalendarTab() {
           {dateLabel(selected)}
           {selected === today ? ' · 오늘' : ''}
         </Text>
-        <Text style={styles.headCount}>일정 {dayItems.length}건</Text>
+        <Text style={styles.headCount}>항목 {counts[selected] ?? 0}개</Text>
       </View>
 
       {dayItems.length === 0 ? (

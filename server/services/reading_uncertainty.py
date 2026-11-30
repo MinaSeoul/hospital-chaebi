@@ -2,6 +2,8 @@
 import re
 import unicodedata
 
+from .text_presentation import comparison_text, decoration_word, instruction_heading_span, word_in_spans
+
 
 def _norm(text):
     return re.sub(r'\s+', '', text).casefold()
@@ -48,15 +50,21 @@ def affects_quote(item, index, word, quote):
                for pos in offsets)
 
 
-def presentation_token(item, word):
+def presentation_token(item, word, *, visual=False, index=None, labels=True):
     """Formatting and redundant labels cannot change an instruction's action."""
     if item.handwritten or item.input_needs_review:
         return False
     token = _norm(word)
-    text = re.sub(r'^[※◆•‣★\s]+', '', item.text).strip().rstrip(':：')
-    if token in {'•', '◆', '‣'} and item.text.lstrip().startswith(token):
+    span = (item.low_confidence_ranges[index]
+            if index is not None and index < len(item.low_confidence_ranges) else None)
+    if decoration_word(item.text, word, span=span, visual=visual):
         return True
-    label = _norm(text)
+    if not labels:
+        return False
+    heading = instruction_heading_span(item.text)
+    if heading and word_in_spans(item.text, word, [heading], span=span):
+        return True
+    label = comparison_text(item.text, visual=visual).rstrip(':：')
     if label in {'준비사항', '주의사항', '안내사항', '위치', '장소', '가야할곳(위치)', '순서', '번호'}:
         return bool(token and token in label)
     phase = re.fullmatch(r'(진료|검사|수술|퇴원|귀가)(전|후)', label)

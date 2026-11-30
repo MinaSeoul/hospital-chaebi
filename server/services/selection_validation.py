@@ -5,6 +5,7 @@ from collections import Counter
 from .evidence_text import same_image
 from .validation_result import IssueKind
 
+_OPTION_SEPARATOR = r'[\s,，/·ㆍ:：;()（）\[\]□☐☑☒■✓✔√●○]'
 
 def compact(text):
     return re.sub(r'\s+', '', text).casefold() if isinstance(text, str) else ''
@@ -110,6 +111,11 @@ class SelectionValidator:
         sources = [self.evidence[ref] for ref in item['evidence_ids']
                    if ref in ids and text_anchor(self.evidence[ref])]
         target = compact(item['target_text'])
+        if item['role'] in {'emphasis', 'list_marker'} and any(
+                compact(source.text).lstrip('□☐☑☒■▣▪▫✓✔√●○') in target
+                for source in sources if compact(source.text).lstrip('□☐☑☒■▣▪▫✓✔√●○')):
+            # One highlight can cover several independently cited lines.
+            return True
         return (any(target in compact(source.text) for source in sources)
                 or bool(sources) and target in compact(''.join(source.text for source in sources)))
 
@@ -123,6 +129,20 @@ class SelectionValidator:
 
     def selected(self, raw):
         return self.check(raw, required=True, quote=raw.get('raw_text') or raw.get('value')) is None
+
+    def decoration_ids(self, raw):
+        if not self.enabled or self.check(raw, quote=raw.get('text')) is not None:
+            return set()
+        return {ref for key in raw.get('selection_ids', [])
+                if self.items[key]['role'] == 'list_marker'
+                for ref in self.items[key]['evidence_ids'] if ref in raw.get('evidence_ids', [])}
+
+    def text_citation_ids(self, raw):
+        if not self.enabled or self.check(raw, quote=raw.get('text')) is not None:
+            return set()
+        return {ref for key in raw.get('selection_ids', [])
+                for ref in self.items[key]['evidence_ids']
+                if ref in raw.get('evidence_ids', []) and text_anchor(self.evidence[ref])}
 
     def comparison_text(self, raw, text):
         """Separate a validated leading glyph from the words it decorates."""
@@ -138,31 +158,52 @@ class SelectionValidator:
 
     def instruction_source(self, raw, evidence_id, text):
         """Project an exhaustive option list without discarding surrounding prose."""
+        targets = self._option_targets(raw, evidence_id, text)
+        return '\n'.join(targets) if targets else text
+
+    def instruction_quote(self, raw):
+        """Use the same proven option-list representation for source and quote."""
+        text = self.comparison_text(raw, (raw.get('text') or '').strip())
+        for ref in raw.get('body_evidence_ids') or []:
+            if ref not in self.evidence:
+                continue
+            targets = self._option_targets(raw, ref, self.evidence[ref].text)
+            if not targets:
+                continue
+            patterns = [r'[ \t]*'.join(re.escape(char) for char in target if not char.isspace())
+                        for target in targets]
+            pattern = r'(?m)^' + _OPTION_SEPARATOR + '*' + (_OPTION_SEPARATOR + '*').join(patterns) + _OPTION_SEPARATOR + '*$'
+            # Only a complete quoted option row can be normalized. Any added
+            # condition, omitted target, changed value or order keeps the mismatch.
+            text = re.sub(pattern, lambda _: '\n'.join(targets), text)
+        return text
+
+    def _option_targets(self, raw, evidence_id, text):
         if not self.enabled or self.check(raw, quote=raw.get('text')) is not None:
-            return text
+            return []
         choices = [(key, item) for key, item in self.items.items()
                    if key not in self.invalid and key not in self.conflicts and item['role'] == 'choice'
                    and evidence_id in item['evidence_ids']]
         if len(choices) < 2 or len({item['group_id'] for _, item in choices}) != 1:
-            return text
+            return []
         source = compact(re.sub(r':(?:un)?selected:', '', text))
         spans = []
         for key, item in choices:
             target = compact(item['target_text'])
             if not target or source.count(target) != 1:
-                return text
+                return []
             start = source.index(target)
             spans.append((start, start + len(target), key, item))
         spans.sort()
         if any(left[1] > right[0] for left, right in zip(spans, spans[1:])):
-            return text
+            return []
         remainder, cursor = '', 0
         for start, end, _, _ in spans:
             remainder += source[cursor:start]
             cursor = end
         remainder += source[cursor:]
-        if not re.fullmatch(r'[\s,，/·ㆍ:：;()（）\[\]□☐☑☒■✓✔√●○]*', remainder):
-            return text
+        if not re.fullmatch(_OPTION_SEPARATOR + '*', remainder):
+            return []
         targets = [item['target_text'] for _, _, key, item in spans
                    if key in raw['selection_ids'] and item['state'] == 'selected']
-        return '\n'.join(targets) if targets else text
+        return targets

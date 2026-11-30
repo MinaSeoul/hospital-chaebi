@@ -11,8 +11,10 @@ import type {
 import { applyDateEdits, editKey, type DateEdits } from './planEdits';
 
 import { toReview, type ReviewInfo } from './reviewInfo';
+import { instructionReviews, needsInstructionLink, resolveInstructionLink } from './instructionReview';
 import { resolveEvidenceImage, type EvidenceImageRef } from './evidenceImage';
-import { needsInstructionAction, referenceTitle } from './instructionAttention';
+import { isInformationalInstruction, needsInstructionAction, referenceTitle } from './instructionAttention';
+import { bloodTestGroupKey } from './eventDisplay';
 
 type LinkedEvidence = Evidence & { image: EvidenceImageRef | null };
 
@@ -51,6 +53,7 @@ export interface TimeView {
 
 export interface InstructionView {
   id: string;
+  originalTargetKeys?: string[];
   categoryLabel: string;
   /** 금식·복약·주의사항처럼 꼭 지켜야 하는 항목 */
   important: boolean;
@@ -58,8 +61,11 @@ export interface InstructionView {
   /** "해당하는 경우" 조건. 없으면 null */
   condition: string | null;
   review: ReviewInfo;
+  contentReview?: ReviewInfo;
+  linkReview?: ReviewInfo;
   evidence: EvidenceView[];
   referenceTitle?: string | null;
+  informational?: boolean;
 }
 
 /** 값이 두 가지 이상으로 읽힐 때의 후보 하나 */
@@ -90,6 +96,7 @@ export interface CandidateGroup {
 
 export interface EventView {
   id: string;
+  displayGroupKey?: string | null;
   kindLabel: string;
   title: string;
   examName?: FieldView;
@@ -132,7 +139,7 @@ export interface PlanView {
   events: EventView[];
   /** 특정 일정에 연결하지 않은 준비·공통·생활 안내 */
   unlinkedInstructions: InstructionView[];
-  /** 사용자가 적용할 일정을 선택해야 하는 준비 안내 */
+  /** 연결을 확인하거나 바꿀 수 있는 준비 안내 */
   linkableInstructions: InstructionView[];
   contacts: ContactView[];
   /** 문서 전체에서 확인이 필요한 항목 수 */
@@ -266,15 +273,17 @@ function toTimeView(t: VisitEvent['times'][number], byId: Map<string, LinkedEvid
 }
 
 function toInstructionView(i: Instruction, byId: Map<string, LinkedEvidence>): InstructionView {
+  const informational = isInformationalInstruction(i);
   return {
     id: i.instruction_id,
     categoryLabel: CATEGORY_LABEL[i.category] ?? '안내',
-    important: IMPORTANT_CATEGORIES.has(i.category),
+    important: IMPORTANT_CATEGORIES.has(i.category) && !informational,
     text: i.text,
     condition: i.condition && i.condition.trim() !== '' ? i.condition : null,
-    review: toReview(i),
+    ...instructionReviews(i),
     evidence: toEvidence(i.evidence_ids, byId),
     referenceTitle: referenceTitle(i, [...byId.values()]),
+    informational,
   };
 }
 
@@ -370,7 +379,7 @@ function toEventView(
   const times = (e.times ?? []).map((t) => toTimeView(t, byId));
   const start = pickStartTime(e.times ?? []);
   const linked = instructions
-    .filter((i) => i.applies_to?.includes(e.event_id) && i.review_reason !== 'unclear_event_link')
+    .filter((i) => i.applies_to?.includes(e.event_id) && !needsInstructionLink(i))
     .map((i) => toInstructionView(i, byId));
 
   const reviewCount =
@@ -380,7 +389,7 @@ function toEventView(
     times.filter((t) => t.review.needsReview).length +
     linked.filter(needsInstructionAction).length;
 
-  return {
+  const view: EventView = {
     id: e.event_id,
     kindLabel: EVENT_KIND_LABEL[e.kind] ?? '일정',
     title: title ?? eventTitle(e, examName),
@@ -398,6 +407,8 @@ function toEventView(
     reviewCount,
     candidateGroups: buildCandidateGroups(e, byId),
   };
+  view.displayGroupKey = bloodTestGroupKey(view);
+  return view;
 }
 
 function toContactView(c: Contact, index: number, byId: Map<string, LinkedEvidence>, edits?: ContactEdits): ContactView {
@@ -424,17 +435,28 @@ export function toPlanView(source: VisitPlan, edits?: DateEdits, contactEdits?: 
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
     .map((e) => toEventView(e, plan.instructions, byId, edits?.[editKey(plan.document_id, e.event_id)]?.title));
 
+  for (const event of events) {
+    for (const item of event.instructions) {
+      const raw = plan.instructions.find(i => i.instruction_id === item.id);
+      item.originalTargetKeys = (raw?.applies_to ?? []).map(id => `d:${plan.document_id}:${id}`);
+    }
+  }
+
   // 연결 정보가 없거나, 연결된 일정이 모두 문서에 없는 안내도 빠뜨리지 않고 보여 준다.
   const eventIds = new Set(plan.events.map((e) => e.event_id));
   const unlinkedInstructions = plan.instructions
-    .filter((i) => i.review_reason === 'unclear_event_link' || !i.applies_to || !i.applies_to.some((id) => eventIds.has(id)))
+    .filter((i) => needsInstructionLink(i) || !i.applies_to || !i.applies_to.some((id) => eventIds.has(id)))
     .map((i) => toInstructionView(i, byId));
 
   const linkableIds = new Set(plan.instructions.filter(i => i.category !== 'care' && (
-    i.review_reason === 'unclear_event_link' || plan.document.doc_type === 'preparation_guide'
-    || !!i.applies_to?.length || ['fasting', 'medication'].includes(i.category)
+    needsInstructionLink(i) || plan.document.doc_type === 'preparation_guide'
+    || !!i.applies_to?.length || ['fasting', 'medication', 'bring', 'arrival', 'caution'].includes(i.category)
   )).map(i => i.instruction_id));
-  const linkableInstructions = unlinkedInstructions.filter(i => linkableIds.has(i.id) && !i.referenceTitle);
+  const linkableInstructions = plan.instructions.filter(i => linkableIds.has(i.instruction_id)).map(i => ({
+    ...toInstructionView(i, byId),
+    originalTargetKeys: needsInstructionLink(i) ? [] : (i.applies_to ?? [])
+      .filter(id => eventIds.has(id)).map(id => `d:${plan.document_id}:${id}`),
+  })).filter(i => !i.referenceTitle);
 
   const contacts = plan.contacts.map((c, index) => toContactView(c, index, byId, contactEdits));
 
@@ -523,7 +545,5 @@ export function allInstructions(view: PlanView): InstructionView[] {
 }
 
 export function linkedGuideInstructions(view: PlanView): InstructionView[] {
-  return view.linkableInstructions.map(item => item.review.kind === 'link'
-    ? { ...item, review: toReview({ needs_review: false, review_reason: null }) }
-    : item);
+  return view.linkableInstructions.map(resolveInstructionLink);
 }

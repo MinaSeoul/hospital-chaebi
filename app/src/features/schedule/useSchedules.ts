@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
+import { RetryCache } from '../../utils/retryCache';
 
 import type { VisitPlan } from '../../types/visitPlan';
 import { loadPlan, useDateEdits } from '../plan/planStore';
@@ -6,10 +8,18 @@ import { formatDate, formatTime, toPlanView } from '../plan/viewModel';
 import { dateLabel } from './dateUtils';
 import { scheduleCategory } from '../plan/scheduleCategory';
 import { useScheduleStore } from './scheduleStore';
+import { candidate, manualCandidate, validLink, visibleEventCandidates, withPreparationLinkReviews, type LinkCandidate } from '../plan/preparationLinks';
+import { usePreparationLinks } from '../plan/preparationLinkStore';
+import { candidateReadiness } from '../plan/candidateReadiness';
+import { eventReviewKeys, eventTimeLabel } from '../plan/eventDisplay';
+import { groupSchedules } from './groupSchedules';
 
 /** 홈·캘린더에 보여 주는 일정 한 건. 안내문에서 온 일정과 직접 입력한 일정을 같은 모양으로 다룬다. */
 export interface ScheduleItem {
   key: string;
+  displayGroupKey?: string | null;
+  groupMembers?: ScheduleItem[];
+  missingTimeLabel?: string;
   kind: 'document' | 'manual';
   planId: string | null;
   eventId: string | null;
@@ -21,6 +31,9 @@ export interface ScheduleItem {
   title: string;
   place: string | null;
   hospital: string | null;
+  examName?: string | null;
+  dateNeedsReview?: boolean;
+  linkCandidate?: LinkCandidate;
   sourceLabel: '안내문' | '직접 입력';
   /** 달력 칸에 쓰는 두 글자 종류 (진료·검사·입원·퇴원·수술·치료·일정) */
   kindLabel: string;
@@ -28,50 +41,48 @@ export interface ScheduleItem {
   important: string | null;
   /** 안내문에서 확인이 필요한 항목 수 */
   reviewCount: number;
+  reviewKeys?: string[];
   sortKey: string;
 }
 
-/* 안내문 결과는 한 번만 불러와 두고 재사용한다. 불러오지 못한 결과는 'error'로 표시해 목록에서 뺀다.
-   (기기에 보관된 결과는 서버 없이 바로 읽는다. 날짜 확인은 화면을 만들 때 덧씌운다.) */
-const planCache = new Map<string, VisitPlan | 'error'>();
-const inflight = new Set<string>();
-let version = 0;
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-function ensurePlan(planId: string) {
-  if (planCache.has(planId) || inflight.has(planId)) return;
-  inflight.add(planId);
-  loadPlan(planId)
-    .then((plan) => planCache.set(planId, plan))
-    .catch(() => planCache.set(planId, 'error'))
-    .finally(() => {
-      inflight.delete(planId);
-      version += 1;
-      listeners.forEach((l) => l());
-    });
-}
+const cache = new RetryCache<VisitPlan>(loadPlan);
+const planCache = cache.values;
 
 export function useSchedules() {
   const store = useScheduleStore();
-  const cacheVersion = useSyncExternalStore(subscribe, () => version, () => version);
+  const preparationLinks = usePreparationLinks();
+  const cacheVersion = useSyncExternalStore(cache.subscribe, cache.snapshot, cache.snapshot);
   const edits = useDateEdits();
 
+  const idsKey = [...new Set([...store.archiveIds, ...store.planIds])].sort().join('\n');
+  const retry = useCallback(async (manual = true) => {
+    const ids = idsKey ? idsKey.split('\n') : [];
+    await Promise.all(ids.map(id => cache.ensure(id, manual)));
+  }, [idsKey]);
   useEffect(() => {
-    store.archiveIds.forEach(ensurePlan);
-  }, [store.archiveIds]);
+    void retry(false);
+    const resume = () => { if (AppState.currentState === 'active') void retry(false); };
+    const subscription = AppState.addEventListener('change', resume);
+    const timer = setInterval(resume, 30_000);
+    if (typeof window !== 'undefined') window.addEventListener('online', resume);
+    return () => {
+      subscription.remove(); clearInterval(timer);
+      if (typeof window !== 'undefined') window.removeEventListener('online', resume);
+    };
+  }, [retry]);
 
   const items = useMemo<ScheduleItem[]>(() => {
     const out: ScheduleItem[] = [];
-
+    const views = new Map(store.planIds.flatMap(id => {
+      const raw = planCache.get(id);
+      return raw && raw !== 'error' ? [[id, toPlanView(raw, edits)] as const] : [];
+    }));
+    const candidates = [...store.manual.map(manualCandidate), ...[...views.values()].flatMap(view =>
+      visibleEventCandidates(view, store.selections[view.planId], store.mergedEvents))];
     for (const planId of store.planIds) {
-      const raw = planCache.get(planId);
-      if (!raw || raw === 'error') continue;
-      const view = toPlanView(raw, edits);
+      const original = views.get(planId);
+      if (!original) continue;
+      const view = withPreparationLinkReviews(original, preparationLinks.links[planId] ?? {}, candidates);
       for (const e of view.events) {
         if (store.selections[planId] && !store.selections[planId].includes(e.id)) continue;
         if (store.mergedEvents.some(m => m.planId === planId && m.eventId === e.id)) continue;
@@ -87,10 +98,20 @@ export function useSchedules() {
           title: e.title,
           place: e.details.find((d) => d.label === '장소')?.text ?? null,
           hospital: view.hospital,
+          examName: e.examName && !e.examName.review.needsReview ? e.examName.text : null,
+          dateNeedsReview: e.dateReview.needsReview,
+          linkCandidate: candidate({ key: `d:${planId}:${e.id}`, title: e.title, hospital: view.hospital,
+            exam_name: e.examName?.text ?? null, date: e.dateKey,
+            time: e.times.some(time => time.review.needsReview) ? null : e.startTime,
+            confirmed: !!e.dateKey && !e.dateReview.needsReview && !!e.examName?.text &&
+              !e.examName.review.needsReview }),
           sourceLabel: '안내문',
           kindLabel: scheduleCategory(e.title, e.kindLabel),
+          displayGroupKey: e.displayGroupKey ? `${planId}:${e.displayGroupKey}` : null,
+          missingTimeLabel: eventTimeLabel(e),
           important: e.instructions.find((i) => i.important)?.text ?? null,
           reviewCount: e.reviewCount,
+          reviewKeys: eventReviewKeys(e).map(key => `${planId}:${key}`),
           sortKey: `${e.dateKey ?? '9999-99-99'} ${e.startTime ?? '99:99'}`,
         });
       }
@@ -108,7 +129,8 @@ export function useSchedules() {
         timeText: formatTime(m.time),
         title: m.title,
         place: m.place,
-        hospital: null,
+        hospital: m.hospital ?? null,
+        linkCandidate: manualCandidate(m),
         sourceLabel: '직접 입력',
         kindLabel: scheduleCategory(m.title),
         important: null,
@@ -120,11 +142,16 @@ export function useSchedules() {
     return out.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
     // cacheVersion: 안내문 결과를 새로 불러오면 목록을 다시 만든다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.planIds, store.mergedEvents, store.selections, store.manual, cacheVersion, edits]);
+  }, [store.planIds, store.mergedEvents, store.selections, store.manual, preparationLinks.links, cacheVersion, edits]);
 
   const pendingGuides = store.archiveIds.filter(id => {
     const plan = planCache.get(id);
-    return plan && plan !== 'error' && !store.guideLinks[id] && toPlanView(plan).linkableInstructions.length > 0;
+    return plan && plan !== 'error' && !store.guideLinks[id] && toPlanView(plan, edits).linkableInstructions.some(i =>
+      !i.originalTargetKeys?.length && preparationLinks.links[id]?.[i.id]?.mode !== 'manual' &&
+      !validLink(preparationLinks.links[id]?.[i.id], items.flatMap(item => item.linkCandidate ? [item.linkCandidate] : [])));
   });
-  return { items, pendingGuides, hydrated: store.hydrated, loading: inflight.size > 0 };
+  const readiness = candidateReadiness(store.planIds, planCache);
+  return { items, displayItems: groupSchedules(items), pendingGuides, hydrated: store.hydrated,
+    retry, recoverable: store.planIds.some(id => cache.failures.get(id)?.retryable),
+    loading: readiness.loading || store.planIds.some(id => cache.inflight.has(id)), incomplete: readiness.incomplete };
 }

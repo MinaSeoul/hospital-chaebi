@@ -13,7 +13,7 @@ import { Notice } from '../../components/Notice';
 import { fetchSpeechFile, SERVER_TTS_ENABLED, TtsUnavailableError, type TtsVoice } from '../../api/speech';
 import { PageTitle } from '../../components/PageTitle';
 import { Screen } from '../../components/Screen';
-import type { PlanView } from './viewModel';
+import type { InstructionView, PlanView } from './viewModel';
 import { buildReadContent } from './readLines';
 
 import { colors, radius, typo } from '../../theme';
@@ -36,13 +36,11 @@ const PLAY_START_TIMEOUT_MS = 3000;
 
 const HIGHLIGHT = '#FFF1A6';
 
-/**
- * 듣기 화면: 안내를 짧은 문장으로 보여 주고, 한 문장씩 소리 내어 읽으며 읽는 문장을 노란색으로 강조한다.
- *
- * 소리는 기기에 들어 있는 한국어 음성(expo-speech)을 쓴다. 서버 음성(Azure AI Speech)이 준비되면
- * speakLine() 한 곳만 바꾸면 된다.
- */
-export function PlanReader({ view, scope, inline = false }: { view: PlanView; scope: string; inline?: boolean }) {
+const NO_LINKED: readonly InstructionView[] = [];
+/** 서버 음성을 우선 사용하고, 사용할 수 없으면 기기 음성으로 읽는다. */
+export function PlanReader({ view, scope, inline = false, linked = NO_LINKED }: {
+  view: PlanView; scope: string; inline?: boolean; linked?: readonly InstructionView[];
+}) {
   const [playing, setPlaying] = useState(false);
   const [active, setActive] = useState(-1);
   const [speed, setSpeed] = useState<Speed>('slow');
@@ -74,8 +72,8 @@ export function PlanReader({ view, scope, inline = false }: { view: PlanView; sc
   };
 
   const content = useMemo(
-    () => (view ? buildReadContent(view, scope ?? 'all') : { title: '듣기', lines: [] }),
-    [view, scope],
+    () => (view ? buildReadContent(view, scope ?? 'all', linked) : { title: '듣기', lines: [] }),
+    [view, scope, linked],
   );
 
   /** 한 문장을 소리 내어 읽고, 다 읽으면 다음 문장으로 넘어간다. */

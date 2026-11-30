@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, contentMaxWidth, spacing } from '../theme';
+import { StorageNotice } from './StorageNotice';
 
 /**
  * 화면 기본 틀. 내용은 스크롤되고, 넓은 화면(웹·태블릿)에서는 읽기 좋은 폭으로 가운데에 모인다.
@@ -31,6 +32,7 @@ export function Screen({
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
       >
+        <StorageNotice />
         {children}
       </ScrollView>
       {footer ? (

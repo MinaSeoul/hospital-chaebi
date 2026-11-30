@@ -8,6 +8,7 @@ from azure.core.exceptions import AzureError
 from PIL import Image
 
 from .document_intelligence import analyze_read
+from .text_presentation import comparison_text
 
 
 RECHECK_TIMEOUT_SECONDS = 10
@@ -15,7 +16,7 @@ RECHECK_BATCH_TIMEOUT_SECONDS = 20
 RECHECK_MAX_CALLS = 4
 RECHECK_CONCURRENCY = 2
 RECHECK_CONFIDENCE = 0.8
-RECHECK_VERSION = 'printed-line-1'
+RECHECK_VERSION = 'printed-line-2'
 
 
 def _norm(text):
@@ -39,7 +40,7 @@ def confirmed_word(word):
     record = word.get('recheck') or {}
     score = record.get('confidence')
     threshold = record.get('threshold', RECHECK_CONFIDENCE)
-    return (record.get('version') == RECHECK_VERSION and record.get('status') == 'confirmed'
+    return (record.get('version') in {'printed-line-1', RECHECK_VERSION} and record.get('status') == 'confirmed'
             and record.get('text') == word.get('text') and record.get('bbox') == word.get('bbox')
             and type(score) in (int, float) and type(threshold) in (int, float)
             and RECHECK_CONFIDENCE <= threshold <= score <= 1)
@@ -109,6 +110,52 @@ def _crop(image, box, *, line_height=None):
     return output.getvalue(), rect
 
 
+def _line_text(text):
+    text = comparison_text(text or '')
+    # Label separators may be added by OCR; time separators must match exactly.
+    return re.sub(r'(?<!\d)[:：]|[:：](?!\d)', '', text)
+
+
+def _mapped_box(entry, width, height, rect, size):
+    polygon = entry.get('polygon') or []
+    if len(polygon) != 8 or any(type(n) not in (int, float) or not math.isfinite(n) for n in polygon):
+        return None
+    mapped = [
+        (rect[0] + min(polygon[::2]) / width * (rect[2] - rect[0])) / size[0],
+        (rect[1] + min(polygon[1::2]) / height * (rect[3] - rect[1])) / size[1],
+        (rect[0] + max(polygon[::2]) / width * (rect[2] - rect[0])) / size[0],
+        (rect[1] + max(polygon[1::2]) / height * (rect[3] - rect[1])) / size[1],
+    ]
+    return _box(mapped)
+
+
+def _matching_lines(raw, page, line, rect, size):
+    expected = _line_text(line['text'])
+    entries = page.get('lines', [])
+    exact = [entry for entry in entries if _line_text(entry.get('content')) == expected
+             and not _handwritten_line(raw, entry)]
+    if exact:
+        return exact
+    # Read may split a wide Layout line into columns, interleaved with another row.
+    source = line['bbox']
+    row = []
+    for entry in entries:
+        box = _mapped_box(entry, page['width'], page['height'], rect, size)
+        if not box:
+            continue
+        center = (box[1] + box[3]) / 2
+        height = min(box[3] - box[1], source[3] - source[1])
+        overlap = min(box[3], source[3]) - max(box[1], source[1])
+        if (source[1] <= center <= source[3] and overlap >= height * .6
+                and min(box[2], source[2]) > max(box[0], source[0])):
+            row.append((box, entry))
+    row.sort(key=lambda pair: pair[0][0])
+    if len(row) < 2 or any(_handwritten_line(raw, entry) for _, entry in row):
+        return []
+    # Compare the entire row, including numbers, conditions and negation.
+    return [entry for _, entry in row] if _line_text(''.join(entry['content'] for _, entry in row)) == expected else []
+
+
 def _confirmed(raw, line, words, rect, size, threshold=RECHECK_CONFIDENCE):
     pages = raw.get('pages') or []
     if len(pages) != 1 or pages[0].get('unit') != 'pixel':
@@ -118,29 +165,20 @@ def _confirmed(raw, line, words, rect, size, threshold=RECHECK_CONFIDENCE):
     if width <= 0 or height <= 0:
         return []
     # A changed number, negation or other character leaves the original warning intact.
-    lines = [entry for entry in page.get('lines', []) if _norm(entry.get('content')) == _norm(line['text'])
-             and not _handwritten_line(raw, entry)]
+    lines = _matching_lines(raw, page, line, rect, size)
     if not lines:
         return []
     found = []
     for word in words:
         matches = []
         for entry in page.get('words', []):
-            polygon = entry.get('polygon') or []
-            if len(polygon) != 8 or any(type(n) not in (int, float) or not math.isfinite(n) for n in polygon):
-                continue
             span = entry.get('span') or {}
             if not any(any(s['offset'] <= span.get('offset', -1)
                            and span.get('offset', -1) + span.get('length', 0) <= s['offset'] + s['length']
                            for s in candidate.get('spans', [])) for candidate in lines):
                 continue
-            mapped = [
-                (rect[0] + min(polygon[::2]) / width * (rect[2] - rect[0])) / size[0],
-                (rect[1] + min(polygon[1::2]) / height * (rect[3] - rect[1])) / size[1],
-                (rect[0] + max(polygon[::2]) / width * (rect[2] - rect[0])) / size[0],
-                (rect[1] + max(polygon[1::2]) / height * (rect[3] - rect[1])) / size[1],
-            ]
-            if _box(mapped) and _overlap(mapped, word['bbox']) >= .6:
+            mapped = _mapped_box(entry, width, height, rect, size)
+            if mapped and _overlap(mapped, word['bbox']) >= .6:
                 matches.append(entry)
         scores = [entry.get('confidence') for entry in matches]
         if (matches and _norm(word['text']) in _norm(''.join(e.get('content', '') for e in matches))

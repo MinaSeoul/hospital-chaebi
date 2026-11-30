@@ -4,14 +4,16 @@ import re
 import unicodedata
 
 from ..schemas.visit_plan import VisitPlan
-from .vision import EvidenceItem, VisionResult, REVIEW_REASONS
+from .vision import REVIEW_REASONS, EvidenceItem, VisionResult
 from .event_validation import guide_document_type
 from .interpretation_validation import (
     EvidenceContext as _Checker, check_field as _check_field, check_time as _check_time,
     check_event, check_contact,
 )
 from .instruction_review import check_instruction
-from .instruction_linking import link_preparations
+from .instruction_presentation import distinct_instructions
+from .instruction_preparation import prepare_instructions
+from .instruction_linking import common_preparation_heading_ids, link_preparations
 from .validation_result import ValidationReport
 from .event_merge import merge_contacts, merge_events
 
@@ -152,6 +154,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
             hospital = hospital_check[0]
 
         local_to_global = {}
+        seen_events = {}
         raw_events = [] if doc_type in {'preparation_guide', 'care_guide'} else out.get('events') or []
         for event_index, raw_event in enumerate(raw_events):
             event = check_event(checker, raw_event, path=f'events.{event_index}')
@@ -161,25 +164,38 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
                 remap_metadata(field)
             for time in event['times']:
                 remap_metadata(time)
+            date = event['fields'].get('date') or {}
+            named = any((event['fields'].get(key) or {}).get('value') for key in ('exam_name', 'department'))
+            confirmed = all(not value['needs_review'] for value in [*event['fields'].values(), *event['times']])
+            signature = (json.dumps(event, sort_keys=True, ensure_ascii=False)
+                         if date.get('value') and named and confirmed else None)
+            if signature is not None and signature in seen_events:
+                if isinstance(raw_event.get('event_id'), str):
+                    local_to_global[raw_event['event_id']] = seen_events[signature]
+                continue
             global_id = f'a{len(events) + 1}'
+            if signature is not None:
+                seen_events[signature] = global_id
             if isinstance(raw_event.get('event_id'), str):
                 local_to_global[raw_event['event_id']] = global_id
             event_docs[global_id] = index
             events.append(dict(event_id=global_id, **event))
 
-        raw_instructions = checker.coalesce_instructions(out.get('instructions') or [], out.get('events') or [])
-        verified_texts = checker.instruction_texts(raw_instructions, out.get('events') or [])
-        for item_index, (raw, text) in enumerate(zip(raw_instructions, verified_texts)):
+        prepared = prepare_instructions(checker, out.get('instructions') or [], raw_events)
+        for item_index, item in enumerate(prepared):
             path = f'instructions.{item_index}'
-            checked = check_instruction(checker, raw, text, doc_type, local_to_global, path=path)
+            checked = check_instruction(checker, item, doc_type, local_to_global, path=path)
             if checked is None:
                 continue
             instruction = checked.value
             ids = instruction['evidence_ids']
+            context_ids = common_preparation_heading_ids(result.evidence, ids, checker.selections)
+            instruction['evidence_ids'] = list(dict.fromkeys([*ids, *context_ids]))
             remap_metadata(instruction)
             instructions.append(dict(instruction_id=f'i{len(instructions) + 1}', **instruction))
             if checked.can_link:
-                pending_links.append((instructions[-1], result.evidence, ids, index, page_offset, path))
+                pending_links.append((instructions[-1], checker, ids, index, page_offset, path,
+                                      checked.content_review))
 
         for contact_index, raw in enumerate(out.get('contacts') or []):
             contact = check_contact(checker, raw, path=f'contacts.{contact_index}')
@@ -188,8 +204,10 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
                 contacts.append(contact)
         page_offset += page_counts[index]
 
-    for instruction, evidence, ids, index, offset, path in pending_links:
-        for linked, labels in link_preparations(events, [(instruction, evidence, ids)]):
+    for instruction, checker, ids, index, offset, path, content_review in pending_links:
+        evidence = checker.evidence
+        for linked, labels in link_preparations(events, [(instruction, evidence, ids)],
+                                                selections=checker.selections, content_review=content_review):
             linked['evidence_ids'] = list(dict.fromkeys(linked['evidence_ids'] + [
                 registry.map(index, offset, evidence[key]) for key in labels]))
             if diagnostics is not None:
@@ -197,6 +215,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
 
     events, instructions = merge_events(events, instructions, event_docs)
     contacts = merge_contacts(contacts)
+    instructions = distinct_instructions(instructions)
     events.sort(key=_sort_key)
     in_scope = sorted({t for t in doc_types if t in {
         'clinic_appointment', 'exam_appointment', 'preparation_guide', 'care_guide'}})
