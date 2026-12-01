@@ -4,6 +4,11 @@ import { AppText as Text } from '../../components/AppText';
 import { InfoBox } from '../../components/Blocks';
 import { colors, radius, spacing, typo } from '../../theme';
 import { emphasize } from './emphasis';
+import type { PlainGuide } from '../../api/plainGuides';
+import { OriginalToggle, originalStyles, useOpenSet } from './OriginalToggle';
+import { tidyText } from './tidyText';
+import { ConditionLine } from './ConditionLine';
+import { instructionPresentation } from './conditionText';
 
 export interface MustKeepItem {
   key: string;
@@ -21,40 +26,59 @@ export function EmphasizedText({ text, strongStyle }: { text: string; strongStyl
  * ‘꼭 지켜 주세요’ 상자 (홈·일정 상세 공통). 경고 아이콘 옆에 제목, 본문은 아이콘 왼쪽 끝에서 시작한다.
  * 항목이 여럿이면 하나씩 흰 칸에 나누고, 칸 왼쪽에 번호를 두고 그 오른쪽에 대상(있을 때)과 본문을 쓴다.
  */
-export function MustKeepBox({ items }: { items: MustKeepItem[] }) {
+export function MustKeepBox({ items, plain = null }: { items: MustKeepItem[]; plain?: ReadonlyMap<string, PlainGuide> | null }) {
+  const original = useOpenSet();
   if (!items.length) return null;
+  const view = (item: MustKeepItem) => {
+    const guide = plain?.get(item.key);
+    const easy = guide?.plainText ?? null;
+    return {
+      easy,
+      ...instructionPresentation(easy ?? item.text, item.condition),
+      extra: easy ? (
+        <>
+          <OriginalToggle open={original.isOpen(item.key)} onPress={() => original.toggle(item.key)} />
+          {original.isOpen(item.key) ? <Text style={originalStyles.original}>{tidyText(item.text)}</Text> : null}
+        </>
+      ) : guide ? <Text style={originalStyles.kept}>원문 그대로예요</Text> : null,
+    };
+  };
   const many = items.length > 1;
   return (
     <InfoBox tone="caution" icon="warning" title={many ? `꼭 지켜 주세요 · ${items.length}가지` : '꼭 지켜 주세요'}>
-      {items.map((item, index) => many ? (
-        <View key={item.key} style={styles.card} accessible
-          accessibilityLabel={`${index + 1}번째. ${item.condition ? `해당하는 경우 ${item.condition}. ` : ''}${item.text}`}>
-          <View style={[styles.number, item.condition ? styles.numberSmall : null]}><Text style={styles.numberText}>{index + 1}</Text></View>
-          <View style={styles.cardBody}>
-            {item.condition ? <Text style={styles.cardCondition}>{item.condition}</Text> : null}
-            <Text style={styles.text}><EmphasizedText text={item.text} /></Text>
+      {items.map((item, index) => {
+        const v = view(item);
+        return many ? (
+          <View key={item.key} style={styles.card}>
+            <View style={[styles.number, v.condition ? styles.numberSmall : null]}><Text style={styles.numberText}>{index + 1}</Text></View>
+            <View style={styles.cardBody}>
+              {v.condition ? <ConditionLine condition={v.condition} /> : null}
+              <Text style={styles.text} accessibilityLabel={`${index + 1}번째. ${v.text}`}>
+                <EmphasizedText text={v.text} />
+              </Text>
+              {v.extra}
+            </View>
           </View>
-        </View>
-      ) : (
-        <View key={item.key} style={styles.item}>
-          <Text style={styles.text}><EmphasizedText text={item.text} /></Text>
-          {item.condition ? <Text style={styles.condition}>해당하는 경우 · {item.condition}</Text> : null}
-        </View>
-      ))}
+        ) : (
+          <View key={item.key} style={styles.item}>
+            {v.condition ? <ConditionLine condition={v.condition} /> : null}
+            <Text style={styles.text}><EmphasizedText text={v.text} /></Text>
+            {v.extra}
+          </View>
+        );
+      })}
     </InfoBox>
   );
 }
 
 const styles = StyleSheet.create({
-  item: { gap: 2 },
+  item: { gap: spacing.xs },
   text: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.caution },
   strong: { fontWeight: '800' },
   card: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs, padding: spacing.sm, borderRadius: radius.button, backgroundColor: colors.card },
   numberSmall: { marginTop: -1 },
-  cardBody: { flex: 1, gap: 2 },
+  cardBody: { flex: 1, gap: spacing.xs },
   // 번호 동그라미를 첫 줄(본문 29 / 대상 24) 가운데에 맞춘다
   number: { marginTop: 1.5, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.caution, alignItems: 'center', justifyContent: 'center' },
   numberText: { fontSize: typo.small.fontSize, lineHeight: 20, fontWeight: '700', color: colors.onPrimary },
-  cardCondition: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.text },
-  condition: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.text },
 });

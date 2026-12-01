@@ -55,7 +55,7 @@ test('ambiguous result removes an earlier automatic match but retains manual cho
 
 test('a completed link clears only target review; reading warnings and conditions remain', () => {
   const makeItem = (id: string, kind: 'link' | 'content') => ({ id, text: '금식하지 않아도 됩니다.',
-    condition: '이 검사만 받는 경우', important: true, categoryLabel: '금식', evidence: [],
+    condition: '이 검사만 받는 경우', important: true, group: 'keep' as const, categoryLabel: '금식', evidence: [],
     review: { needsReview: true, kind, label: '확인', message: '확인' } });
   const view: PlanView = { planId: 'guide', hospital: '검증병원', events: [], contacts: [], outOfScope: false, mixed: false,
     reviewCount: 2, unlinkedInstructions: [makeItem('i1', 'link'), makeItem('i2', 'content')],
@@ -98,6 +98,7 @@ test('same-plan common instructions appear once per target and manual unlink aff
     originalTargetKeys: ['d:p:a1'], review: { needsReview: false, kind: 'none' as const, label: null, message: null } };
   const view = { planId: 'p', hospital: '검증병원', events: ['a1','a2','a3'].map(id => ({
     id, instructions: id === 'a1' ? [item] : [], reviewCount: 0,
+    dateReview: { needsReview: false }, details: [], times: [],
   })), linkableInstructions: [item], unlinkedInstructions: [], contacts: [], reviewCount: 0,
     outOfScope: false, mixed: false } as unknown as PlanView;
   const second = candidate({ ...target, key: 'd:p:a2' });

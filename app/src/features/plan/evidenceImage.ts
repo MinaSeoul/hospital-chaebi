@@ -55,3 +55,19 @@ export function evidenceHighlightRect(
     height: (bbox[3] - bbox[1]) * height,
   };
 }
+
+export function evidenceFocus(
+  boxes: readonly Evidence['bbox'][], imageWidth: number, imageHeight: number, width: number, height: number,
+): { scale: number; x: number; y: number } {
+  const rects = boxes.flatMap(box => {
+    const rect = evidenceHighlightRect(box, imageWidth, imageHeight, width, height);
+    return rect ? [rect] : [];
+  });
+  if (!rects.length) return { scale: 1, x: 0, y: 0 };
+  const left = Math.min(...rects.map(r => r.left)), top = Math.min(...rects.map(r => r.top));
+  const right = Math.max(...rects.map(r => r.left + r.width)), bottom = Math.max(...rects.map(r => r.top + r.height));
+  const scale = Math.max(1, Math.min(4, width / (right - left + 32), height / (bottom - top + 48)));
+  const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
+  return { scale, x: clamp((width / 2 - (left + right) / 2) * scale, width * (scale - 1) / 2),
+    y: clamp((height / 2 - (top + bottom) / 2) * scale, height * (scale - 1) / 2) };
+}

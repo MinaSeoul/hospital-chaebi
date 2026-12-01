@@ -1,6 +1,6 @@
 """문서별 Vision 해석 결과를 저장해, 다시 시도할 때 이미 해석한 문서는 다시 호출하지 않게 한다.
 
-- 저장하는 것은 모델 출력(output)뿐이다. 근거 목록은 같은 문서 입력에서 다시 만든다.
+- 모델 출력과 이미지 재판독 기록을 저장한다. 근거 목록은 같은 문서 입력에서 다시 만든다.
 - 캐시 키: 문서·배포·프롬프트·스키마·근거 목록·이미지 해시.
 - 저장소 문제는 해석 실패로 만들지 않는다. 저장된 결과가 없을 때처럼 Vision을 부른다.
 """
@@ -17,7 +17,7 @@ from .vision import (
     OUTPUT_SCHEMA, SYSTEM_PROMPT, DocumentInput, VisionResult, collect_evidence, deployment_name,
     render_evidence,
 )
-from .visual_reading import PROMPT as READING_PROMPT, VERSION as READING_VERSION, confirmed
+from .visual_reading import PROMPT as READING_PROMPT, VERSION as READING_VERSION, export_readings, restore_readings
 
 
 logger = logging.getLogger(__name__)
@@ -56,13 +56,7 @@ def load_cached_result(document: DocumentInput) -> VisionResult | None:
         if datetime.fromisoformat(record['expires_at']) <= now():
             return None
         evidence = collect_evidence(document)
-        confirmations = record.get('reading_confirmations') or {}
-        for key, item in evidence.items():
-            proof = confirmations.get(key) if isinstance(confirmations, dict) else None
-            if isinstance(proof, dict):
-                item.reading_confirmation = proof
-                if not confirmed(item):
-                    item.reading_confirmation = None
+        restore_readings(evidence,record)
         return VisionResult(document_id=document.document_id, output=record['output'], evidence=evidence,
                             image_pages=[page.page for page in document.pages if page.image],
                             reading_check=record.get('reading_check') or {})
@@ -80,8 +74,7 @@ def save_cached_result(document: DocumentInput, result: VisionResult) -> bool:
         data = json.dumps({
             'document_id': document.document_id,
             'output': result.output,
-            'reading_confirmations': {key: item.reading_confirmation for key, item in result.evidence.items()
-                                      if confirmed(item)},
+            **export_readings(result.evidence),
             'reading_check': result.reading_check,
             'expires_at': stamp(now() + timedelta(seconds=RESULT_RETENTION_SECONDS)),
         }, ensure_ascii=False, allow_nan=False).encode('utf-8')

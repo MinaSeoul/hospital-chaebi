@@ -227,6 +227,7 @@ __marimo__/
 
 # Project
 data/
+!server/data/
 .idea/
 
 # Expo / React Native (app/)

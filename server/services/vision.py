@@ -11,7 +11,7 @@ from typing import Any
 
 from openai import APIConnectionError, APIError, APITimeoutError, OpenAI
 
-from .evidence_text import TablePosition, cell_line_ids, selection_links, table_positions
+from .evidence_text import EvidenceStructure, TablePosition, cell_line_ids, selection_links, table_positions
 from .ocr_recheck import confirmed_word
 from .reading_uncertainty import word_range
 from .visual_reading import confirm_reading
@@ -111,6 +111,7 @@ class EvidenceItem:
     table_position: TablePosition | None = None
     low_confidence_ranges: list[list[int] | None] = field(default_factory=list)
     reading_confirmation: dict | None = None
+    reading_observation: dict | None = None
 
 
 @dataclass
@@ -230,12 +231,13 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
 2. 값마다 근거가 되는 OCR 줄의 ID를 evidence_ids에 넣는다. 목록에 없는 ID는 만들지 않는다.
   a. 병원명은 발행 기관의 이름으로 판단한다. 같은 병원명이 로고·본문·하단에 반복되면 작은 로고 한 곳만 인용하지 말고 같은 전체 이름을 확인할 수 있는 본문·하단 근거도 함께 인용한다. 다른 병원 방문 안내나 지점명이 다른 이름은 같은 근거로 합치지 않는다. 이미지에서 발행 기관을 구분할 수 없으면 확인 필요로 남긴다.
 3. raw_text에는 근거 줄의 글자를 고치지 않고 그대로 옮긴다(띄어쓰기 포함). 근거 줄 전체가 아니라 값에 해당하는 부분만 옮겨도 된다.
+  a. 병원명·진료과·검사명·장소의 value도 원문의 명칭을 보존한다. 같은 이름의 줄바꿈과 항목명 접두어만 정리할 수 있다. 의학 지식으로 번역·확장하거나 원문에 없는 신체 부위·검사 방식을 덧붙이지 않는다. 쉬운말 풀이는 추출 이후의 별도 단계가 담당한다.
 4. 날짜 value는 YYYY-MM-DD. 연·월·일이 문서에 모두 있을 때만 채운다. 연도가 없으면 value=null, status="needs_review", review_reason="incomplete". 오늘 날짜나 올해를 넣지 않는다.
 5. 시각 start/end는 24시간제 HH:MM. "오후 2시"는 14:00이다. 범위("10:00~10:30")면 start와 end를 모두 쓴다.
   a. "오후3시15분~3시30분"처럼 하나의 순방향 범위에 붙은 오전·오후는 양 끝에 적용한다. 단독 "3시", "3시~4시", "오후11시~1시"처럼 오전·오후나 날짜 경계가 불분명하면 임의 확정하지 않는다. 서로 다른 문장의 오전·오후를 빌려 쓰지 않는다.
 6. 시각 종류: 예약·진료·검사 시각은 appointment, 접수 시각은 check_in, "8시까지 오세요" 같은 도착 기한은 arrive_by, 알 수 없으면 unknown.
 7. 예약 일시가 아닌 것: 출력일시, 문자 발송 시각, 접수처 운영시간, 검사 소요시간. 이런 값은 일정에 넣지 않는다.
-  a. 진료 후 안내문 상단의 현재·이번 진료일은 다음 예약과 구분한다. 현재 진료일·진료과만으로 별도 clinic 일정을 만들지 않으며, 날짜 공란인 검사나 다음 예약에 복사하지 않는다. 진료예약증 자체의 진료일은 실제 예약일이므로 보존한다. 날짜가 과거인지 미래인지로 구분하지 말고 문서에서의 역할을 따른다.
+  a. 진료 후 안내문 상단의 현재·이번 진료일은 다음 예약과 구분한다. 현재 진료일·진료과만으로 별도 clinic 일정을 만들지 않으며, 날짜 공란인 검사나 다음 예약에 복사하지 않는다. 예외는 해당 검사 행의 머리글이 명시적으로 '진료 당일 검사'인 경우다. 그 행의 머리글과 현재 진료일 근거를 함께 인용한다. 다른 구역의 '다음 검사'에는 적용하지 않는다. 진료예약증 자체의 진료일은 실제 예약일이므로 보존한다. 날짜가 과거인지 미래인지로 구분하지 말고 문서에서의 역할을 따른다.
   b. '약', '경', '쯤', '전후', '예상'이 붙은 시각은 확정 예약이 아니다. 원문 그대로 별도 안내에 남긴다. 명시된 예약 시각을 예상 시각으로 바꾸지 않는다. times에도 남겨야 하면 status="needs_review", review_reason="ambiguous"로 둔다. '약 3시간' 같은 소요시간과 예약 범위도 구분한다.
 8. "검사 30분 전 도착", "검사 4시간 전부터 금식"처럼 다른 시각을 기준으로 한 상대 시각은 계산하지 않는다. 시각으로 바꾸지 말고 준비사항 원문으로 남긴다.
 9. 한 장에 예약이 여러 개면 events를 여러 개 만든다. event_id는 a1, a2, ... 순서로 붙인다. 다음 진료 예약은 kind="next_visit".
@@ -245,7 +247,7 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
   c. 예약 데스크로 가라는 절차, 검사명만 적힌 설명, 검사 후 생활 안내, 미선택 옵션은 예약 근거가 아니다. 선택 여부는 이미지에서 판단하고 selections에 기록한다. 표시가 불명확하거나 서로 충돌할 때만 확인 필요로 남긴다. 같은 검사를 받기 위한 예약·수납 절차의 반복 설명만 중복으로 본다. '진료 당일 검사'와 '다음 검사/다음 진료 전 검사'처럼 시행 시점이 다르면 검사명이 같아도 events를 따로 만든다. 한 event의 basis_evidence_ids에 두 시점의 선택 행을 섞지 말고, 해당 시점·표 머리글도 포함한다. 준비사항은 같은 시점의 검사에만 연결한다.
   d. 날짜가 없다는 이유만으로 일반 준비 안내문으로 분류하지 않는다. 환자가 시행할 검사가 예약표·검사 지시·선택 표시로 명시되어 있으면 exam_appointment의 event로 남기고 날짜는 incomplete로 둔다. 특정 환자의 시행 근거 없이 준비물·주의사항·검사 설명만 있는 일반 안내문은 preparation_guide, events=[]다. 실제 예약표의 행에는 체크표시가 없어도 된다. 미선택임이 명확한 선택지만 제외한다.
 10. 일정 필드가 문서에 없으면 status="absent", value=null, raw_text=null, evidence_ids=[]. 단, 예약의 날짜가 없으면 status="needs_review", review_reason="incomplete", value=null로 남긴다. 칸은 있는데 가려져 있으면 masked, 잘려 있으면 cropped, 읽을 수 없으면 illegible.
-11. 준비사항 text는 요약하지 않고 원문 그대로 쓴다. 조건·예외·시점("오전 검사인 경우", "단, 소량의 물은 가능")을 빠뜨리지 않는다. condition은 적용 대상·상황·예외의 원문이다. '가능하면', '가급적', '되도록' 같은 권고 표현만 있으면 본문에는 보존하고 condition=null로 둔다. '가능하면' 뒤에 실제 대상 조건이 있으면 그 조건을 생략하지 않는다.
+11. 준비사항 text는 요약하지 않고 원문 그대로 쓴다. 조건·예외·시점("오전 검사인 경우", "단, 소량의 물은 가능")을 빠뜨리지 않는다. condition은 적용 대상·상황·예외의 원문이다. 행동의 시작 시각·기간만인 '8시 이후', '2시간 동안'은 text에 남기고 condition에 중복해서 넣지 않는다. 서로 다른 문장의 조건을 이어 붙여 하나의 조건으로 만들지 않는다. '가능하면', '가급적', '되도록' 같은 권고 표현만 있으면 본문에는 보존하고 condition=null로 둔다. '가능하면' 뒤에 실제 대상 조건이 있으면 그 조건을 생략하지 않는다.
   0. 표의 칸 값만 준비사항으로 만들지 않는다. '불필요'는 해당 행의 검사와 '금식' 머리글을 함께 읽어야 한다. 필요한 머리글과 원문을 text에 줄바꿈으로 함께 보존하고 해당 검사에만 연결한다. '금', '약간', '결과'처럼 불완전한 낱말이나 의료진 메모를 완성된 환자 행동으로 해석하지 않는다. 필요한 안내가 잘렸다면 원문을 보존해 확인 필요로 남기고 임의로 '금식' 등으로 완성하지 않는다. 준비 행동이 없는 빈 칸·수납 상태·단순 검사명은 instructions로 만들지 않는다.
   0-1. category는 실제 행동 기준이다. 미리 도착·접수하라는 문장은 arrival, 지참은 bring, 식사 제한은 fasting, 복약은 medication이다. 같은 문장·대상·조건을 caution과 arrival 등 여러 분류로 중복 생성하지 않는다. '검사를 위해 내원하실 때 이 안내문을 지참'처럼 표 전체의 안내는 특정 행 하나에 붙이지 않고 해당 표의 모든 검사에 연결한다. 문서 전체를 근거 없이 같은 금식·복약 대상으로 확대하지 않는다.
   0-2. 날짜가 명확하고 시각이 기재되지 않은 실제 검사도 events에 보존하고 times=[]로 둔다. 시각이나 운영시간을 예약시각으로 만들지 않는다. 일반 검사 소개와 실제 예약표를 구분한다. 한 번의 채혈을 구성하는 검사 항목인지 서로 다른 방문인지는 행의 날짜·장소·검사분류·시점을 함께 보고, 원문 검사 항목을 누락하지 않는다. 다음 진료의 진료과는 그 예약 행이나 명시적인 같은 진료과 연결 근거가 있을 때 채우고 현재 진료과를 무조건 복사하지 않는다.
@@ -256,7 +258,8 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
   d. 안내를 작성하기 전에 근거를 역할별로 나눈다. body_evidence_ids는 안내 본문 전체, condition_evidence_ids는 조건·예외가 있는 줄 전체, context_evidence_ids는 적용할 일정의 검사명·예약일·장소 또는 공통 적용 범위를 명시한 별도 제목 근거, selection_evidence_ids는 관련 OCR 선택표시 ID다. evidence_ids는 이 네 목록의 합집합이며 중복 없이 넣는다. 본문 안에 조건이 있으면 같은 ID를 body와 condition에 함께 넣는다. 조건·제외·부정 문구가 있는 제목은 context로 빼지 말고 condition에 원문을 보존한다. 공통 제목은 해당 본문과 같은 구역에 있을 때만 인용하고 다른 검사 제목을 넘어 가져오지 않는다. 나머지 역할은 겹치지 않는다. 조건이 없으면 condition=null, condition_evidence_ids=[].
   d-1. context는 해당 event의 검증 가능한 exam_name·date·times·location과 동일한 내용만 인용한다. 예약 날짜와 시각만 있는 줄은 context로 인용할 수 있지만, '검사 4시간 전' 같은 준비 행동의 시점은 body·condition에 남긴다. 여러 일정에 연결하면 각 일정의 대상 근거를 모두 포함한다. 검사명·장소와 안내·조건이 같은 줄에 섞여 있으면 그 줄은 context가 아니라 body에 넣고 text에도 전체를 남긴다. 금식·복약·수량·부정어·예외를 context로 빼지 않는다. 연결을 입증하지 못하면 applies_to=null, unclear_event_link로 둔다.
   d-2. 본문은 인용한 OCR 줄을 온전히 읽고 복사한다. 줄 중간에서 다른 안내가 이어지면 가능한 한 연결된 문단 전체를 한 안내로 보존한다. 각 문장이 독립적이고 대상이 다를 때만 문장 끝에서 나누며, 문장별 원문 전체와 각 조건을 모두 보존한다. 인쇄 목록 기호는 보존한다. OCR이 붙인 :selected:/:unselected: 토큰은 본문 글자가 아니므로 복사하지 않는다. 같은 표 칸과 포함 줄은 중복 인용하지 않는다. 줄만 골라 인용할 때도 상위 칸의 조건·예외·선택지를 확인하고 필요한 줄을 모두 포함한다.
-  d-3. 선택·강조·목록 기호의 의미는 selections에 기록하고 해당 안내의 selection_ids에서 참조한다. selection_evidence_ids는 위치를 보여줄 OCR 표시 ID만 담으며 없어도 된다. 관계없는 인접 표시는 인용하지 않는다. condition은 원문 조건을 그대로 복사하고, text에도 조건·예외 전체를 남긴다.
+  d-3. 표에서 본문 줄의 포함 칸·열 제목·행을 함께 확인한다. 순서 열의 번호는 그 행의 순서를 뜻하며 검사 선택을 뜻하지 않는다. 일반적인 구역 제목은 탐색용이므로 context_evidence_ids에 넣지 않는다. 대상·조건을 실제로 제한하는 제목만 해당 역할로 인용하고, 적용 대상은 각 일정의 검사명·예약일 근거로 연결한다.
+  d-4. 선택·강조·목록 기호의 의미는 selections에 기록하고 해당 안내의 selection_ids에서 참조한다. selection_evidence_ids는 위치를 보여줄 OCR 표시 ID만 담으며 없어도 된다. 관계없는 인접 표시는 인용하지 않는다. condition은 원문 조건을 그대로 복사하고, text에도 조건·예외 전체를 남긴다.
 12. 준비사항 applies_to에는 해당 일정의 event_id를 넣는다. 어느 일정에 해당하는지 불명확하면 applies_to=null, status="needs_review", review_reason="unclear_event_link". 대상이 불명확한 메모를 모든 일정에 적용하지 않는다.
   a. 수납 방법·신분증 지참처럼 특정 검사와 무관한 문서 공통 행정 안내는 applies_to=null로 보존한다. 원문이 명확하면 연결 일정이 없다는 이유만으로 확인 필요로 만들지 않는다. 금식·복약·검사 준비·선택 항목의 대상이 불명확한 경우에는 이 예외를 적용하지 않는다.
 13. 체크·손글씨·수정 표시 (일정 필드와 시각의 candidates)
@@ -389,6 +392,7 @@ def collect_evidence(document: DocumentInput) -> dict[str, EvidenceItem]:
 def render_evidence(items: dict[str, EvidenceItem]) -> str:
     lines = []
     links = selection_links(items)
+    layout = EvidenceStructure(items)
     for item in items.values():
         if item.kind == 'selection_mark':
             nearby = ', '.join(links.get(item.short_id, ())) or '연결 위치 불명확'
@@ -402,11 +406,17 @@ def render_evidence(items: dict[str, EvidenceItem]) -> str:
             hand = ', 손글씨' if item.handwritten else ''
             position = item.table_position
             structure = ''
+            parent = layout.cell(item.short_id)
+            if item.kind == 'line' and parent:
+                structure += f', 포함 표 칸 {parent.short_id}'
+                header = layout.header(item.short_id)
+                if header:
+                    structure += f', 열 제목 {header.short_id}'
             if position:
                 structure = f', 표 {position.table_id}, 행 {position.row}, 열 {position.column}'
                 if position.kind == 'columnHeader':
                     structure += ', 머리글'
-            contained = cell_line_ids(items, item)
+            contained = cell_line_ids(items, item, structure=layout)
             if contained:
                 structure += ', 포함 줄 ' + ', '.join(contained)
             markers = [key for key, targets in links.items() if item.short_id in targets]

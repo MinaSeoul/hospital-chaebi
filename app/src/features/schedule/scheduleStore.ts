@@ -27,6 +27,7 @@ export interface ScheduleState {
   hydrated: boolean;
   planIds: readonly string[];
   archiveIds: readonly string[];
+  hiddenGuideIds?: readonly string[];
   mergedEvents: MergedEvent[];
   selections: Record<string, string[]>;
   guideLinks: Record<string, string>;
@@ -69,12 +70,14 @@ async function hydrate() {
   let planIds: string[] = [];
   let mergedEvents: MergedEvent[] = [];
   let archiveIds: string[] = [];
+  let hiddenGuideIds: string[] = [];
   let selections: Record<string, string[]> = {};
   let guideLinks: Record<string, string> = {};
   let manual: ManualSchedule[] = [];
   if (raw) {
     try {
-      const parsed = JSON.parse(raw) as { mergedEvents?: MergedEvent[]; planIds?: unknown; manual?: unknown; archiveIds?: unknown; selections?: Record<string, string[]>; guideLinks?: Record<string, string> };
+      const parsed = JSON.parse(raw) as { hiddenGuideIds?: unknown; mergedEvents?: MergedEvent[]; planIds?: unknown; manual?: unknown; archiveIds?: unknown; selections?: Record<string, string[]>; guideLinks?: Record<string, string> };
+      if (Array.isArray(parsed.hiddenGuideIds)) hiddenGuideIds = parsed.hiddenGuideIds.filter((x): x is string => typeof x === 'string');
       if (Array.isArray(parsed.planIds)) planIds = parsed.planIds.filter((x): x is string => typeof x === 'string');
       if (Array.isArray(parsed.mergedEvents)) mergedEvents = parsed.mergedEvents.filter(m =>
         m && typeof m.planId === 'string' && typeof m.eventId === 'string' && typeof m.targetKey === 'string');
@@ -88,7 +91,7 @@ async function hydrate() {
   }
   // 불러오는 동안 추가된 일정이 있으면 함께 보존한다.
   set({
-    hydrated: true, mergedEvents, archiveIds, selections, guideLinks,
+    hydrated: true, mergedEvents, archiveIds, hiddenGuideIds, selections, guideLinks,
     planIds: [...new Set([...planIds, ...state.planIds])],
     manual: [...manual, ...state.manual.filter((m) => !manual.some((x) => x.id === m.id))],
   });
@@ -110,6 +113,11 @@ export function useScheduleStore(): ScheduleState {
 /** 안내문 결과를 내 일정에 넣는다. 이미 있으면 아무 일도 하지 않는다. */
 export function archivePlan(planId: string) {
   change(cur => cur.archiveIds.includes(planId) ? cur : { ...cur, archiveIds: [...cur.archiveIds, planId] });
+}
+
+export function showGuideOnHome(planId: string, show: boolean) {
+  change(cur => ({ ...cur, hiddenGuideIds: show ? (cur.hiddenGuideIds ?? []).filter(id => id !== planId)
+    : [...new Set([...(cur.hiddenGuideIds ?? []), planId])] }));
 }
 
 export function linkGuide(planId: string, scheduleKey: string | null) {

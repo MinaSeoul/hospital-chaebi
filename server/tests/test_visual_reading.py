@@ -17,7 +17,7 @@ from server.tests.test_evidence_text import item
 def fixture():
     evidence = {'E1': replace(item('E1', '검사 4시간 전부터 물을 마시지 마세요.', [.1, .2, .9, .25]),
                               low_confidence_words=['4시간', '마시지'])}
-    output = {'instructions': [{'evidence_ids': ['E1'], 'status': 'extracted'}]}
+    output = {'instructions': [{'text': evidence['E1'].text, 'evidence_ids': ['E1'], 'status': 'extracted'}]}
     stream = BytesIO()
     Image.new('RGB', (1000, 1400), 'white').save(stream, format='PNG')
     return VisionResult('doc', output, evidence, image_pages=[1]), DocumentInput('doc', [PageInput('p1', 1, stream.getvalue(), {})])
@@ -28,6 +28,45 @@ def transcript(evidence, *, text=None, status='clear'):
 
 
 class VisualReadingTests(unittest.TestCase):
+    def test_small_location_has_bounded_check_without_rechecking_large_clear_type(self):
+        result, document = fixture()
+        result.evidence['E1'] = replace(result.evidence['E1'], text='032 촬영실', low_confidence_words=[], bbox=[.1,.2,.5,.22])
+        result.output = {'events':[{'fields':{'location':dict(value='032 촬영실',raw_text='032 촬영실',status='extracted',evidence_ids=['E1'])}}]}
+        self.assertEqual(len(vr.candidates(result, document)), 1)
+        result.evidence['E1'].bbox = [.1,.2,.5,.3]
+        self.assertEqual(vr.candidates(result, document), [])
+
+    def test_fasting_quantity_is_prioritized_even_with_high_ocr_score(self):
+        result, document = fixture()
+        source = replace(result.evidence['E1'], text='3시간 금식', low_confidence_words=[])
+        result.evidence['E1'] = source
+        result.output['instructions'] = [dict(text=source.text, category='fasting', evidence_ids=['E1'], status='extracted')]
+        self.assertEqual(vr.candidates(result, document), [source])
+        vr.apply_transcripts(result.evidence, [source], transcript(result.evidence, text='8시간 금식'))
+        decision = ReviewDecision('extracted', None)
+        ReadingValidator(result.evidence).apply_text(decision, ['E1'], source.text)
+        self.assertEqual(decision.reason, 'conflict')
+        self.assertEqual(source.text, '3시간 금식')
+
+    def test_uncertain_rereading_does_not_accept_high_score_number(self):
+        result, _ = fixture()
+        result.evidence['E1'].low_confidence_words = []
+        vr.apply_transcripts(result.evidence, list(result.evidence.values()), transcript(result.evidence, status='uncertain'))
+        decision = ReviewDecision('extracted', None)
+        ReadingValidator(result.evidence).apply_text(decision, ['E1'], result.evidence['E1'].text)
+        self.assertEqual(decision.reason, 'illegible')
+
+    def test_rereading_disagreement_in_multiline_cell_only_affects_used_line(self):
+        result, _ = fixture()
+        source = replace(result.evidence['E1'], text='3시간 금식', low_confidence_words=[])
+        other = replace(source, short_id='E2', text='금식 필요 없음', bbox=[.1,.26,.9,.3])
+        cell = replace(source, short_id='C1', kind='table_cell', text='3시간 금식\n금식 필요 없음', bbox=[.09,.19,.91,.31])
+        result.evidence = {'E1':source,'E2':other,'C1':cell}
+        vr.apply_transcripts(result.evidence, [source], transcript(result.evidence, text='8시간 금식'))
+        validator = ReadingValidator(result.evidence)
+        self.assertTrue(validator.assess(['C1'], '3시간 금식').disagreement)
+        self.assertFalse(validator.assess(['C1'], '금식 필요 없음').disagreement)
+
     def test_one_document_has_a_fixed_line_limit_and_uncited_lines_are_skipped(self):
         result, document = fixture()
         source = result.evidence['E1']

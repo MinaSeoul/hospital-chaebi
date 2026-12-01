@@ -45,3 +45,16 @@ export function eventReviewKeys(event: EventView): string[] {
     ...event.instructions.filter(needsInstructionAction).map(item => `instruction:${item.id}`),
   ];
 }
+
+/** 공통 안내는 목록에서 한 번 세고, 각 일정 상세에서는 모두 확인할 수 있게 한다. */
+export function withInstructionReviewCounts(events: readonly EventView[]): EventView[] {
+  const seen = new Set<string>();
+  return events.map(event => {
+    let sharedReviewCount = 0;
+    for (const item of event.instructions.filter(needsInstructionAction)) {
+      if (seen.has(item.id)) sharedReviewCount += 1;
+      else seen.add(item.id);
+    }
+    return { ...event, reviewCount: eventReviewKeys(event).length - sharedReviewCount, sharedReviewCount };
+  });
+}

@@ -2,8 +2,9 @@
 import re
 from collections import Counter
 
-from .evidence_text import same_image
+from .evidence_text import EvidenceStructure, same_image
 from .validation_result import IssueKind
+from .text_presentation import marker_only
 
 _OPTION_SEPARATOR = r'[\s,，/·ㆍ:：;()（）\[\]□☐☑☒■✓✔√●○]'
 
@@ -13,13 +14,13 @@ def compact(text):
 
 def text_anchor(source):
     text = compact(source.text)
-    return (source.kind != 'selection_mark' and bool(text)
-            and not re.fullmatch(r'[□☐☑☒■▣▪▫✓✔√●○①-⑳㉑-㉟]+|:(?:un)?selected:', text))
+    return source.kind != 'selection_mark' and bool(text) and not marker_only(text)
 
 
 class SelectionValidator:
     def __init__(self, evidence, observations, image_pages):
         self.evidence = evidence
+        self.structure = EvidenceStructure(evidence)
         self.enabled = observations is not None
         self.items = {}
         self.invalid = set()
@@ -108,9 +109,14 @@ class SelectionValidator:
         return None
 
     def target_supported(self, item, ids):
+        ids = set(ids)
         sources = [self.evidence[ref] for ref in item['evidence_ids']
-                   if ref in ids and text_anchor(self.evidence[ref])]
+                   if self.structure.covers(ids, ref) and text_anchor(self.evidence[ref])]
         target = compact(item['target_text'])
+        if item['role'] == 'list_marker' and any(
+                compact(self.evidence[ref].text) == target and self.structure.ordinal_row_ids(ref) & ids
+                for ref in item['evidence_ids']):
+            return True
         if item['role'] in {'emphasis', 'list_marker'} and any(
                 compact(source.text).lstrip('□☐☑☒■▣▪▫✓✔√●○') in target
                 for source in sources if compact(source.text).lstrip('□☐☑☒■▣▪▫✓✔√●○')):
@@ -133,16 +139,23 @@ class SelectionValidator:
     def decoration_ids(self, raw):
         if not self.enabled or self.check(raw, quote=raw.get('text')) is not None:
             return set()
-        return {ref for key in raw.get('selection_ids', [])
-                if self.items[key]['role'] == 'list_marker'
-                for ref in self.items[key]['evidence_ids'] if ref in raw.get('evidence_ids', [])}
+        return set().union(*(self.structure.project([ref], raw.get('evidence_ids', []))
+                             for key in raw.get('selection_ids', []) if self.items[key]['role'] == 'list_marker'
+                             for ref in self.items[key]['evidence_ids']))
 
     def text_citation_ids(self, raw):
         if not self.enabled or self.check(raw, quote=raw.get('text')) is not None:
             return set()
-        return {ref for key in raw.get('selection_ids', [])
-                for ref in self.items[key]['evidence_ids']
-                if ref in raw.get('evidence_ids', []) and text_anchor(self.evidence[ref])}
+        marked = set().union(*(self.structure.project([ref], raw.get('evidence_ids', []))
+                              for key in raw.get('selection_ids', []) for ref in self.items[key]['evidence_ids']
+                              if text_anchor(self.evidence[ref])))
+        return {ref for ref in marked if text_anchor(self.evidence[ref])}
+
+    def marker_citation_ids(self, raw):
+        if not self.enabled or self.check(raw, quote=raw.get('text')) is not None:
+            return set()
+        return {ref for key in raw.get('selection_ids', []) for ref in self.items[key]['evidence_ids']
+                if ref in raw.get('evidence_ids', []) and marker_only(self.evidence[ref].text)}
 
     def comparison_text(self, raw, text):
         """Separate a validated leading glyph from the words it decorates."""
@@ -156,6 +169,18 @@ class SelectionValidator:
             text = re.sub(r'(?m)^[ \t]*[□☐☑☒■▣▪▫✓✔√●○]+[ \t]*(?=' + target + ')', '', text)
         return text
 
+    def label_text(self, evidence_id):
+        """Reuse a source's verified list marker without inferring a choice."""
+        source = self.evidence[evidence_id]
+        related = [(key, item) for key, item in self.items.items()
+                   if isinstance(item.get('evidence_ids'), list)
+                   and self.structure.equivalent_ids(evidence_id).intersection(item['evidence_ids'])]
+        if any(key in self.invalid or item['role'] in {'choice', 'unclear'} for key, item in related):
+            return source.text
+        ids = [key for key, item in related if item['role'] == 'list_marker'
+               and self.target_supported(item, [evidence_id])]
+        return self.comparison_text({'evidence_ids': [evidence_id], 'selection_ids': ids}, source.text)
+
     def instruction_source(self, raw, evidence_id, text):
         """Project an exhaustive option list without discarding surrounding prose."""
         targets = self._option_targets(raw, evidence_id, text)
@@ -164,6 +189,8 @@ class SelectionValidator:
     def instruction_quote(self, raw):
         """Use the same proven option-list representation for source and quote."""
         text = self.comparison_text(raw, (raw.get('text') or '').strip())
+        symbols = {compact(self.evidence[ref].text) for ref in self.marker_citation_ids(raw)}
+        text = '\n'.join(line for line in text.splitlines() if compact(line) not in symbols)
         for ref in raw.get('body_evidence_ids') or []:
             if ref not in self.evidence:
                 continue
@@ -183,7 +210,7 @@ class SelectionValidator:
             return []
         choices = [(key, item) for key, item in self.items.items()
                    if key not in self.invalid and key not in self.conflicts and item['role'] == 'choice'
-                   and evidence_id in item['evidence_ids']]
+                   and self.structure.equivalent_ids(evidence_id).intersection(item['evidence_ids'])]
         if len(choices) < 2 or len({item['group_id'] for _, item in choices}) != 1:
             return []
         source = compact(re.sub(r':(?:un)?selected:', '', text))

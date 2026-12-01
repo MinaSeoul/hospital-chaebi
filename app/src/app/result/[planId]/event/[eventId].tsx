@@ -24,8 +24,7 @@ import { ddayText, toPlanView } from '../../../../features/plan/viewModel';
 import { editKey } from '../../../../features/plan/planEdits';
 import { DateConfirm } from '../../../../features/plan/DateConfirm';
 import { ContactsCard } from '../../../../features/plan/ContactsCard';
-import { Checklist } from '../../../../features/plan/Checklist';
-import { MustKeepBox } from '../../../../features/plan/MustKeepBox';
+import { PlainInstructions } from '../../../../features/plan/PlainInstructions';
 import { EventHero } from '../../../../features/plan/EventHero';
 import { ReminderSettings } from '../../../../features/reminders/ReminderSettings';
 import { PlanLoadState } from '../../../../features/plan/PlanLoadState';
@@ -67,7 +66,7 @@ export default function EventDetailScreen() {
   const phoneDraft = draftFromEvent(event, view.hospital, view.contacts);
   const important = event.instructions.filter((i) => i.important);
   const openEdit = () => router.push(`/result/${planId}/event/${event.id}/edit`);
-  const reviewCount = event.reviewCount + view.contacts.filter(contact => contact.review.needsReview).length;
+  const reviewCount = event.reviewCount + event.sharedReviewCount + view.contacts.filter(contact => contact.review.needsReview).length;
   const openConfirm = () => router.push(`/result/${planId}/event/${eventId}/confirm`);
   const firstTime = event.times.find(t => t.text)?.text;
 
@@ -110,13 +109,8 @@ export default function EventDetailScreen() {
         />
       ) : null}
 
-      <MustKeepBox items={important.map((item) => ({ key: item.id, text: item.text, condition: item.condition }))} />
-
-      {event.instructions.length === 0 ? (
-        <InfoBox tone="neutral" icon="checklist" title="이 일정에 연결된 준비사항이 없어요" />
-      ) : (
-        <Checklist items={event.instructions} isDone={isDone} onToggle={toggleDone} onReview={openConfirm} />
-      )}
+      <PlainInstructions plan={plan} items={event.instructions} isDone={isDone} onToggle={toggleDone}
+        onReview={openConfirm} sourcePlanId={view.planId} />
 
       <SourceEvidence planId={view.planId} collapsed evidence={[
         ...event.dateEvidence, ...event.times.flatMap(item => item.evidence),

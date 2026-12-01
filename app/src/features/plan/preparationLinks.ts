@@ -1,6 +1,7 @@
 import type { ManualSchedule } from '../schedule/manualSchedule';
 import type { PlanView } from './viewModel';
 import { resolveInstructionLink } from './instructionReview';
+import { withInstructionReviewCounts } from './eventDisplay';
 
 export interface LinkCandidate {
   key: string;
@@ -95,16 +96,14 @@ export function withPreparationLinkReviews(view: PlanView, links: Record<string,
     validLink(links[i.id], candidates)).map(i => i.id));
   const clearLinkReview = (item: PlanView['linkableInstructions'][number]) => resolved.has(item.id)
     ? resolveInstructionLink(item) : item;
-  const events = view.events.map(event => {
+  const events = withInstructionReviewCounts(view.events.map(event => {
     const key = `d:${view.planId}:${event.id}`;
     const retained = event.instructions.filter(i => !links[i.id]);
     const added = view.linkableInstructions.filter(i => links[i.id] &&
       validTargets(links[i.id], candidates).some(t => t.key === key)).map(clearLinkReview);
     const instructions = [...new Map([...retained, ...added].map(i => [i.id, i])).values()];
-    return { ...event, instructions, reviewCount: Math.max(0, event.reviewCount -
-      event.instructions.filter(i => i.review.needsReview && !i.referenceTitle).length +
-      instructions.filter(i => i.review.needsReview && !i.referenceTitle).length) };
-  });
+    return { ...event, instructions };
+  }));
   const cleared = view.linkableInstructions.filter(i => resolved.has(i.id) && !clearLinkReview(i).review.needsReview).length;
   return { ...view, events, reviewCount: Math.max(0, view.reviewCount - cleared),
     linkableInstructions: view.linkableInstructions.map(clearLinkReview),

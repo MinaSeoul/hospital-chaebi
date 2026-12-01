@@ -18,6 +18,7 @@ import { CandidatePicker } from '../../../../../features/plan/CandidatePicker';
 import { FieldEditor, type EditTarget } from '../../../../../features/plan/FieldEditor';
 import { dial, firstDialNumber } from '../../../../../features/plan/ContactsCard';
 import { PlanLoadState } from '../../../../../features/plan/PlanLoadState';
+import { splitTitle } from '../../../../../features/plan/titleParts';
 import { usePlanView } from '../../../../../features/plan/usePlanView';
 import { colors, spacing, typo } from '../../../../../theme';
 
@@ -79,14 +80,17 @@ export default function ConfirmFields() {
     ))}
     {fields.map((field) => (
       <View key={field.id} style={styles.field}>
-        <Text style={styles.eyebrow}>{event.title} · {field.label}</Text>
+        <Text style={styles.eyebrow}>{splitTitle(event.title).main} · {field.label}</Text>
         <View style={styles.valueRow}>
-          {/* 날짜·시간 같은 짧은 값은 크게 ‘?’를 붙이고, 준비사항 문장은 읽기 편한 크기로 원문 그대로 둔다 */}
+          {/* 날짜·시간 같은 짧은 값은 크게, 준비사항 문장은 읽기 편한 크기로 원문 그대로 둔다 */}
           <Text style={[styles.value, field.kind === 'instruction' && styles.valueSentence, !field.text && styles.valueMissing]}>
-            {!field.text ? '값을 찾지 못했어요' : field.kind === 'instruction' ? field.text : `${field.text}?`}
+            {!field.text ? '값을 찾지 못했어요' : field.id === 'exam_name' ? splitTitle(field.text).main : field.text}
           </Text>
           <ReviewBadge />
         </View>
+        {field.id === 'exam_name' && field.text && splitTitle(field.text).extra ? (
+          <Text style={styles.valueExtra}>{splitTitle(field.text).extra}</Text>
+        ) : null}
         <InfoBox tone="caution" icon="info-outline" title="확인이 필요한 이유" message={field.review.message ?? '안내문에서 확인해 주세요.'} />
         <SourceEvidence evidence={field.evidence} planId={planId} />
         <FieldActions key={`${field.id}:${field.text}`} field={field} event={raw} onSave={save} />
@@ -197,6 +201,7 @@ const styles = StyleSheet.create({
   eyebrow: { paddingHorizontal: 4, fontSize: typo.body.fontSize, fontWeight: '600', color: colors.textSub },
   valueRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 4 },
   value: { flexShrink: 1, fontSize: 30, lineHeight: 40, fontWeight: '700', color: colors.text },
+  valueExtra: { marginTop: -spacing.xs, paddingHorizontal: 4, fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
   valueSentence: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight },
   valueMissing: { color: colors.caution, fontSize: 24, lineHeight: 34 },
   photoNote: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.textSub },

@@ -10,7 +10,7 @@ def _compact(text):
 
 
 def valid_instruction_roles(raw, evidence, selection_links, *, require_marks=True, visual_text_ids=(),
-                            structural_ids=()):
+                            structural_ids=(), visual_marker_ids=()):
     if not any(key in raw for key in ROLE_KEYS):
         return True
     groups = {}
@@ -24,7 +24,7 @@ def valid_instruction_roles(raw, evidence, selection_links, *, require_marks=Tru
     context = groups['context_evidence_ids']
     if not body or body | condition | marks | context != groups['evidence_ids']:
         return False
-    text_marks = {key for key in marks if evidence[key].kind != 'selection_mark'}
+    text_marks = {key for key in marks if evidence[key].kind != 'selection_mark' and key not in visual_marker_ids}
     # Prose stays in the body. Verified table headers and ordinals are restored
     # by the quote renderer rather than counted as missing instruction text.
     if not text_marks <= set(visual_text_ids) & (body | condition | set(structural_ids)):

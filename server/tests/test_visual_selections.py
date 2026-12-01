@@ -28,6 +28,67 @@ def plan(evidence, output, pages=(1,)):
 
 
 class VisualSelectionTests(unittest.TestCase):
+    def test_standalone_glyph_is_visual_evidence_not_missing_instruction_prose(self):
+        from server.services.selection_validation import SelectionValidator
+        text = '소아는 검사 3시간 전에 물을 마시지 마세요.'
+        data = {'M': item('M', '☆', [.1,.2,.13,.24]),
+                'E1': item('E1', text, [.15,.2,.8,.24])}
+        raw = dict(text='☆\n'+text, category='care', applies_to=None, condition=None,
+                   body_evidence_ids=['E1'], condition_evidence_ids=[], context_evidence_ids=[],
+                   selection_evidence_ids=['M'], selection_ids=['S1'], evidence_ids=['M','E1'],
+                   status='extracted', review_reason=None)
+        obs = dict(id='S1', role='emphasis', state='not_applicable', target_text=text,
+                   evidence_ids=['M','E1'], group_id=None, cardinality='none')
+        def make(value=raw, observations=None, pages=(1,)):
+            output = model_output(doc_type='care_guide', events=[], instructions=[value], contacts=[],
+                                  selections=[obs] if observations is None else observations)
+            return plan(data,output,pages)['instructions'][0]
+        result = make()
+        self.assertFalse(result['needs_review'])
+        self.assertEqual(result['text'], text)
+        self.assertEqual(len(result['evidence_ids']), 2)
+        self.assertEqual(data['M'].text, '☆')
+        for changed in ['검사 3시간 전에 물을 마시지 마세요.',
+                        '소아는 검사 3시간 전에 물을 마셔도 됩니다.',
+                        '소아는 검사 2시간 전에 물을 마시지 마세요.']:
+            self.assertTrue(make({**raw,'text':changed})['needs_review'], changed)
+        self.assertTrue(make(observations=[])['needs_review'])
+        self.assertTrue(make(pages=())['needs_review'])
+        for changes in [dict(target_text='다른 검사'), dict(evidence_ids=['M'],target_text='☆'),
+                        dict(role='choice',state='unselected',group_id='g',cardinality='single'),
+                        dict(role='unclear',state='unclear')]:
+            self.assertTrue(make(observations=[{**obs,**changes}])['needs_review'], changes)
+        conflicted = make({**raw,'status':'needs_review','review_reason':'conflict'})
+        self.assertTrue(conflicted['needs_review'])
+        self.assertEqual(conflicted['review_reason'], 'conflict')
+        # A glyph alone never identifies the selected text.
+        self.assertIn('S1', SelectionValidator(data,[{**obs,'evidence_ids':['M'],'target_text':'☆'}],[1]).invalid)
+
+    def test_visual_marker_shape_does_not_discard_meaningful_symbols(self):
+        from server.services.text_presentation import marker_only
+        for text in ['O', 'X', '+', '-', '≥', '→', '1', '①', '2mg', '☆ 소아 제외', '☑ 복용 금지']:
+            self.assertFalse(marker_only(text), text)
+        for text in ['☆', '■', '✓', '□', ':selected:']:
+            self.assertTrue(marker_only(text), text)
+
+    def test_label_view_reuses_only_anchored_list_marker(self):
+        from server.services.selection_validation import SelectionValidator
+        data = {'E1': item('E1', '■예약일 : 2028-03-02', [.1,.2,.8,.24]),
+                'E2': item('E2', '■예약일 : 2028-03-03', [.1,.3,.8,.34])}
+        obs = dict(id='S1', role='list_marker', state='not_applicable', target_text='예약일',
+                   evidence_ids=['E1'], group_id=None, cardinality='none')
+        validator = SelectionValidator(data, [obs], [1])
+        self.assertEqual(validator.label_text('E1'), '예약일 : 2028-03-02')
+        self.assertEqual(validator.label_text('E2'), data['E2'].text)
+        self.assertEqual(data['E1'].text, '■예약일 : 2028-03-02')
+        variants = [[], [{**obs, 'target_text': '위치'}], [{**obs, 'evidence_ids': ['missing']}],
+                    [{**obs, 'evidence_ids': 7}], [{**obs, 'evidence_ids': 'E1'}],
+                    [{**obs, 'role':'choice','state':'unselected','group_id':'g1','cardinality':'single'}],
+                    [obs, {**obs, 'id':'S2','role':'unclear','state':'unclear'}]]
+        for observations in variants:
+            self.assertEqual(SelectionValidator(data, observations, [1]).label_text('E1'), data['E1'].text)
+        self.assertEqual(SelectionValidator(data, [obs], []).label_text('E1'), data['E1'].text)
+
     def test_validated_list_glyph_is_not_a_low_reading_score_for_body(self):
         text='□ 다음 진료일 예약시간을 준수하여 주시기 바랍니다.'
         data={'E1':item('E1',text,[.1,.2,.8,.24],low_confidence_words=['□'])}
@@ -58,6 +119,7 @@ class VisualSelectionTests(unittest.TestCase):
         for key in ['E1','E2']:
             raw = dict(selection_ids=['S1'], evidence_ids=[key])
             self.assertIsNone(validator.check(raw, quote=data[key].text))
+            self.assertEqual(validator.text_citation_ids(raw), {key})
             self.assertIsNotNone(validator.check(raw, quote=data[key].text, required=True))
         self.assertIsNotNone(validator.check(dict(selection_ids=['S1'], evidence_ids=['E3']), quote='MRI'))
         # A partial label must not establish a different selected option.

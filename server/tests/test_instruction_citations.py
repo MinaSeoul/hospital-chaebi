@@ -28,6 +28,32 @@ def build(sources, raw, events):
 
 
 class InstructionCitationTests(unittest.TestCase):
+    def test_context_uses_complete_cell_or_wrapped_lines_interchangeably(self):
+        sources, raw, events = fixture()
+        sources['E1'] = replace(sources['E1'], text='MRI', bbox=[.12,.11,.35,.13])
+        sources['E3'] = item('E3', '(조영제)', [.12,.14,.35,.16])
+        sources['C'] = item('C', 'MRI (조영제)', [.1,.1,.4,.18], kind='table_cell')
+        events[0]['fields']['exam_name'] = field('MRI (조영제)', 'MRI\n(조영제)', ['E1','E3'])
+        raw.update(context_evidence_ids=['C'], evidence_ids=['C','E2'])
+        plan = build(sources, raw, events)
+        self.assertFalse(plan.instructions[0].needs_review)
+        self.assertEqual(plan.instructions[0].text, BODY)
+        self.assertEqual(plan.instructions[0].applies_to, [plan.events[0].event_id])
+        self.assertEqual(len(plan.instructions[0].evidence_ids), 2)
+        events[0]['fields']['exam_name'] = field('MRI (조영제)', 'MRI (조영제)', ['C'])
+        raw.update(context_evidence_ids=['E1','E3'], evidence_ids=['E1','E3','E2'])
+        self.assertFalse(build(sources,raw,events).instructions[0].needs_review)
+        raw.update(context_evidence_ids=['E1'], evidence_ids=['E1','E2'])
+        self.assertTrue(build(sources,raw,events).instructions[0].needs_review)
+
+    def test_context_alias_does_not_hide_uncited_conditions_or_cross_images(self):
+        sources, raw, events = fixture()
+        sources['C'] = item('C','MRI: 소아 제외',[.08,.09,.45,.17],kind='table_cell')
+        raw.update(context_evidence_ids=['C'], evidence_ids=['C','E2'])
+        self.assertTrue(build(sources,raw,events).instructions[0].needs_review)
+        sources['C'] = replace(sources['C'],text='MRI',source_id='other:page:ocr:table:C')
+        self.assertTrue(build(sources,raw,events).instructions[0].needs_review)
+
     def test_exam_reading_warning_does_not_cascade_into_correct_linked_body(self):
         sources,raw,events=fixture()
         sources['E1']=replace(sources['E1'],low_confidence_words=['MRI'])
@@ -88,6 +114,41 @@ class InstructionCitationTests(unittest.TestCase):
         other.update(event_id='a2', times=[dict(kind='appointment', start='10:20', end=None,
                      raw_text='10:20',evidence_ids=['E1'],status='extracted',review_reason=None,candidates=[])])
         self.assertTrue(build(sources,raw,events+[other]).instructions[0].needs_review)
+
+    def test_bare_weekday_is_checked_as_date_context_not_instruction_text(self):
+        sources, raw, events = fixture()
+        sources['E1'] = replace(sources['E1'], text=': 2026년 12월 29일 화요일 오전 10시 20분')
+        events[0]['fields'] = {'date': field('2026-12-29', '2026년 12월 29일', ['E1'])}
+        events[0]['times'] = [dict(kind='appointment', start='10:20', end=None,
+                                  raw_text='오전 10시 20분', evidence_ids=['E1'],
+                                  status='extracted', review_reason=None, candidates=[])]
+        self.assertFalse(build(sources, raw, events).instructions[0].needs_review)
+        for suffix in [' 수요일', ' 화요일', ' 소아 제외', '까지 금식', ' 예상']:
+            changed = {**sources, 'E1': replace(sources['E1'], text=sources['E1'].text + suffix)}
+            self.assertTrue(build(changed, raw, events).instructions[0].needs_review, suffix)
+        changed = {**sources, 'E1': replace(sources['E1'], text=sources['E1'].text.replace('화요일', '수요일'))}
+        self.assertTrue(build(changed, raw, events).instructions[0].needs_review)
+
+    def test_verified_marker_on_wrapped_reservation_is_shared_with_context_check(self):
+        sources, raw, events = fixture()
+        sources['E1'] = replace(sources['E1'], text='■예약일 : 2026년 12월 29일 07시')
+        sources['E3'] = item('E3', '30분', [.1,.145,.4,.18])
+        events[0]['fields'] = {'date': {**field('2026-12-29', '2026년 12월 29일', ['E1']), 'selection_ids': []}}
+        events[0]['times'] = [dict(kind='appointment', start='07:30', end=None,
+                                  raw_text='07시\n30분', evidence_ids=['E1','E3'],
+                                  status='extracted', review_reason=None, candidates=[], selection_ids=[])]
+        raw.update(context_evidence_ids=['E1','E3'], evidence_ids=['E1','E3','E2'], selection_ids=[])
+        obs = dict(id='S1', role='list_marker', state='not_applicable', target_text='예약일',
+                   evidence_ids=['E1'], group_id=None, cardinality='none')
+        def make(observations):
+            output = model_output(events=events, instructions=[raw], contacts=[], selections=observations)
+            return build_plan('context', [VisionResult('doc',output,sources,image_pages=[1])], [1], [['page']])
+        good = make([obs])
+        self.assertEqual(good.events[0].times[0].start, '07:30')
+        self.assertFalse(good.instructions[0].needs_review)
+        self.assertTrue(make([]).instructions[0].needs_review)
+        self.assertTrue(make([{**obs,'role':'choice','state':'unselected','group_id':'g1',
+                               'cardinality':'single'}]).instructions[0].needs_review)
 
     def test_selected_option_punctuation_uses_the_same_source_and_quote_projection(self):
         sources, raw, events = fixture()
