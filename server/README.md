@@ -1,4 +1,15 @@
-# 병원채비 서버 API — OCR·Vision 통합 작업 브랜치
+# 병원채비 서버 API — OCR·Vision 통합
+
+## 현재 기준 (2026-12-01)
+
+소스 후보 `e9bda5f`의 main에는 문서 업로드·Layout OCR·Vision·원문 검증·예약 통합·부분 실패 복구·TTS/STT 서버 API·기기 접근 분리가 병합되어 있습니다. 현재 배포 SHA·설치 앱 빌드·실기기 수용 상태는 [통합 후보 기록](../docs/releases/2026-12-01-integration-candidate.md)에서 별도로 관리합니다. 아래 과거 작업 기록의 ‘미배포’는 기록 당시 상태이며 현재 배포 여부의 증명이 아닙니다.
+
+- 앱 제공 음성은 Azure TTS 읽어주기와 기기 TTS 대체입니다. STT는 서버 API만 구현했고 앱 녹음·음성 질문과 `/api/ask`는 미구현입니다.
+- Custom Neural 응답 변환은 있지만 실제 모델 학습·호출 연결은 별도입니다. 쉬운 설명 전환과 평가 C 추가 규칙도 완료로 주장하지 않습니다.
+- 30일 조회 만료, 마지막 수정 후 31일 초과 Blob 삭제 규칙, 소프트 삭제 보존은 서로 다른 정책입니다. 삭제 규칙 활성화 기록과 실제 삭제 검증을 구분합니다.
+- 기기 토큰을 사용하는 복구·A/B 접근 검증 방법: [검증 도구 안내](../docs/device-probes.md).
+
+12/1 후속 확인: 사용자가 `REQUIRE_DEVICE_TOKEN=true` 적용을 보고했고 실제 서버의 문서·이미지·일정 A/B/무토큰 조회 9개, 이미지 캐시 헤더·타 기기/무토큰 일정 생성 차단 3개가 통과했습니다. 가상 안내 1장 OCR·일정 생성도 200을 확인했습니다. Azure 제공 화면으로 두 삭제 규칙의 31일 조건·경로/태그, Blob soft delete 31일·컨테이너 7일도 확인했습니다. 실제 자동 삭제 실행·작업 상태/만료 조회·실기기 수용은 별도입니다. 증빙과 Windows 연결 오류 재확인 내역은 위 후보 기록을 따릅니다.
 
 저장소 루트에서 실행합니다. Azure 대상 환경은 Linux / Python 3.11이며, 이 통합 작업의 로컬 검증 환경은 Python 3.11.9입니다.
 
@@ -12,7 +23,7 @@ $env:CORS_ORIGINS = 'http://localhost:8081'
 ```
 
 `/health`는 인증 없이 `{"status":"ok"}`를 반환합니다.
-`/api/plans/EX_NORMAL_001`은 `X-API-Key` 헤더가 필요합니다.
+`/api/*`는 `X-API-Key`가 필요하고 앱은 `X-Device-Token`도 보냅니다. `REQUIRE_DEVICE_TOKEN=true`이면 토큰 필수이며 구형 무소유 예시도 차단됩니다. 기본 false에서 `/api/plans/EX_NORMAL_001`은 API 키로 조회할 수 있습니다.
 키가 없거나 틀리면 401, 결과 ID가 없으면 404, 서버 키 미설정·예시 파일 로드/검증 실패는 500입니다.
 오류 본문은 `error_code`, `message`, `detail`로 구성됩니다.
 
@@ -30,7 +41,7 @@ $env:CORS_ORIGINS = 'http://localhost:8081'
 기본 주소 끝에 `/api`를 붙이지 않습니다. 실기기에서는 PC에 접근 가능한 주소를 사용합니다.
 
 ```dotenv
-EXPO_PUBLIC_API_BASE_URL=https://hospitalchaebi-api.azurewebsites.net
+EXPO_PUBLIC_API_BASE_URL=https://hospitalchaebi-api-e7d0g9e4g2g7fjh8.koreacentral-01.azurewebsites.net
 EXPO_PUBLIC_API_KEY=<API_KEY와 동일한 값>
 EXPO_PUBLIC_USE_MOCK=false
 ```
@@ -66,14 +77,14 @@ App Service 환경변수:
 예시 JSON은 기존 `schema/examples/` 파일을 그대로 포함합니다. 실행 경로를 `/home/site/wwwroot`로 고정하지 않습니다.
 `server/`만 단독 배포하면 예시 JSON이 누락되므로 위 구조를 유지해야 합니다.
 배포 패키지에 `.venv/`, `.git/`, 실제 키를 담은 `.env` 파일은 포함하지 않습니다.
-`/health`와 기존 예시 GET은 Azure 서비스 설정 없이 동작합니다. 실제 문서·계획 API는 아래 환경변수가 필요합니다. Speech는 이번 서버 통합 범위에 포함하지 않았습니다.
+`/health`와 기존 예시 GET은 Azure 서비스 설정 없이 동작합니다(예시 조회의 토큰 정책은 위 설명 참고). 실제 문서·계획 API는 아래 환경변수가 필요합니다. Speech 서버 모듈도 현재 배포 패키지에 포함되며 실제 TTS/STT 호출에는 각각의 환경 설정·의존성이 필요합니다.
 
 ## GitHub Actions 배포
 
 `.github/workflows/deploy-api.yml`은 `main`에 서버·예시 JSON·의존성·워크플로 변경이 push되거나 `main`에서 수동 실행되면 기존 웹앱에 배포합니다.
 워크플로를 반영한 push부터 자동 실행될 수 있으므로 반영 전에 검토합니다.
 
-Ubuntu / Python 3.11에서 의존성을 설치하고 API 테스트를 실행한 후, `tools/package_api.py`의 명시적 목록에 있는 런타임 파일 23개만 ZIP으로 만듭니다.
+Ubuntu / Python 3.11에서 의존성을 설치하고 API 테스트를 실행한 후, `tools/package_api.py`의 `RUNTIME_FILES` 명시적 목록만 ZIP으로 만듭니다. 파일 수는 패키지 검증 결과를 따릅니다.
 ZIP을 별도 폴더에 풀어 원본 바이트 일치, requirements 상대 참조, 모듈 import, 예시 조회와 전체 오프라인 파이프라인을 검증하며, 실패하면 Azure 로그인·배포로 진행하지 않습니다.
 모바일 `app/`, 환경변수 파일, 가상환경, 캐시, 테스트, 문서는 ZIP에 포함하지 않습니다.
 새 런타임 모듈이 생기면 `tools/package_api.py`의 `RUNTIME_FILES`도 갱신해야 합니다.
@@ -87,7 +98,7 @@ GitHub Environment는 지정하지 않으므로 OIDC subject가 Environment 기�
 기존 `SCM_DO_BUILD_DURING_DEPLOYMENT=true`, `API_KEY`, Linux / Python 3.11 설정을 유지해야 합니다.
 `API_KEY`는 Azure에만 보관하고 워크플로에 전달하지 않습니다. 패키지 검증에는 실행 중 생성한 임시 키를 사용합니다.
 
-통합 브랜치에는 업로드·OCR·Vision·결과 저장·조회가 포함되어 있습니다. 운영 main에 반영하거나 Azure에 배포한 상태가 아닙니다.
+업로드·OCR·Vision·결과 저장·조회는 현재 main에 병합되어 있습니다. Azure 배포 여부는 성공한 Actions 실행 SHA·링크로 확인하며, main 병합이나 `/health` 성공만으로 배포 버전 일치를 확정하지 않습니다.
 
 
 ## 통합 출처와 변경 범위
@@ -275,7 +286,7 @@ Linux 무료 검증 환경은 WSL Ubuntu 26.04의 사용자 영역 uv Python 3.1
 - `untagged-payload-paths-31d`: `uploads/page-checkpoints/`, `uploads/staged-results/`, `results/plans/`, `results/staged-results/`, `results/vision-results/`의 현재 block blob을 같은 조건으로 삭제합니다.
 - `save_page_checkpoint()`는 신규 OCR 체크포인트에 보관 태그를 붙입니다. 과거 체크포인트는 이번 dry-run 대상이 아니므로 태그 누락 가능성에 대비해 경로 규칙에도 명시했습니다.
 - `operations/`, `analysis-history/`, `result-index/`, `requests/`는 현재 코드에서 보관 태그를 붙이지 않으며 경로 규칙에도 포함하지 않습니다. 향후 코드나 수동 작업으로 이 경로에 보관 태그를 붙이면 안 됩니다.
-- 사용자에게서 31일 조건 적절성을 확인받았고, 나머지는 에이전트가 코드와 대조했습니다. 별도의 팀원 승인 기록은 없습니다. 실제 Azure 파일의 태그·종류 전체 확인, 스냅샷·이전 버전 보관 여부, 적용 후 정리와 복구 기록 보존 확인은 남아 있습니다.
+- 31일 조건·정책 파일을 코드와 대조했습니다. 별도의 팀원 승인 기록은 없습니다. 실제 Azure 파일의 태그·종류 전체 확인, 스냅샷·이전 버전 보관 여부, 적용 후 정리와 복구 기록 보존 확인은 남아 있습니다.
 - 규칙 적용일: 2026-11-30 (사용자 제공 포털 화면 기준). 소프트 삭제 보존 중인 데이터까지 31일에 영구 삭제된다는 의미는 아닙니다.
 
 ### 기기 토큰 서버 구현 (미배포)
@@ -423,7 +434,7 @@ Linux 무료 검증 환경은 WSL Ubuntu 26.04의 사용자 영역 uv Python 3.1
 
 ### 병원명 거절 원인 분석 및 진단 보강 (2026-11-30, 미배포)
 
-**해결한 범위: 로컬 복구 테스트의 합성 응답 병원명 누락. 사용자가 확인한 Azure Blob에서 병원명 누락에 따른 거절 원인을 재현했고, 새 명시적 병원명 이미지 2장을 기존 배포 서버에 보내 실제 일정 생성 200을 확인했습니다.** 병원 검증·별칭·지점명 정책, API 오류 코드·응답 본문과 기존 거절의 재호출 금지는 바꾸지 않았습니다. 아래 실제 검증은 사용자 추가 요청에 따른 API 호출이며 Azure 포털은 조작하지 않았습니다.
+**해결한 범위: 로컬 복구 테스트의 합성 응답 병원명 누락. Azure Blob 확인 자료로 병원명 누락에 따른 거절 원인을 재현했고, 새 명시적 병원명 이미지 2장을 기존 배포 서버에 보내 실제 일정 생성 200을 확인했습니다.** 병원 검증·별칭·지점명 정책, API 오류 코드·응답 본문과 기존 거절의 재호출 금지는 바꾸지 않았습니다. 아래 검증은 실제 API 호출 결과이며 Azure 설정은 변경하지 않았습니다.
 
 #### 사용자 Blob 확인으로 추가 확정한 사례
 
@@ -443,7 +454,7 @@ Linux 무료 검증 환경은 WSL Ubuntu 26.04의 사용자 영역 uv Python 3.1
 
 #### 새 샘플의 실제 배포 서버 API 검증 (2026-11-30)
 
-사용자가 두 이미지를 묶어 보내도록 요청하여 앱에 설정된 HTTPS 배포 서버로 전송했습니다. 이 브랜치의 서버 변경은 아직 배포하지 않은 상태입니다. API 키는 로컬 앱 설정에서 읽었으며 결과 기록에 저장하지 않았습니다.
+두 이미지를 한 묶음으로 앱에 설정된 HTTPS 배포 서버로 전송했습니다. 이 기록 시점에는 해당 브랜치의 서버 변경을 배포하지 않았습니다. API 키는 로컬 앱 설정에서 읽었으며 결과 기록에 저장하지 않았습니다.
 
 | 단계 | 결과 | 서버 요청 시간 |
 | --- | --- | --- |
@@ -481,7 +492,7 @@ Linux 무료 검증 환경은 WSL Ubuntu 26.04의 사용자 영역 uv Python 3.1
 
 1. 사용자가 사례 A/B 묶음의 과거 App Service 로그를 조회했으나 데이터가 없었습니다. 이 확인을 반복할 필요는 없습니다.
 2. 사용자가 해당 Blob 작업 기록의 `state=rejected`, `error_code=hospital_unconfirmed`를 확인했습니다. `result_policy`, `rejection_source`는 없었습니다. 추가로 위 두 문서의 Vision 병원 필드와 OCR 제목을 확인해 모델 누락에 따른 거절을 코드로 재현했습니다. 실제 식별자는 로컬 검증 기록에 보존합니다.
-3. 새 명시적 병원명 이미지 2장의 실제 OCR·일정 생성 200 확인과 처리 시각·문서 ID 기록은 사용자 추가 요청에 따라 위와 같이 완료했습니다. 앱 화면·원문 이미지 조회 및 실제 AI 호출 수·과금 집계는 남아 있습니다. 다른 사례에서도 명시적 병원명이 누락되면 새 진단 로그·해석 결과로 추가 분석하며, 근거 없는 병원명 추정이나 서로 다른 지점 통합으로 해결하지 않습니다.
+3. 새 명시적 병원명 이미지 2장의 실제 OCR·일정 생성 200 확인과 처리 시각·문서 ID 기록은 위와 같습니다. 앱 화면·원문 이미지 조회 및 실제 AI 호출 수·과금 집계는 별도 검증 항목입니다. 다른 사례에서도 명시적 병원명이 누락되면 새 진단 로그·해석 결과로 추가 분석하며, 근거 없는 병원명 추정이나 서로 다른 지점 통합으로 해결하지 않습니다.
 4. 진단 변경을 배포한 뒤 새 실패가 발생하면 위 세 로그를 확인합니다. 과거 거절을 지우거나 강제로 재호출하여 진단하지 않습니다. 새 로그는 과거 문서별 원인을 소급해서 만들어 주지 않습니다.
 
 자동 테스트: `server/tests/test_hospital_diagnostics.py` 신규 12개. 2026-11-30 미커밋 작업본에서 WSL Python 3.11로 배포 ZIP을 생성하고 추출 코드의 오프라인 테스트 총 475개 통과, 외부 통신 시도 0회, 런타임 파일 34개 포함을 확인했습니다. 증빙: `data/build/hospital-diagnostics-package.log`, ZIP: `data/build/hospitalchaebi-api-hospital-diagnostics.zip` (Git 제외). 새 이미지의 실제 Azure·실기기 수용 완료를 뜻하지 않습니다.
