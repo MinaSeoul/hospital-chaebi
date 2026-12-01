@@ -123,14 +123,50 @@ def appointment_temporal_context(text: str, date_value: str | None, clocks: list
     if not spans:
         return False
     remainder = ''.join(c for i, c in enumerate(text) if not any(a <= i < b for a, b in spans))
-    weekday = re.search(r'\(([월화수목금토일])(?:요일)?\)', remainder)
+    weekday = re.search(r'\(([월화수목금토일])(?:요일)?\)|([월화수목금토일])요일', remainder)
     if weekday:
-        if not dates or weekday[1] != '월화수목금토일'[date.fromisoformat(date_value).weekday()]:
+        if not dates or (weekday[1] or weekday[2]) != '월화수목금토일'[date.fromisoformat(date_value).weekday()]:
             return False
         remainder = remainder[:weekday.start()] + remainder[weekday.end():]
     return re.fullmatch(
         r'\s*(?:(?:예약|검사|진료)\s*(?:일시|일자|일|시각|시간)?|일시|일자|시각|시간)?'
         r'[\s:：.,，·/()\[\]]*', remainder) is not None
+
+
+def temporal_label_context(text: str, date_quotes: list[str], clock_quotes: list[str]) -> bool:
+    """Locate a quoted date/time slot without supplying a missing year or period."""
+    source = _compact(text)
+    spans = []
+    for quote, kind in [(q, 'date') for q in date_quotes] + [(q, 'time') for q in clock_quotes]:
+        if not isinstance(quote, str) or not quote.strip():
+            continue
+        quote = quote.strip()
+        if kind == 'date':
+            full = _FULL_DATE.fullmatch(quote)
+            partial = _MONTH_DAY.fullmatch(quote)
+            if full:
+                valid = bool(dates_in(quote))
+            elif partial:
+                try:
+                    date(2000, *(int(v) for v in partial.groups()))
+                    valid = True
+                except ValueError:
+                    valid = False
+            else:
+                valid = False
+        else:
+            valid = bool(_CLOCK.fullmatch(quote) and times_in(quote))
+        needle = _compact(quote)
+        positions = [m.start() for m in re.finditer('(?=' + re.escape(needle) + ')', source)]
+        if valid and len(positions) == 1:
+            spans.append((positions[0], positions[0] + len(needle)))
+    if not spans:
+        return False
+    remainder = ''.join(char for i, char in enumerate(source) if not any(a <= i < b for a, b in spans))
+    return re.fullmatch(
+        r'(?:(?:다음)?(?:예약|검사|진료)(?:일시|일자|일|시각|시간)?|일시|일자|시각|시간)?'
+        r'[:：.,，·/\[\]]*(?:\([월화수목금토일](?:요일)?\)|[월화수목금토일]요일)?[:：.,，·/\[\]]*',
+        remainder) is not None
 
 
 def is_clock_range(text: str) -> bool:

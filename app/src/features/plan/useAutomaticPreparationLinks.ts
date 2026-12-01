@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { RetryCache } from '../../utils/retryCache';
 import { API_MOCK_MODE, comparePreparationLinks } from '../../api/plans';
 import { todayKey } from '../schedule/dateUtils';
@@ -62,10 +62,10 @@ export function useAutomaticPreparationLinks(view: PlanView | null) {
     const resume = () => { if (AppState.currentState === 'active') setWake(value => value + 1); };
     const subscription = AppState.addEventListener('change', resume);
     const timer = setInterval(resume, 30_000);
-    if (typeof window !== 'undefined') window.addEventListener('online', resume);
+    if (Platform.OS === 'web' && typeof window !== 'undefined') window.addEventListener('online', resume);
     return () => {
       subscription.remove(); clearInterval(timer);
-      if (typeof window !== 'undefined') window.removeEventListener('online', resume);
+      if (Platform.OS === 'web' && typeof window !== 'undefined') window.removeEventListener('online', resume);
     };
   }, []);
   const retry = useCallback(async () => {

@@ -109,7 +109,8 @@ export default function EventDetailScreen() {
         />
       ) : null}
 
-      <PlainInstructions plan={plan} items={event.instructions} isDone={isDone} onToggle={toggleDone} />
+      <PlainInstructions plan={plan} items={event.instructions} isDone={isDone} onToggle={toggleDone}
+        onReview={openConfirm} sourcePlanId={view.planId} />
 
       <SourceEvidence planId={view.planId} collapsed evidence={[
         ...event.dateEvidence, ...event.times.flatMap(item => item.evidence),

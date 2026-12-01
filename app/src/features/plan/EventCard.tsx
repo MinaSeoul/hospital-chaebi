@@ -40,8 +40,9 @@ export function EventCard({
   const done = tasks.filter((i) => isDone(i.id)).length;
 
   const times = event.times.map((t) => t.text).filter((t): t is string => !!t);
-  const headline = inGroup ? times[0] ?? null : [event.dateText, times[0]].filter(Boolean).join(' ');
-  const incomplete = (!inGroup && !event.dateText) || times.length === 0;
+  const headline = inGroup ? times[0] ?? eventTimeLabel(event)
+    : [event.dateText ?? '날짜 확인 필요', times[0] ?? eventTimeLabel(event)].join(' ');
+  const incomplete = (!inGroup && event.dateReview.needsReview) || event.times.some(time => time.review.needsReview);
   const place = event.details.find((d) => d.label === '장소')?.text ?? null;
   const others = event.details.filter((d) => d.label !== '장소' && d.text).map((d) => d.text).join(' · ');
   const important = event.instructions.find((i) => i.important);
@@ -64,7 +65,7 @@ export function EventCard({
       </View>
 
       {inGroup && !headline ? null : (
-        <Text style={[styles.headline, inGroup && styles.headlineGroup, !inGroup && incomplete && styles.incomplete]}>
+        <Text style={[styles.headline, inGroup && styles.headlineGroup, incomplete && styles.incomplete]}>
           {headline || '날짜와 시간을 확인해 주세요'}
         </Text>
       )}

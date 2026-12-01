@@ -14,8 +14,8 @@ import { candidateSourceLabel, documentOfPage, type DocumentOfPage } from './can
 import { toReview, type ReviewInfo } from './reviewInfo';
 import { instructionReviews, needsInstructionLink, resolveInstructionLink } from './instructionReview';
 import { resolveEvidenceImage, type EvidenceImageRef } from './evidenceImage';
-import { isInformationalInstruction, needsInstructionAction, referenceTitle } from './instructionAttention';
-import { bloodTestGroupKey } from './eventDisplay';
+import { fastingNotRequired, isInformationalInstruction, needsInstructionAction, referenceTitle } from './instructionAttention';
+import { bloodTestGroupKey, withInstructionReviewCounts } from './eventDisplay';
 
 type LinkedEvidence = Evidence & { image: EvidenceImageRef | null };
 
@@ -103,6 +103,7 @@ export interface EventView {
   displayGroupKey?: string | null;
   kindLabel: string;
   title: string;
+  examName?: FieldView | null;
   /** 날짜 묶음의 기준 값 "YYYY-MM-DD". 값이 없거나 형식이 맞지 않으면 null */
   dateKey: string | null;
   /** 첫 번째 시각의 원래 값 "HH:MM" (정렬·달력 등록용). 없으면 null */
@@ -118,7 +119,6 @@ export interface EventView {
   times: TimeView[];
   /** 진료과·장소 등 날짜·시각 외 항목. 데이터에 있는 항목만 포함한다. */
   details: FieldView[];
-  examName: FieldView | null;
   /** 이 일정에 연결된 준비사항 */
   instructions: InstructionView[];
   /** 이 일정에서 확인이 필요한 항목 수 */
@@ -280,11 +280,12 @@ function toTimeView(t: VisitEvent['times'][number], byId: Map<string, LinkedEvid
 
 function toInstructionView(i: Instruction, byId: Map<string, LinkedEvidence>): InstructionView {
   const informational = isInformationalInstruction(i);
+  const important = IMPORTANT_CATEGORIES.has(i.category) && !informational && !fastingNotRequired(i);
   return {
     id: i.instruction_id,
     categoryLabel: CATEGORY_LABEL[i.category] ?? '안내',
-    important: IMPORTANT_CATEGORIES.has(i.category) && !informational,
-    group: informational ? 'know' : IMPORTANT_CATEGORIES.has(i.category) ? 'keep' : PREPARE_CATEGORIES.has(i.category) ? 'prepare' : 'know',
+    important,
+    group: informational || fastingNotRequired(i) ? 'know' : important ? 'keep' : PREPARE_CATEGORIES.has(i.category) ? 'prepare' : 'know',
     text: i.text,
     condition: i.condition && i.condition.trim() !== '' ? i.condition : null,
     ...instructionReviews(i),
@@ -370,7 +371,6 @@ function toEventView(
   byId: Map<string, LinkedEvidence>,
   title?: string,
   docOf: DocumentOfPage = () => null,
-  owns: (instructionId: string) => boolean = () => true,
 ): EventView {
   const fields = e.fields ?? {};
   const examName = fields.exam_name ? toFieldView('exam_name', fields.exam_name, byId) : undefined;
@@ -399,8 +399,7 @@ function toEventView(
     (examName?.review.needsReview ? 1 : 0) +
     details.filter((d) => d.review.needsReview).length +
     times.filter((t) => t.review.needsReview).length +
-    linked.filter((i) => needsInstructionAction(i) && owns(i.id)).length;
-  const sharedReviewCount = linked.filter((i) => needsInstructionAction(i) && !owns(i.id)).length;
+    linked.filter(needsInstructionAction).length;
 
   const view: EventView = {
     id: e.event_id,
@@ -418,7 +417,7 @@ function toEventView(
     examName: examName ?? null,
     instructions: linked,
     reviewCount,
-    sharedReviewCount,
+    sharedReviewCount: 0,
     candidateGroups: buildCandidateGroups(e, byId, docOf),
   };
   view.displayGroupKey = bloodTestGroupKey(view);
@@ -447,13 +446,8 @@ export function toPlanView(source: VisitPlan, edits?: DateEdits, contactEdits?: 
   const docOf = documentOfPage(plan.document.pages ?? []);
 
   const sorted = [...plan.events].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
-  const owner = new Map<string, string>();
-  for (const i of plan.instructions) {
-    const first = sorted.find((e) => i.applies_to?.includes(e.event_id));
-    if (first) owner.set(i.instruction_id, first.event_id);
-  }
-  const events = sorted.map((e) => toEventView(e, plan.instructions, byId, edits?.[editKey(plan.document_id, e.event_id)]?.title,
-    docOf, (id) => owner.get(id) === e.event_id));
+  const events = withInstructionReviewCounts(sorted.map((e) => toEventView(e, plan.instructions, byId,
+    edits?.[editKey(plan.document_id, e.event_id)]?.title, docOf)));
 
   for (const event of events) {
     for (const item of event.instructions) {
@@ -468,7 +462,7 @@ export function toPlanView(source: VisitPlan, edits?: DateEdits, contactEdits?: 
     .filter((i) => needsInstructionLink(i) || !i.applies_to || !i.applies_to.some((id) => eventIds.has(id)))
     .map((i) => toInstructionView(i, byId));
 
-  const linkableIds = new Set(plan.instructions.filter(i => i.category !== 'care' && (
+  const linkableIds = new Set(plan.instructions.filter(i => plan.document.doc_type !== 'care_guide' && i.category !== 'care' && (
     needsInstructionLink(i) || plan.document.doc_type === 'preparation_guide'
     || !!i.applies_to?.length || ['fasting', 'medication', 'bring', 'arrival', 'caution'].includes(i.category)
   )).map(i => i.instruction_id));
@@ -482,7 +476,7 @@ export function toPlanView(source: VisitPlan, edits?: DateEdits, contactEdits?: 
 
   // 준비사항은 여러 일정에 연결될 수 있어 중복 집계하지 않는다.
   const eventItemCount = events.reduce(
-    (sum, e) => sum + e.reviewCount - e.instructions.filter((i) => needsInstructionAction(i) && owner.get(i.id) === e.id).length,
+    (sum, e) => sum + e.reviewCount + e.sharedReviewCount - e.instructions.filter(needsInstructionAction).length,
     0,
   );
   const instructionCount = plan.instructions.map(i => toInstructionView(i, byId)).filter(needsInstructionAction).length;

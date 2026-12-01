@@ -18,7 +18,6 @@ import { CandidatePicker } from '../../../../../features/plan/CandidatePicker';
 import { FieldEditor, type EditTarget } from '../../../../../features/plan/FieldEditor';
 import { dial, firstDialNumber } from '../../../../../features/plan/ContactsCard';
 import { PlanLoadState } from '../../../../../features/plan/PlanLoadState';
-import { evidenceLines } from '../../../../../features/plan/evidenceLines';
 import { splitTitle } from '../../../../../features/plan/titleParts';
 import { usePlanView } from '../../../../../features/plan/usePlanView';
 import { colors, spacing, typo } from '../../../../../theme';
@@ -39,7 +38,6 @@ export default function ConfirmFields() {
     ...(event.examName ? [{ ...event.examName, id: 'exam_name', kind: 'detail' as const }] : []),
     ...event.times.map((t, index): ReviewField => ({ ...t, id: `time:${index}`, kind: 'time', index })),
     ...event.details.map((d): ReviewField => ({ ...d, id: d.key, kind: d.key === 'location' ? 'location' : 'detail' })),
-    ...(event.examName ? [{ ...event.examName, id: 'exam_name', kind: 'detail' } as ReviewField] : []),
   ] as ReviewField[]).filter(field => field.review.needsReview || !field.text)
     // 후보 고르기로 묻는 항목은 아래 후보 카드에서 한 번만 보여 준다.
     .filter(field => !event.candidateGroups.some(group => group.id === field.id));

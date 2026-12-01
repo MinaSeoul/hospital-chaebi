@@ -10,7 +10,7 @@ import { DocumentImageError, documentImageMessage } from '../../api/documentImag
 import { getDocumentImage } from '../../api/plans';
 import { Button } from '../../components/Button';
 import { colors, contentMaxWidth, radius, spacing, typo } from '../../theme';
-import { evidenceHighlightRect, type EvidenceImageRef } from './evidenceImage';
+import { evidenceFocus, evidenceHighlightRect, type EvidenceImageRef } from './evidenceImage';
 import type { EvidenceView } from './viewModel';
 import { expiresAt, type GuidePhotoEntry } from '../archive/guidePhotoRules';
 import { evidencePhotoGroups, loadEvidencePhoto, localEvidencePhoto } from './evidencePhotos';
@@ -145,7 +145,12 @@ function PhotoCanvas({ uri, image, evidence, onError, onInteractionChange }: {
     current.current = value;
     setTransform(value);
   };
-  useEffect(() => { current.current = INITIAL; setTransform(INITIAL); }, [uri, width, viewportHeight]);
+  const focusBoxes = JSON.stringify(evidence.map(item => item.image?.bbox ?? null));
+  useEffect(() => {
+    const next = evidenceFocus(JSON.parse(focusBoxes), size.width, size.height, width, viewportHeight);
+    current.current = next;
+    setTransform(next);
+  }, [uri, width, viewportHeight, size.width, size.height, focusBoxes]);
   const responder = useMemo(() => {
     let start = INITIAL;
     let origin = { x: 0, y: 0, distance: 0, count: 0 };
@@ -204,7 +209,7 @@ function PhotoCanvas({ uri, image, evidence, onError, onInteractionChange }: {
       </View>
     </View>
     <Text style={styles.bodyText}>{rects.length ? '초록 테두리가 아래 내용을 읽은 위치예요.' : ready ? '정확한 위치를 찾지 못해 사진 전체를 보여드려요.' : '사진을 표시하고 있어요.'}</Text>
-    <Text style={styles.small}>‘크게’를 누르면 사진을 밀어서 볼 수 있어요. ‘전체’를 누르면 처음 크기로 돌아와요.</Text>
+    <Text style={styles.small}>{rects.length ? '표시된 부분을 확대했어요. ' : ''}사진을 확대해 밀어서 살펴보거나 ‘전체’를 눌러 안내문 전체를 볼 수 있어요.</Text>
   </View>;
 }
 

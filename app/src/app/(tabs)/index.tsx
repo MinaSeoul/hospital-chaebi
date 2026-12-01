@@ -31,7 +31,7 @@ const HELP_TEXT = '병원에서 받은 안내문을 찍으면, 날짜와 시간,
  */
 export default function Home() {
   const [hasRecovery, setHasRecovery] = useState(false);
-  const { displayItems: items, hydrated, loading, incomplete, recoverable, retry } = useSchedules();
+  const { displayItems: items, guides, hydrated, loading, incomplete, recoverable, retry } = useSchedules();
   const today = todayKey();
 
   const upcoming = items.filter((i) => i.dateKey && i.dateKey >= today);
@@ -86,7 +86,17 @@ export default function Home() {
         </InfoBox>
       ) : null}
 
-      {!next && hydrated ? <VoiceHelpCard /> : null}
+      {guides.length > 0 ? <>
+        <SectionHeader title="챙겨 볼 안내" sub="일정이 없어도 여기서 다시 볼 수 있어요." />
+        {guides.slice(0, 3).map(guide => <Card key={guide.planId}>
+          <Text style={styles.nextTitle}>{guide.title}</Text>
+          <Text style={styles.emptyBody}>{guide.hospital ?? '병원 안내문'} · 안내 {guide.count}가지</Text>
+          <Button label="안내 보기" variant="outline" onPress={() => router.push(`/result/${guide.planId}`)} />
+        </Card>)}
+        <Button label="보관한 안내문 모두 보기" variant="link" onPress={() => router.push('/archive')} />
+      </> : null}
+
+      {!next && !guides.length && hydrated ? <VoiceHelpCard /> : null}
 
       {more.length > 0 ? (
         <>

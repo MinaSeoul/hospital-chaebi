@@ -6,6 +6,7 @@ import type { Field, VisitPlan } from '../../../types/visitPlan';
 import { toPlanView } from '../viewModel';
 import { toReview } from '../reviewInfo';
 import { displayGroups, eventReviewKeys, eventTimeLabel } from '../eventDisplay';
+import { groupByDay } from '../dayGroups';
 import { buildReadContent } from '../readLines';
 import { draftFromEvent, toDates } from '../../calendar/phoneEventDraft';
 import { groupSchedules } from '../../schedule/groupSchedules';
@@ -41,6 +42,16 @@ test('검사 원본과 개별 준비사항을 보존하고 채혈 목록만 묶�
   assert.deepEqual(view.events.filter(event => event.instructions.length).map(event => event.id), ['a1']);
   assert.equal(view.events.length, 5);
   assert.deepEqual(plan, before);
+});
+
+test('날짜별 목록 안에서도 채혈 그룹과 시각 미기재 상태를 유지한다', () => {
+  const plan = example();
+  plan.events.push({ ...structuredClone(plan.events[0]), event_id: 'later',
+    fields: { ...plan.events[0].fields, date: { ...plan.events[0].fields.date!, value: '2027-03-03' } } });
+  const days = groupByDay(toPlanView(plan).events);
+  assert.deepEqual(days.map(day => displayGroups(day.events).map(group => group.length)), [[4, 1], [1]]);
+  assert.ok(days.flatMap(day => day.events).every(event => eventTimeLabel(event) === '시각 미기재'));
+  assert.ok(days.flatMap(day => day.events).every(event => event.reviewCount === 0));
 });
 
 test('날짜·장소·출처·회차·시각이 다르거나 불확실하면 따로 표시한다', () => {

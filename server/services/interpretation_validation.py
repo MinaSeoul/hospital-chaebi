@@ -6,9 +6,10 @@ from datetime import date
 from .vision import CANDIDATE_MARKS, EvidenceItem
 from .validation_result import IssueKind, ReviewDecision, review_metadata
 from .reading_validation import ReadingValidator, REVIEW_THRESHOLD, _norm, _digits, _hhmm
-from .evidence_validation import appointment_temporal_context, dates_for_quote, is_clock_range, times_in, time_range_supported
+from .evidence_validation import (appointment_temporal_context, dates_for_quote, is_clock_range,
+                                  times_in, time_range_supported, temporal_label_context)
 from .instruction_validation import InstructionQuote, coalesced_instruction_quotes, validate_instruction_quotes
-from .event_validation import (context_date_sources, context_only_event, estimated_clock,
+from .event_validation import (context_date_sources, context_only_event, same_visit_date, estimated_clock,
                                selected_exam_supported, explicit_schedule_row, reservation_clock_supported,
                                reservation_clock_context)
 from .instruction_citations import ROLE_KEYS, valid_instruction_roles
@@ -16,6 +17,7 @@ from .instruction_marks import confirmed_list_markers
 from .instruction_linking import common_preparation_heading_ids, preparation_heading_ids
 from .selection_validation import SelectionValidator
 from .text_presentation import quote_in_source
+from .visual_reading import observation
 from .evidence_text import (
     appointment_context_groups, exam_context_groups, location_context_groups, instruction_headers, instruction_sources,
     name_supported, same_image, selection_links, selection_supported,
@@ -38,6 +40,7 @@ class EvidenceContext:
         self.reading = ReadingValidator(evidence)
         self.document_id = document_id
         self.diagnostics = diagnostics
+        self.image_pages = frozenset(image_pages or ())
         self.selection_links = selection_links(evidence)
         self.list_markers = confirmed_list_markers(evidence, mark_roles, self.selection_links)
         self.selections = SelectionValidator(evidence, selections, image_pages or ())
@@ -65,6 +68,26 @@ class EvidenceContext:
                 return True
         return False
 
+    def _observed_exam_anchor(self, event, field):
+        """Identify the cited reservation row without confirming its OCR spelling."""
+        if (not self.selections.enabled or event.get('basis')!='reservation' or field.get('status')!='needs_review'
+                or field.get('review_reason') not in {'insufficient_evidence','low_confidence'}
+                or field.get('candidates') or self.selections.check(field,quote=field.get('value'))):
+            return []
+        ids=self.ids(field.get('evidence_ids'))
+        structure=self.selections.structure
+        if (not ids or len({structure.units[key] for key in ids})!=1
+                or not structure.covers(self.ids(event.get('basis_evidence_ids')),ids[0])):
+            return []
+        for key in structure.equivalent_ids(ids[0]):
+            source=self.evidence[key]
+            read=observation(source)
+            if (read and read['status']=='clear' and source.kind=='line' and source.page in self.image_pages
+                    and _norm(source.text)==_norm(field.get('raw_text'))
+                    and _norm(read['transcript'])==_norm(field.get('value'))):
+                return [frozenset(ids)]
+        return []
+
     def _event_context_groups(self, event, explicit_body):
         field = (event.get('fields') or {}).get('exam_name') or {}
         checked = check_field(self, field, 'exam_name')
@@ -83,6 +106,8 @@ class EvidenceContext:
                 for ref in name_ids}}
             groups = exam_context_groups(context_sources, name_ids, checked[0], REVIEW_THRESHOLD,
                                                quote=field.get('raw_text'))
+        elif explicit_body:
+            groups = self._observed_exam_anchor(event,field)
         if explicit_body:
             location = (event.get('fields') or {}).get('location') or {}
             checked_location = check_field(self, location, 'location')
@@ -108,10 +133,40 @@ class EvidenceContext:
             source = self.evidence[ref]
             if source.kind not in {'line', 'table_cell'} or source.input_needs_review:
                 continue
-            if appointment_temporal_context(source.text, date_value if ref in date_ids else None,
+            if appointment_temporal_context(self.selections.label_text(ref), date_value if ref in date_ids else None,
                                             [clock for clock in clocks if ref in clock['evidence_ids']]):
                 groups.append({ref})
+        if explicit_body:
+            groups += self._reservation_source_groups(event)
         return groups
+
+    def _reservation_source_groups(self, event):
+        """A reservation's source slot can anchor a guide while its value needs review."""
+        if event.get('basis') != 'reservation':
+            return []
+        basis = self.ids(event.get('basis_evidence_ids'))
+        structure = self.selections.structure
+        fields = [(event.get('fields') or {}).get('date') or {}]
+        clocks = event.get('times') or []
+        sources = {}
+        for field, kind in [(f, 'date') for f in fields] + [(c, 'time') for c in clocks]:
+            quote = field.get('raw_text')
+            alternatives = {_norm(c.get('raw_text')) for c in field.get('candidates') or []
+                            if c.get('raw_text')}
+            if (not quote or len(alternatives) > 1 or field.get('review_reason') == 'conflict'
+                    or self.selections.check(field, quote=quote)):
+                continue
+            for key in self.ids(field.get('evidence_ids')):
+                item = self.evidence[key]
+                if (item.kind not in {'line', 'table_cell'} or item.input_needs_review
+                        or not structure.covers(basis, key) or any(
+                            observation.get('role') in {'choice', 'unclear'} and any(
+                                structure.covers([key], ref) for ref in observation.get('evidence_ids') or [])
+                            for observation in self.selections.items.values())):
+                    continue
+                sources.setdefault(key, {'date': [], 'time': []})[kind].append(quote)
+        return [frozenset([key]) for key, quotes in sources.items()
+                if temporal_label_context(self.evidence[key].text, quotes['date'], quotes['time'])]
 
     def instruction_context(self, raw: dict, events: list[dict]) -> tuple[set[str], bool]:
         """Separate verified target labels from the instruction body."""
@@ -153,7 +208,10 @@ class EvidenceContext:
                     and refs and all(any(same_image(self.evidence[ref], self.evidence[c])
                                          for c in common) for ref in refs)):
                 common_targets.add(key)
-            targets[key] = self._event_context_groups(event, 'body_evidence_ids' in raw)
+            proven = self._event_context_groups(event, 'body_evidence_ids' in raw)
+            targets[key] = ([projected for group in proven
+                             if (projected := self.selections.structure.project(group, declared))]
+                            if explicit else proven)
         groups = [group for target in targets.values() for group in target]
         context = set(declared) if explicit else set().union(*(group for group in groups if group <= set(ids)))
         if not context:
@@ -181,6 +239,8 @@ class EvidenceContext:
         body = [self.evidence[key] for key in ids if key not in context
                 and self.evidence[key].kind != 'selection_mark']
         groups = [group for event in events for group in self._event_context_groups(event, True)]
+        groups = [projected for group in groups
+                  if (projected := self.selections.structure.project(group, context))]
         headings = preparation_heading_ids(self.evidence, context, [key for key in ids if key not in context])
         covered = headings | set().union(*(group for group in groups if group <= context))
         valid = (bool(body) and covered == context
@@ -194,14 +254,18 @@ class EvidenceContext:
             ids = self.ids(raw.get('evidence_ids'))
             if 'body_evidence_ids' in raw:
                 ids.sort(key=order.__getitem__)
+            headers = instruction_headers(self.evidence, ids, structure=self.selections.structure)
+            symbols = self.selections.marker_citation_ids(raw)
             context, valid = self.instruction_source_context(raw, events)
             valid = valid and valid_instruction_roles(raw, self.evidence, self.selection_links,
                                                       require_marks=not self.selections.enabled,
                                                       visual_text_ids=self.selections.text_citation_ids(raw),
-                                                      structural_ids=instruction_headers(self.evidence, ids))
+                                                      visual_marker_ids=symbols,
+                                                      structural_ids=headers)
             sources = [(order[key], self.selections.comparison_text(
                 raw, self.selections.instruction_source(raw, key, text))) for key, text in instruction_sources(
-                self.evidence, ids, REVIEW_THRESHOLD, raw.get('text'), visual=self.selections.enabled)]
+                self.evidence, ids, REVIEW_THRESHOLD, raw.get('text'), visual=self.selections.enabled)
+                       if key not in symbols]
             scope = raw.get('applies_to')
             complete_ids = all(key in self.evidence for key in raw.get('evidence_ids') or [])
             quote = InstructionQuote(
@@ -211,7 +275,7 @@ class EvidenceContext:
                 allow_split=(raw.get('status') == 'extracted' and not raw.get('review_reason')
                              or raw.get('status') == 'needs_review' and raw.get('review_reason') == 'unclear_event_link')
                             and complete_ids and valid,
-                headers=frozenset(order[key] for key in instruction_headers(self.evidence, ids)
+                headers=frozenset(order[key] for key in headers
                                   | (context if not scope and valid else set())),
                 decorations=frozenset(order[key] for key in self.selections.decoration_ids(raw)),
                 literal_sources=frozenset(order[key] for key in ids
@@ -462,6 +526,9 @@ def check_contact(checker, raw, *, path=None):
 def check_event(checker, raw, *, path):
     if context_only_event(checker.evidence, raw):
         return None
+    current_day = same_visit_date(checker.evidence, raw)
+    if current_day:
+        raw = {**raw, 'fields': {**raw.get('fields', {}), 'date': current_day}}
     fields, times, paths = {}, [], []
     anchors = set()
     for item in [*(raw.get('fields') or {}).values(), *(raw.get('times') or [])]:
@@ -475,7 +542,7 @@ def check_event(checker, raw, *, path):
             value, metadata = checked
             fields[name] = dict(value=value, **metadata)
             paths.append((field_path, fields[name]))
-    if (raw.get('kind') != 'clinic'
+    if (raw.get('kind') != 'clinic' and not current_day
             and context_date_sources(checker.evidence, (raw.get('fields') or {}).get('date') or {})
             and 'date' in fields):
         fields['date'].update(value=None, status='needs_review', needs_review=True, review_reason='insufficient_evidence')

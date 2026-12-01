@@ -10,6 +10,12 @@ _INSTRUCTION_HEADING = re.compile(
     r'^[ \t]*[◆•■※* \t]*(?:준비\s*물|준비\s*사항|주의\s*사항|안내\s*사항)[ \t]*(?:[:：]|\*{2,})[ \t]*')
 
 
+def marker_only(text):
+    """A glyph candidate has no words; its purpose still requires visual evidence."""
+    return bool(re.fullmatch(r'[◆•‣★☆※♡♥□☐☑☒■▣▪▫✓✔√●○]+|:(?:un)?selected:',
+                             re.sub(r'\s+', '', text)))
+
+
 def instruction_heading_span(text):
     match = _INSTRUCTION_HEADING.match(text)
     return match.span() if match else None

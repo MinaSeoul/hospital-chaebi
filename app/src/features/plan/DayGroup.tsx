@@ -5,6 +5,8 @@ import { AppText as Text } from '../../components/AppText';
 import { Badge } from '../../components/Badge';
 import { colors, shadow, spacing, typo } from '../../theme';
 import { EventCard } from './EventCard';
+import { BloodTestCard } from './BloodTestCard';
+import { displayGroups } from './eventDisplay';
 import type { EventView } from './viewModel';
 
 export function DayHeader({ events, right }: { events: EventView[]; right?: ReactNode }) {
@@ -30,22 +32,23 @@ export function DayCard({ children }: { children: ReactNode[] }) {
   );
 }
 
-export function DayGroup({ planId, hospital, events, sourcesOf, onOpen, onReview }: {
+export function DayGroup({ planId, hospital, events, sourcesOf, onOpen, onReview, onOpenGroup }: {
   planId: string;
   hospital?: string | null;
   events: EventView[];
   sourcesOf: (eventId: string) => string[];
   onOpen: (eventId: string) => void;
   onReview: (eventId: string) => void;
+  onOpenGroup: (eventId: string) => void;
 }) {
   return (
     <View style={dayStyles.wrap}>
       <DayHeader events={events} />
       <DayCard>
-        {events.map((event) => (
-          <EventCard key={event.id} inGroup planId={planId} event={event} hospital={hospital}
-            sources={sourcesOf(event.id)} onReview={() => onReview(event.id)} onPress={() => onOpen(event.id)} />
-        ))}
+        {displayGroups(events).map(group => group.length > 1
+          ? <BloodTestCard key={group[0].id} events={group} inGroup onPress={() => onOpenGroup(group[0].id)} />
+          : <EventCard key={group[0].id} inGroup planId={planId} event={group[0]} hospital={hospital}
+              sources={sourcesOf(group[0].id)} onReview={() => onReview(group[0].id)} onPress={() => onOpen(group[0].id)} />)}
       </DayCard>
     </View>
   );
@@ -61,4 +64,3 @@ export const dayStyles = StyleSheet.create({
   card: { borderRadius: 20, backgroundColor: colors.card, ...shadow.card, overflow: 'hidden' },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
 });
-

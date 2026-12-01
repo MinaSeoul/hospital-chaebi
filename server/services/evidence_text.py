@@ -64,6 +64,102 @@ def _covered(inner, outer):
     return overlap >= 0.8 * (a[2] - a[0]) * (a[3] - a[1])
 
 
+def _cell_text(text):
+    return _norm(re.sub(r':(?:un)?selected:', '', text))
+
+
+class EvidenceStructure:
+    """Resolve source containment without equating different rows or partial text."""
+    def __init__(self, evidence):
+        self.evidence = evidence
+        self.cells = [item for item in evidence.values() if item.kind == 'table_cell' and _box(item)]
+        self.containing = {}
+        self.lines = {cell.short_id: [] for cell in self.cells}
+        for item in evidence.values():
+            if item.kind != 'line' or not _cell_text(item.text):
+                continue
+            matches = [cell for cell in self.cells if _covered(item, cell)
+                       and _cell_text(item.text) in _cell_text(cell.text)]
+            if len(matches) == 1:
+                self.containing[item.short_id] = matches[0]
+                self.lines[matches[0].short_id].append(item)
+        for lines in self.lines.values():
+            lines.sort(key=lambda item: (item.bbox[1], item.bbox[0]))
+        self.units = {key: frozenset([key]) for key in evidence}
+        for cell in self.cells:
+            lines = self.lines[cell.short_id]
+            complete = [line for line in lines if _cell_text(line.text) == _cell_text(cell.text)]
+            if complete:
+                for source in [cell, *complete]:
+                    self.units[source.short_id] = frozenset([cell.short_id])
+            elif lines and _cell_text(''.join(line.text for line in lines)) == _cell_text(cell.text):
+                self.units[cell.short_id] = frozenset(line.short_id for line in lines)
+
+    def cell(self, key):
+        item = self.evidence.get(key)
+        if item is None:
+            return None
+        return item if item.kind == 'table_cell' and _box(item) else self.containing.get(key)
+
+    def equivalent_ids(self, key):
+        """Only a complete line/cell match is interchangeable as a citation."""
+        item = self.evidence.get(key)
+        if item is None:
+            return frozenset()
+        cell = self.cell(key)
+        if not cell or not _cell_text(item.text):
+            return frozenset([key])
+        return frozenset([key, *(source.short_id for source in [cell, *self.lines[cell.short_id]]
+                                if self.units[source.short_id] == self.units[key])])
+
+    def covers(self, ids, key):
+        units = set().union(*(self.units.get(ref, frozenset()) for ref in ids))
+        return key in self.units and self.units[key] <= units
+
+    def project(self, group, onto):
+        """Map a proven source group onto complete equivalent cited sources."""
+        if not group or any(key not in self.units for key in group):
+            return frozenset()
+        units = set().union(*(self.units[key] for key in group))
+        projected = frozenset(key for key in onto if key in self.units and self.units[key] <= units)
+        covered = set().union(*(self.units[key] for key in projected))
+        return projected if covered == units else frozenset()
+
+    def header(self, key):
+        cell = self.cell(key)
+        if not cell or not cell.table_position:
+            return None
+        pos = cell.table_position
+        headers = [item for item in self.cells if item.table_position
+                   and same_image(item, cell) and item.table_position.table_id == pos.table_id
+                   and item.table_position.column == pos.column and item.table_position.row < pos.row
+                   and item.table_position.kind == 'columnHeader']
+        if not headers:
+            return None
+        nearest = max(item.table_position.row for item in headers)
+        headers = [item for item in headers if item.table_position.row == nearest]
+        if len(headers) != 1:
+            return None
+        header = headers[0]
+        return header if not (header.input_needs_review or header.low_confidence_words or header.handwritten) else None
+
+    def ordinal_row_ids(self, key):
+        """An explicit order column locates its row; it never selects an option."""
+        cell = self.cell(key)
+        header = self.header(key)
+        if (not cell or not header or _norm(header.text) not in {'순서', '번호'}
+                or cell.input_needs_review or cell.low_confidence_words
+                or not re.fullmatch(r'(?:[0-9]+[.)]?|[①-⑳㉑-㉟])', cell.text.strip())):
+            return frozenset()
+        pos = cell.table_position
+        peers = [other for other in self.cells if other.table_position
+                 and other.table_position.table_id == pos.table_id and same_image(other, cell)
+                 and other.table_position.row == pos.row and other.table_position.column != pos.column
+                 and other.table_position.kind != 'columnHeader']
+        return frozenset(key for peer in peers for key in
+                         [peer.short_id, *(line.short_id for line in self.lines[peer.short_id])])
+
+
 def overlapping_text(a, b):
     """A line and its containing cell share OCR uncertainty."""
     return (a.kind == 'table_cell' or b.kind == 'table_cell') and (
@@ -71,14 +167,13 @@ def overlapping_text(a, b):
         _norm(a.text) in _norm(b.text) or _norm(b.text) in _norm(a.text))
 
 
-def instruction_headers(evidence: dict[str, 'EvidenceItem'], ids: list[str]) -> frozenset[str]:
-    cells = [item for item in evidence.values() if item.kind == 'table_cell' and item.table_position]
+def instruction_headers(evidence: dict[str, 'EvidenceItem'], ids: list[str], *, structure=None) -> frozenset[str]:
+    structure = structure or EvidenceStructure(evidence)
+    cells = [item for item in structure.cells if item.table_position]
 
     def position(item):
-        if item.table_position:
-            return item.table_position
-        containing = [cell for cell in cells if _covered(item, cell) and _norm(item.text) in _norm(cell.text)]
-        return containing[0].table_position if len(containing) == 1 else None
+        cell = structure.cell(item.short_id)
+        return cell.table_position if cell else None
 
     positions = {key: position(evidence[key]) for key in ids if evidence[key].kind != 'selection_mark'}
     headers = {key for key, header in positions.items()
@@ -276,13 +371,10 @@ def instruction_sources(evidence: dict[str, 'EvidenceItem'], ids: list[str], thr
     return [(key, texts[key]) for key in ids if key in texts]
 
 
-def cell_line_ids(evidence, cell):
+def cell_line_ids(evidence, cell, *, structure=None):
     """Textual containment for model citations, without asserting a selection."""
-    if cell.kind != 'table_cell' or not _box(cell):
-        return []
-    return [item.short_id for item in sorted(evidence.values(), key=lambda e: (
-        e.page, e.bbox[1] if _box(e) else 2, e.bbox[0] if _box(e) else 2))
-            if item.kind == 'line' and _covered(item, cell) and _norm(item.text) in _norm(cell.text)]
+    structure = structure or EvidenceStructure(evidence)
+    return [item.short_id for item in structure.lines.get(cell.short_id, ())]
 
 
 def _follows(a, b):
@@ -373,7 +465,7 @@ def exam_context_groups(evidence: dict[str, 'EvidenceItem'], ids: list[str], val
                if len(group[0]) > 1]
     wanted = _norm(value)
     def matches(keys, text):
-        label = re.sub(r'^(?:검사명|검사항목)[:：]', '', _norm(text))
+        label = re.sub(r'^(?:검사명|검사항목)?[:：]', '', _norm(text))
         if label == wanted:
             return True
         if any(evidence[key].handwritten or evidence[key].input_needs_review
@@ -401,7 +493,7 @@ def location_context_groups(evidence: dict[str, 'EvidenceItem'], ids: list[str],
     """Only a complete, verified location can serve as target context."""
     wanted = _norm(value)
     return [frozenset([key]) for key, text in instruction_sources(evidence, ids, threshold)
-            if re.sub(r'^(?:장소|위치|검사장소|진료장소)[:：]', '', _norm(text)) == wanted]
+            if re.sub(r'^(?:장소|위치|검사장소|진료장소)?[:：]', '', _norm(text)) == wanted]
 
 
 def appointment_context_groups(evidence, fields, threshold):

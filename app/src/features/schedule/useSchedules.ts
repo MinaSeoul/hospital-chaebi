@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { RetryCache } from '../../utils/retryCache';
 
 import type { VisitPlan } from '../../types/visitPlan';
@@ -13,6 +13,7 @@ import { usePreparationLinks } from '../plan/preparationLinkStore';
 import { candidateReadiness } from '../plan/candidateReadiness';
 import { eventReviewKeys, eventTimeLabel } from '../plan/eventDisplay';
 import { groupSchedules } from './groupSchedules';
+import { standaloneGuide } from '../plan/standaloneGuide';
 
 /** 홈·캘린더에 보여 주는 일정 한 건. 안내문에서 온 일정과 직접 입력한 일정을 같은 모양으로 다룬다. */
 export interface ScheduleItem {
@@ -64,10 +65,10 @@ export function useSchedules() {
     const resume = () => { if (AppState.currentState === 'active') void retry(false); };
     const subscription = AppState.addEventListener('change', resume);
     const timer = setInterval(resume, 30_000);
-    if (typeof window !== 'undefined') window.addEventListener('online', resume);
+    if (Platform.OS === 'web' && typeof window !== 'undefined') window.addEventListener('online', resume);
     return () => {
       subscription.remove(); clearInterval(timer);
-      if (typeof window !== 'undefined') window.removeEventListener('online', resume);
+      if (Platform.OS === 'web' && typeof window !== 'undefined') window.removeEventListener('online', resume);
     };
   }, [retry]);
 
@@ -110,7 +111,7 @@ export function useSchedules() {
           displayGroupKey: e.displayGroupKey ? `${planId}:${e.displayGroupKey}` : null,
           missingTimeLabel: eventTimeLabel(e),
           important: e.instructions.find((i) => i.important)?.text ?? null,
-          reviewCount: e.reviewCount,
+          reviewCount: e.reviewCount + e.sharedReviewCount,
           reviewKeys: eventReviewKeys(e).map(key => `${planId}:${key}`),
           sortKey: `${e.dateKey ?? '9999-99-99'} ${e.startTime ?? '99:99'}`,
         });
@@ -151,7 +152,12 @@ export function useSchedules() {
       !validLink(preparationLinks.links[id]?.[i.id], items.flatMap(item => item.linkCandidate ? [item.linkCandidate] : [])));
   });
   const readiness = candidateReadiness(store.planIds, planCache);
-  return { items, displayItems: groupSchedules(items), pendingGuides, hydrated: store.hydrated,
+  const guides = [...store.archiveIds].reverse().flatMap(id => {
+    const plan = planCache.get(id);
+    const guide = plan && plan !== 'error' && !store.hiddenGuideIds?.includes(id) ? standaloneGuide(plan) : null;
+    return guide ? [guide] : [];
+  });
+  return { items, displayItems: groupSchedules(items), guides, pendingGuides, hydrated: store.hydrated,
     retry, recoverable: store.planIds.some(id => cache.failures.get(id)?.retryable),
     loading: readiness.loading || store.planIds.some(id => cache.inflight.has(id)), incomplete: readiness.incomplete };
 }

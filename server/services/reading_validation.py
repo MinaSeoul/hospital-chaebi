@@ -2,12 +2,12 @@
 import re
 from dataclasses import dataclass
 
-from .evidence_text import overlapping_text
+from .evidence_text import EvidenceStructure, overlapping_text
 from .evidence_validation import dates_for_quote
 from .reading_uncertainty import affects_quote, presentation_token
 from .validation_result import IssueKind
 from .vision import EvidenceItem
-from .visual_reading import confirmed
+from .visual_reading import confirmed, disagreement_affects, observation
 
 REVIEW_THRESHOLD = 0.8
 _TIME = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
@@ -37,8 +37,10 @@ def _hhmm(value: str | None) -> str | None:
 class ReadingValidator:
     def __init__(self, evidence):
         self.evidence = evidence
+        self.structure = EvidenceStructure(evidence)
 
     def assess(self, ids, text, value=None, target=None, *, require_all=False, review_ids=None, decoration_ids=()):
+        text = text or value
         confidence = self.confidence(target, value)
         reading_ids = [key for key in (ids if review_ids is None else review_ids)
                        if self.evidence[key].kind != 'selection_mark']
@@ -52,7 +54,19 @@ class ReadingValidator:
             incomplete=any(self.evidence[i].input_needs_review for i in reading_ids),
             custom_low=confidence is not None and confidence < REVIEW_THRESHOLD and not independent,
             weak_text=weak,
+            disagreement=any(disagreement_affects(item, quote) for item, quote in self.reading_sources(reading_ids, text)),
+            uncertain=any((record := observation(item)) and record['status'] == 'uncertain'
+                          for item, _ in self.reading_sources(reading_ids, text)),
         )
+
+    def reading_sources(self, ids, quote):
+        for key in ids:
+            item = self.evidence[key]
+            yield item, quote
+            for line in self.structure.lines.get(key, []):
+                # 큰 표 칸을 인용했어도 실제 사용한 줄의 판독 충돌은 놓치지 않는다.
+                if _norm(line.text) and _norm(line.text) in _norm(quote):
+                    yield line, line.text
 
     def apply_score(self, decision, ids, target, value, text):
         assessment = self.assess(ids, text, value, target)
@@ -61,6 +75,10 @@ class ReadingValidator:
             return None
         if assessment.incomplete:
             decision.require(IssueKind.READING, 'source_incomplete', 'insufficient_evidence', ids)
+        elif assessment.disagreement:
+            decision.require(IssueKind.READING, 'reading_disagreement', 'conflict', ids)
+        elif assessment.uncertain:
+            decision.require(IssueKind.READING, 'visual_reading_uncertain', 'illegible', ids)
         elif assessment.custom_low:
             decision.require(IssueKind.READING, 'custom_low_confidence', 'low_confidence', ids)
         elif assessment.weak_text:
@@ -72,6 +90,10 @@ class ReadingValidator:
         assessment.observe(decision, ids)
         if assessment.incomplete:
             decision.require(IssueKind.READING, 'source_incomplete', 'insufficient_evidence', ids, preserve_reason=True)
+        elif decision.status == 'extracted' and assessment.disagreement:
+            decision.require(IssueKind.READING, 'reading_disagreement', 'conflict', ids)
+        elif decision.status == 'extracted' and assessment.uncertain:
+            decision.require(IssueKind.READING, 'visual_reading_uncertain', 'illegible', ids)
         elif decision.status == 'extracted' and assessment.weak_text:
             decision.require(IssueKind.READING, 'ocr_low_confidence', 'low_confidence', ids)
 
@@ -135,10 +157,14 @@ class ReadingAssessment:
     incomplete: bool
     custom_low: bool
     weak_text: bool
+    disagreement: bool = False
+    uncertain: bool = False
 
     def observe(self, decision, ids):
         for failed, code in ((self.incomplete, 'source_incomplete'),
                              (self.custom_low, 'custom_low_confidence'),
-                             (self.weak_text, 'ocr_low_confidence')):
+                             (self.weak_text, 'ocr_low_confidence'),
+                             (self.disagreement, 'reading_disagreement'),
+                             (self.uncertain, 'visual_reading_uncertain')):
             if failed:
                 decision.observe(IssueKind.READING, code, ids)

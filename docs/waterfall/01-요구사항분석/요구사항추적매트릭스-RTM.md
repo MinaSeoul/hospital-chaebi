@@ -133,3 +133,7 @@ TC-FN-004-L을 추가했다. 같은 원문·대상의 분할 안내는 내용 �
 | FR-004·005·006·007·009·010 | UC-002·003·004·005 | UI-01·06·09·10 | `InstructionContentReview.tsx`, `linkedPreparations.ts`, `useLinkedInstructions.ts`, `localStorageGuard.ts`, `readLines.ts` | TC-FN-010-J | 날짜 없는 안내 확인, 연결 자료 누락 안내, 공유·읽기 일치, 저장 실패 보호 | 자동·브라우저 검증, 실기기 수용 대기 |
 
 이미지 판독 확인(2026-11-30): FR-003·004 / UC-002 / 기존 UI-13 / TC-FN-004-AG는 `visual_reading.py`, `reading_validation.py`, `vision.py`, `vision_cache.py`에 연결한다. OCR 답안 없는 이미지 전사로 전체 문구가 일치한 줄의 점수 경고만 해소한다. 기존 문제 문서 4장 82→72개, 새 문서 2장 8→6개의 확인 항목을 확인했다. 서버·OCR 751개 테스트와 배포 ZIP 49파일 검증 통과. 사용자 조작과 공개 응답 형식은 유지하며 실제 모호함·불일치·날짜 누락은 남긴다. 증빙: `data/feature-verification/20261130-visual-confirmation/REPORT.md`. 실기기·배포 검증은 별도다.
+
+| 요구사항 | 유스케이스·설계 | 테스트 | 검증 상태 |
+| --- | --- | --- | --- |
+| FR-004·006·010·012 | UC-002·005 · UI-01·13 · 일정 없는 안내 상세 | TC-FN-004-AK | 원문 확대·금식 면제 표시·조건 중복·당일 검사 날짜·중요 숫자 재판독·안내 홈 보관 구현. 같은 가림 더미 4장 실제 Vision 및 자동 테스트. 2026-12-02 정소윤 S23 최종 확인 정상. iPhone 미확인 |

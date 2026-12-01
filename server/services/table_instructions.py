@@ -1,7 +1,7 @@
 """Restore the column meaning and row target of standalone table values."""
 import re
 
-from .evidence_text import _covered, same_image
+from .evidence_text import EvidenceStructure, same_image
 
 
 def _compact(text):
@@ -13,37 +13,19 @@ _FASTING_VALUE = re.compile(r'(?:\d+(?:\.\d+)?시간|불필요|필요없음|필�
 
 
 class TableInstructions:
-    def __init__(self, evidence, events):
+    def __init__(self, evidence, events, *, structure=None):
         self.evidence = evidence
         self.events = events
+        self.structure = structure or EvidenceStructure(evidence)
         self.cells = [item for item in evidence.values()
                       if item.kind == 'table_cell' and item.table_position]
 
     def cell(self, item):
-        if item.kind == 'table_cell':
-            return item if item.table_position else None
-        if item.kind != 'line' or not _compact(item.text):
-            return None
-        containing = [cell for cell in self.cells if _covered(item, cell)
-                      and _compact(item.text) in _compact(cell.text)]
-        return containing[0] if len(containing) == 1 else None
+        cell = self.structure.cell(item.short_id)
+        return cell if cell and cell.table_position else None
 
     def header(self, cell):
-        pos = cell.table_position
-        headers = [item for item in self.cells
-                   if same_image(item, cell) and item.table_position.table_id == pos.table_id
-                   and item.table_position.kind == 'columnHeader'
-                   and item.table_position.column == pos.column and item.table_position.row < pos.row]
-        if not headers:
-            return None
-        nearest = max(item.table_position.row for item in headers)
-        headers = [item for item in headers if item.table_position.row == nearest]
-        if len(headers) != 1:
-            return None
-        header = headers[0]
-        if header.input_needs_review or header.low_confidence_words or header.handwritten:
-            return None
-        return header
+        return self.structure.header(cell.short_id)
 
     def target(self, cell):
         pos = cell.table_position

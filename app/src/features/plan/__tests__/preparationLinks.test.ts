@@ -98,6 +98,7 @@ test('same-plan common instructions appear once per target and manual unlink aff
     originalTargetKeys: ['d:p:a1'], review: { needsReview: false, kind: 'none' as const, label: null, message: null } };
   const view = { planId: 'p', hospital: '검증병원', events: ['a1','a2','a3'].map(id => ({
     id, instructions: id === 'a1' ? [item] : [], reviewCount: 0,
+    dateReview: { needsReview: false }, details: [], times: [],
   })), linkableInstructions: [item], unlinkedInstructions: [], contacts: [], reviewCount: 0,
     outOfScope: false, mixed: false } as unknown as PlanView;
   const second = candidate({ ...target, key: 'd:p:a2' });

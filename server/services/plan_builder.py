@@ -5,7 +5,7 @@ import unicodedata
 
 from ..schemas.visit_plan import VisitPlan
 from .vision import REVIEW_REASONS, EvidenceItem, VisionResult
-from .event_validation import guide_document_type
+from .event_validation import grounded_event_references, guide_document_type
 from .interpretation_validation import (
     EvidenceContext as _Checker, check_field as _check_field, check_time as _check_time,
     check_event, check_contact,
@@ -155,7 +155,9 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
 
         local_to_global = {}
         seen_events = {}
-        raw_events = [] if doc_type in {'preparation_guide', 'care_guide'} else out.get('events') or []
+        raw_events = ([] if doc_type in {'preparation_guide', 'care_guide'} else
+                      [grounded_event_references(result.evidence,event,structure=checker.selections.structure)
+                       for event in out.get('events') or []])
         for event_index, raw_event in enumerate(raw_events):
             event = check_event(checker, raw_event, path=f'events.{event_index}')
             if event is None:

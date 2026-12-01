@@ -17,7 +17,7 @@ class PreparedInstruction:
 
 
 def prepare_instructions(checker, instructions, events):
-    rows = TableInstructions(checker.evidence, events).prepare_all(instructions)
+    rows = TableInstructions(checker.evidence, events, structure=checker.selections.structure).prepare_all(instructions)
     rows = checker.coalesce_instructions(rows, events)
     texts = checker.instruction_texts(rows, events)
     prepared = []

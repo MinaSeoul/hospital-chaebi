@@ -1,7 +1,7 @@
 """Evidence roles for visit context, selected examinations and estimated clocks."""
 import re
 
-from .evidence_text import same_image, selection_supported
+from .evidence_text import EvidenceStructure, same_image, selection_supported
 from .evidence_validation import appointment_temporal_context, dates_in, times_in
 
 
@@ -13,6 +13,30 @@ _ESTIMATE_BEFORE = re.compile(r'(?<![가-힣])(?:약|대략|대강|예상(?:\s*(
 _ESTIMATE_AFTER = re.compile(r'^\s*(?:(?:경|쯤)(?:에)?|정도|전후|예상)(?![가-힣])')
 _CARE_TITLE = re.compile(r'^[가-힣A-Za-z/·ㆍ()\s]*(?:검사|시술|수술|퇴원)\s*후\s*(?:생활\s*)?(?:유의\s*사항|주의\s*사항|안내)\s*$')
 _PREPARATION_TITLE = re.compile(r'(?:검사|시술|수술)\s*(?:전|준비)\s*(?:안내|주의|준비)|예약\s*(?:안내|확인)')
+
+
+def grounded_event_references(evidence, raw, *, structure=None):
+    """Recover an omitted label ID only from the event's own exact source quote."""
+    basis = raw.get('basis_evidence_ids')
+    if (not isinstance(basis,list) or not basis
+            or any(not isinstance(key,str) or key not in evidence for key in basis)):
+        return raw
+    structure = structure or EvidenceStructure(evidence)
+    fields = dict(raw.get('fields') or {})
+    changed = False
+    for name in ('exam_name','department','location'):
+        value = fields.get(name) or {}
+        quote = value.get('raw_text')
+        if value.get('evidence_ids') != [] or not isinstance(quote,str) or not quote.strip():
+            continue
+        matches = [key for key in basis if evidence[key].kind in {'line','table_cell'}
+                   and not evidence[key].input_needs_review
+                   and re.sub(r'\s+','',evidence[key].text) == re.sub(r'\s+','',quote)]
+        if not matches or len({structure.units[key] for key in matches}) != 1:
+            continue
+        fields[name] = {**value,'evidence_ids':[matches[0]]}
+        changed = True
+    return {**raw,'fields':fields} if changed else raw
 
 
 def guide_document_type(output, evidence):
@@ -65,6 +89,39 @@ def context_date_sources(evidence, field):
         return []
     return [anchor for anchor in anchors if any(
         same_image(anchor, item) and _AFTER_VISIT.search(item.text) for item in evidence.values())]
+
+
+def same_visit_date(evidence, event):
+    """Resolve a current-day table row only through its own spanning row label."""
+    if event.get('kind') != 'exam':
+        return None
+    field = (event.get('fields') or {}).get('date') or {}
+    if field.get('review_reason') not in {None, 'incomplete'}:
+        return None
+    names = [evidence[key] for key in ((event.get('fields') or {}).get('exam_name') or {}).get('evidence_ids') or []
+             if key in evidence and evidence[key].bbox and evidence[key].kind in {'line', 'table_cell'}]
+    structure = EvidenceStructure(evidence)
+    def table_id(item):
+        cell = structure.cell(item.short_id)
+        return cell.source_id.rsplit(':cell:', 1)[0] if cell and ':cell:' in cell.source_id else None
+    labels = [item for item in evidence.values() if item.kind == 'table_cell' and item.bbox and not item.input_needs_review
+              and not item.low_confidence_words and not item.handwritten
+              and re.fullmatch(r'(?:진료\s*)?당일\s*검사', item.text.strip())
+              and names and all(same_image(item, name) and table_id(item) is not None and table_id(item) == table_id(name)
+                      and item.bbox[2] <= name.bbox[0]
+                      and item.bbox[1] <= name.bbox[1] < name.bbox[3] <= item.bbox[3] for name in names)]
+    if not labels:
+        return None
+    anchors = [item for item in evidence.values() if not item.input_needs_review and not item.handwritten
+               and not item.low_confidence_words and _CURRENT_DATE.match(item.text.strip())
+               and len(dates_in(item.text)) == 1 and all(same_image(item, label) for label in labels)]
+    dates = set().union(*(dates_in(item.text) for item in anchors))
+    if len(dates) != 1 or (field.get('value') and field['value'] not in dates):
+        return None
+    value = next(iter(dates))
+    anchor = anchors[0]
+    return dict(value=value, raw_text=anchor.text, status='extracted', review_reason=None,
+                evidence_ids=[anchor.short_id, *[label.short_id for label in labels]], selection_ids=[], candidates=[])
 
 
 def context_only_event(evidence, event) -> bool:
@@ -179,5 +236,5 @@ def reservation_clock_context(checker, raw, checked, date_value):
     if not reservation_clock_supported(checker, ids, raw.get('raw_text'), {checked['start']}):
         return set()
     ordered = sorted((checker.evidence[key] for key in ids), key=lambda item: (item.bbox[1], item.bbox[0]))
-    source = checker.selections.comparison_text(raw, '\n'.join(item.text for item in ordered))
+    source = '\n'.join(checker.selections.label_text(item.short_id) for item in ordered)
     return set(ids) if appointment_temporal_context(_clock_text(source), date_value, [checked]) else set()

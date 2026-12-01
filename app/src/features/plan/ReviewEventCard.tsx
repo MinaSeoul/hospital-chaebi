@@ -65,7 +65,7 @@ export function ReviewEventCard({
       <View style={[styles.titleRow, splitTitle(event.title).extra ? styles.titleRowSpaced : null]}>
         <View style={styles.titleCol}>
           {inGroup ? null : (
-            <Text style={[styles.headline, (!event.dateText || !times.length) && styles.incomplete]}>
+            <Text style={[styles.headline, (event.dateReview.needsReview || event.times.some(time => time.review.needsReview)) && styles.incomplete]}>
               {headline || '날짜와 시간을 확인해 주세요'}
             </Text>
           )}
@@ -88,7 +88,7 @@ export function ReviewEventCard({
       </View>
       {(() => {
         const rows = [
-          ...(inGroup && times[0] ? [<IconRow key="time" icon="schedule" tone="sub">{times[0]}</IconRow>] : []),
+          ...(inGroup ? [<IconRow key="time" icon="schedule" tone={event.times.some(time => time.review.needsReview) ? 'caution' : 'sub'}>{times[0] ?? eventTimeLabel(event)}</IconRow>] : []),
           ...(place ? [<IconRow key="place" icon="place" tone="sub">{place}</IconRow>] : []),
           ...sources.map((src) => <IconRow key={src} icon="receipt-long" tone="sub">{src}</IconRow>),
         ];
