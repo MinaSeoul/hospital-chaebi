@@ -1,6 +1,9 @@
 """배포 서버에 직접 요청을 보내 복구 응답(409, 504 calling → 상태 조회)을 확인한다.
 
 서버 주소와 API 키는 app/.env.local 에서 읽는다. 키는 화면이나 기록에 남기지 않는다.
+기기 토큰은 --device-token-file JSON에 생성·재사용한다 (기본 data/probe-device.json).
+다른 기기/서버 기록의 resume는 거절한다. 구형 기록은 --legacy-no-device-token을 명시한다.
+읽기 전용 A/B 접근 검증은 probe_device_access.py, 안내는 docs/device-probes.md 참고.
 이미지는 합성 예시(eval/fixtures/appointment_sample.png)를 기본으로 쓴다.
 Vision 호출 비용이 들고 운영 서버이므로 사용이 적은 시간에 실행한다.
 
@@ -14,6 +17,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import secrets
+import re
 import sys
 import threading
 import time
@@ -22,6 +27,7 @@ import urllib.request
 import uuid
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_IMAGE = ROOT / "eval/fixtures/appointment_sample.png"
@@ -60,32 +66,73 @@ def tag_png(data: bytes, tag: str) -> bytes:
     return out.getvalue()
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def device_identity(path: Path) -> dict[str, str]:
+    """Persist a probe identity separately from logs; never read the app's SecureStore."""
+    try:
+        with path.open('x', encoding='utf-8') as stream:
+            identity = {'token': secrets.token_hex(32), 'scope_id': str(uuid.uuid4())}
+            json.dump(identity, stream)
+    except FileExistsError:
+        try:
+            identity = json.loads(path.read_text(encoding='utf-8'))
+        except (ValueError, OSError):
+            raise ValueError('기기 식별 파일을 읽을 수 없습니다. 기존 파일을 임의 교체하지 마세요.') from None
+    if (not isinstance(identity, dict)
+            or not isinstance(identity.get('token'), str)
+            or not re.fullmatch(r'[A-Za-z0-9_-]{32,128}', identity['token'])
+            or not isinstance(identity.get('scope_id'), str)):
+        raise ValueError('기기 식별 파일 형식이 올바르지 않습니다.')
+    try:
+        uuid.UUID(identity['scope_id'])
+    except ValueError:
+        raise ValueError('기기 식별 파일 형식이 올바르지 않습니다.') from None
+    return identity
+
+
 class Api:
-    def __init__(self, base: str, key: str):
+    def __init__(self, base: str, key: str, device_token: str | None = None):
+        parsed = urlsplit(base)
+        if (parsed.scheme not in ('http', 'https') or not parsed.hostname
+                or parsed.username or parsed.password or parsed.query or parsed.fragment
+                or parsed.path not in ('', '/')
+                or (parsed.scheme == 'http' and parsed.hostname not in ('localhost', '127.0.0.1', '::1'))):
+            raise ValueError('서버 주소는 HTTPS 기본 주소 또는 localhost HTTP여야 합니다.')
+        if device_token is not None and not re.fullmatch(r'[A-Za-z0-9_-]{32,128}', device_token):
+            raise ValueError('기기 확인 정보 형식이 올바르지 않습니다.')
         self.base = base.rstrip("/")
         self.key = key
+        self.device_token = device_token
+        self.opener = urllib.request.build_opener(NoRedirect)
 
     def call(self, method: str, path: str, body: bytes | None = None,
              content_type: str | None = None, timeout: float = 120) -> tuple[int, dict | str, float]:
         headers = {"X-API-Key": self.key, "Accept": "application/json"}
+        if self.device_token is not None:
+            headers['X-Device-Token'] = self.device_token
         if content_type:
             headers["Content-Type"] = content_type
         req = urllib.request.Request(self.base + path, data=body, method=method, headers=headers)
         started = time.perf_counter()
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as res:
+            with self.opener.open(req, timeout=timeout) as res:
                 status, raw = res.status, res.read()
         except urllib.error.HTTPError as err:
             status, raw = err.code, err.read()
         except (urllib.error.URLError, TimeoutError) as err:
             elapsed = time.perf_counter() - started
-            record(method, path, 0, {"client_error": str(err)}, elapsed)
-            return 0, {"client_error": str(err)}, elapsed
+            failure = {'client_error': type(err).__name__}
+            record(method, path, 0, failure, elapsed)
+            return 0, failure, elapsed
         elapsed = time.perf_counter() - started
         try:
             parsed: dict | str = json.loads(raw.decode("utf-8")) if raw else {}
         except ValueError:
-            parsed = raw[:200].decode("utf-8", "replace")
+            parsed = {'body_bytes': len(raw), 'jpeg': raw.startswith(b'\xff\xd8')}
         record(method, path, status, parsed, elapsed)
         return status, parsed, elapsed
 
@@ -110,7 +157,7 @@ class Api:
 def summarize(data: dict | str) -> dict:
     """화면에 보일 핵심만 남긴다. 일정 내용(events 등)은 개수만 센다."""
     if not isinstance(data, dict):
-        return {"body": data}
+        return {"body_type": type(data).__name__}
     out = {k: data[k] for k in ("client_error", "error_code", "message", "document_id", "processing_status",
                                 "state", "retryable", "result_id", "requires_reconciliation") if k in data}
     if isinstance(data.get("detail"), dict):
@@ -119,7 +166,9 @@ def summarize(data: dict | str) -> dict:
     if "events" in data:
         out["events"] = len(data.get("events") or [])
         out["instructions"] = len(data.get("instructions") or [])
-        out["hospital"] = (data.get("document") or {}).get("hospital")
+    for name in ('body_bytes', 'jpeg'):
+        if name in data:
+            out[name] = data[name]
     return out
 
 
@@ -279,6 +328,10 @@ def cmd_resume(api: Api, args) -> None:
     logs = [args.source] if args.source else sorted(args.log_dir.glob("*.json"), reverse=True)
     for path in logs:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if data.get('device_scope') != SAVE.get('device_scope') or data.get('base_url') != api.base:
+            if args.source:
+                sys.exit('기기 식별 또는 서버가 다른 기록은 재개할 수 없습니다. 구형 무토큰 기록은 --legacy-no-device-token으로만 확인하세요.')
+            continue
         ids = [e["document_id"] for e in data.get("log", [])
                if e.get("request") == "POST /api/documents" and e.get("status") == 200 and e.get("document_id")]
         failed = [e for e in data.get("log", []) if e.get("request") == "POST /api/plans"
@@ -309,6 +362,11 @@ def main() -> int:
     parser.add_argument("--env", type=Path, default=ROOT / "app/.env.local")
     parser.add_argument("--base-url", help="기본값: .env.local 의 EXPO_PUBLIC_API_BASE_URL")
     parser.add_argument("--api-key", help="기본값: .env.local 의 EXPO_PUBLIC_API_KEY (로컬 서버는 키 파일이 없으면 local-test)")
+    identity_group = parser.add_mutually_exclusive_group()
+    identity_group.add_argument('--device-token-file', type=Path, default=ROOT / 'data/probe-device.json',
+                                help='검증 기기 식별 JSON. 없으면 생성, 이후 같은 파일 재사용 (기본 data/probe-device.json)')
+    identity_group.add_argument('--legacy-no-device-token', action='store_true',
+                                help='구형 무토큰 요청만 명시적으로 검증. 필수 설정 서버에서는 401 예상')
     parser.add_argument("--image", type=Path, default=DEFAULT_IMAGE)
     parser.add_argument("--count", type=int, help="업로드할 문서 수 (basic 1, in-progress 2, timeout 10)")
     parser.add_argument("--pages", type=int, help="문서 하나에 넣을 장 수 (timeout 4, unreadable 10, 나머지 1)")
@@ -339,9 +397,19 @@ def main() -> int:
         parser.error(f"{args.env} 에서 서버 주소나 API 키를 찾지 못했어요.")
     if args.scenario not in ("health", "resume") and not args.image.exists():
         parser.error(f"이미지가 없어요: {args.image}")
-    SAVE.update(args=args, base=base)
+    identity = None
+    if args.scenario != 'health' and not args.legacy_no_device_token:
+        args.device_token_file.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            identity = device_identity(args.device_token_file)
+        except (ValueError, OSError):
+            parser.error('기기 식별 파일을 사용할 수 없습니다. 파일 형식·권한을 확인하세요.')
+    try:
+        api = Api(base, key, identity['token'] if identity else None)
+    except ValueError as error:
+        parser.error(str(error))
+    SAVE.update(args=args, base=api.base, device_scope=identity['scope_id'] if identity else None)
     print(f"서버: {base}\n시나리오: {args.scenario}")
-    api = Api(base, key)
     if args.scenario == "health":
         api.call("GET", "/health")
     else:
@@ -359,7 +427,7 @@ def save_log() -> None:
     args = SAVE["args"]
     args.log_dir.mkdir(parents=True, exist_ok=True)
     out = args.log_dir / f"{datetime.now():%Y%m%d-%H%M%S}-{args.scenario}.json"
-    out.write_text(json.dumps({"base_url": SAVE["base"], "scenario": args.scenario, "run_id": RUN_ID, "log": LOG},
+    out.write_text(json.dumps({"base_url": SAVE["base"], "device_scope": SAVE.get('device_scope'), "scenario": args.scenario, "run_id": RUN_ID, "log": LOG},
                               ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"기록 저장: {out.relative_to(ROOT) if out.is_relative_to(ROOT) else out}")
 
