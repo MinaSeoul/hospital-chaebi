@@ -4,7 +4,7 @@ import re
 import unicodedata
 
 from ..schemas.visit_plan import VisitPlan
-from .vision import EvidenceItem, VisionResult
+from .vision import EvidenceItem, VisionResult, REVIEW_REASONS
 from .event_validation import guide_document_type
 from .interpretation_validation import (
     EvidenceContext as _Checker, check_field as _check_field, check_time as _check_time,
@@ -13,6 +13,7 @@ from .interpretation_validation import (
 from .instruction_review import check_instruction
 from .instruction_linking import link_preparations
 from .validation_result import ValidationReport
+from .event_merge import merge_contacts, merge_events
 
 SCHEMA_VERSION = '1.0'
 HOSPITAL_MERGE_POLICY = 'same-hospital-1'
@@ -23,8 +24,9 @@ class HospitalMergeError(ValueError):
         'hospital_unconfirmed': '병원이 같은지 확인할 수 없어요. 안내문을 한 장씩 보내 주세요.',
     }
 
-    def __init__(self, code):
+    def __init__(self, code, checks=None):
         self.code = code
+        self.checks = checks or []
         super().__init__(self.MESSAGES[code])
 
 
@@ -86,19 +88,35 @@ def _sort_key(event: dict) -> tuple[str, str]:
 def validate_hospital_merge(results: list[VisionResult]) -> None:
     if len(results) <= 1:
         return  # single-document behavior, including unknown hospital, is unchanged
-    keys = []
-    for result in results:
+    keys, checks = [], []
+    for position, result in enumerate(results, 1):
+        raw = result.output.get('hospital') or {}
         checker = _Checker(result.evidence, result.output.get('mark_roles'),
                            selections=result.output.get('selections'), image_pages=result.image_pages)
-        checked = _check_field(checker, result.output.get('hospital') or {}, 'hospital')
+        checked = _check_field(checker, raw, 'hospital')
         key = None
         if checked and checked[0] and not checked[1]['needs_review']:
             key = _hospital_key(checked[0])
         keys.append(key)
+        reason = 'missing' if checked is None else 'invalid_hospital_name'
+        if key is not None:
+            reason = 'confirmed'
+        elif checked and checked[1]['needs_review']:
+            review_reason = checked[1].get('review_reason')
+            reason = review_reason if review_reason in REVIEW_REASONS else 'review_required'
+        ids = checker.ids(raw.get('evidence_ids'))
+        status = raw.get('status')
+        # Only fixed codes, booleans and counts: never names, values, quotes,
+        # evidence IDs, candidate contents or model-provided free text.
+        checks.append({'position': position, 'reason': reason,
+            'model_status': status if status in {'extracted', 'needs_review', 'absent'} else 'unknown',
+            'evidence_count': len(ids),
+            'invalid_evidence_refs': not ids or any(i not in result.evidence for i in raw.get('evidence_ids') or []),
+            'input_review': any(result.evidence[i].input_needs_review for i in ids)})
     if len({key for key in keys if key is not None}) > 1:
-        raise HospitalMergeError('hospital_mismatch')
+        raise HospitalMergeError('hospital_mismatch', checks)
     if any(key is None for key in keys):
-        raise HospitalMergeError('hospital_unconfirmed')
+        raise HospitalMergeError('hospital_unconfirmed', checks)
 
 
 def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int],
@@ -109,6 +127,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
     registry = _EvidenceRegistry()
     events, instructions, contacts, doc_types = [], [], [], []
     hospital = None
+    event_docs: dict[str, int] = {}
     page_offset = 0
     pending_links = []
 
@@ -145,6 +164,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
             global_id = f'a{len(events) + 1}'
             if isinstance(raw_event.get('event_id'), str):
                 local_to_global[raw_event['event_id']] = global_id
+            event_docs[global_id] = index
             events.append(dict(event_id=global_id, **event))
 
         raw_instructions = checker.coalesce_instructions(out.get('instructions') or [], out.get('events') or [])
@@ -175,6 +195,8 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
             if diagnostics is not None:
                 diagnostics.linked(results[index].document_id, path, linked)
 
+    events, instructions = merge_events(events, instructions, event_docs)
+    contacts = merge_contacts(contacts)
     events.sort(key=_sort_key)
     in_scope = sorted({t for t in doc_types if t in {
         'clinic_appointment', 'exam_appointment', 'preparation_guide', 'care_guide'}})

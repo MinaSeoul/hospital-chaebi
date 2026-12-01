@@ -1,6 +1,8 @@
 import { File, Paths } from 'expo-file-system';
 import { fetch } from 'expo/fetch';
 import { RequestTimeoutError, withTimeout } from '../utils/withTimeout';
+import { deviceRequestHeaders } from './deviceToken';
+import { DeviceTokenError } from './deviceTokenCore';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? '';
 const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
@@ -24,10 +26,11 @@ export async function fetchSpeechFile(text: string, rate: TtsRate, voice: TtsVoi
     if (!SERVER_TTS_ENABLED) throw new TtsUnavailableError('server_not_set', true);
     let bytes: ArrayBuffer;
     try {
+        const deviceHeaders = await deviceRequestHeaders();
         bytes = await withTimeout(async (signal) => {
             const res = await fetch(`${API_BASE_URL}/api/speech/tts`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-API-Key': API_KEY },
+                headers: { 'Content-Type': 'application/json', 'X-API-Key': API_KEY, ...deviceHeaders },
                 body: JSON.stringify({ text, rate, voice }),
                 signal,
             });
@@ -40,6 +43,7 @@ export async function fetchSpeechFile(text: string, rate: TtsRate, voice: TtsVoi
         }, TTS_TIMEOUT_MS);
     } catch (error) {
         if (error instanceof TtsUnavailableError) throw error;
+        if (error instanceof DeviceTokenError) throw new TtsUnavailableError(error.code, true);
         throw new TtsUnavailableError(error instanceof RequestTimeoutError ? 'timeout' : 'network', false);
     }
     const file = new File(Paths.cache, `tts-${Date.now()}-${fileSeq++}.mp3`);

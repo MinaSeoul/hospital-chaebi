@@ -1,0 +1,41 @@
+{
+  "rules": [
+    {
+      "enabled": true,
+      "name": "uploads-tagged-payload-31d",
+      "type": "Lifecycle",
+      "definition": {
+        "filters": {
+          "blobTypes": ["blockBlob"],
+          "prefixMatch": ["uploads/"],
+          "blobIndexMatch": [
+            {"name": "retention_class", "op": "==", "value": "payload_7d"}
+          ]
+        },
+        "actions": {
+          "baseBlob": {"delete": {"daysAfterModificationGreaterThan": 31}}
+        }
+      }
+    },
+    {
+      "enabled": true,
+      "name": "untagged-payload-paths-31d",
+      "type": "Lifecycle",
+      "definition": {
+        "filters": {
+          "blobTypes": ["blockBlob"],
+          "prefixMatch": [
+            "uploads/page-checkpoints/",
+            "uploads/staged-results/",
+            "results/plans/",
+            "results/staged-results/",
+            "results/vision-results/"
+          ]
+        },
+        "actions": {
+          "baseBlob": {"delete": {"daysAfterModificationGreaterThan": 31}}
+        }
+      }
+    }
+  ]
+}

@@ -398,6 +398,10 @@ class CreatePlanApiTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.headers = {'X-API-Key': self.key}
+        # Router-only tests stub storage boundaries; device authorization is
+        # exercised with real in-memory storage in test_device_access.py.
+        self.enterContext(patch('server.routers.plans.check_document_access'))
+        self.enterContext(patch('server.routers.plans.check_plan_access'))
         self.enterContext(patch('server.routers.plans.claim_plan_request', return_value=UnitClaim(
             '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d')))
 

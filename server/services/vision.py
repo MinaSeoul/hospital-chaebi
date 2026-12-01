@@ -8,8 +8,10 @@
 import base64
 import json
 import logging
+import math
 import os
 import time
+from email.utils import parsedate_to_datetime
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -51,9 +53,32 @@ class VisionNotConfigured(RuntimeError):
 class VisionFailed(RuntimeError):
     """해석 실패. retryable이면 일시적인 실패(시간 초과·연결 오류·요청 몰림·서버 오류)라 다시 부를 수 있다.
     응답 형식 오류·잘린 응답·입력 없음처럼 다시 불러도 같을 실패는 retryable=False."""
-    def __init__(self, message: str = '', retryable: bool = False):
+    def __init__(self, message: str = '', retryable: bool = False, retry_after_seconds: int = 0):
         super().__init__(message)
         self.retryable = retryable
+        self.retry_after_seconds = retry_after_seconds
+
+
+def rate_limit_delay(headers) -> int:
+    """Keep only a bounded duration, never provider headers or credentials."""
+    headers = headers or {}
+    for name, divisor in [('retry-after-ms', 1000), ('x-ms-retry-after-ms', 1000), ('retry-after', 1)]:
+        value = headers.get(name)
+        if value is None:
+            continue
+        try:
+            seconds = float(value) / divisor
+            if math.isfinite(seconds) and seconds >= 0:
+                return max(1, min(86400, math.ceil(seconds)))
+        except (ValueError, TypeError, OverflowError):
+            pass
+    try:
+        seconds = parsedate_to_datetime(headers.get('retry-after')).timestamp() - time.time()
+        if math.isfinite(seconds) and seconds >= 0:
+            return max(1, min(86400, math.ceil(seconds)))
+    except (ValueError, TypeError, AttributeError, OverflowError, OSError):
+        pass
+    return 60
 
 
 @dataclass
@@ -466,7 +491,8 @@ def interpret_document(document: DocumentInput, client: OpenAI | None = None) ->
         logger.warning('Vision call failed document_id=%s error=%s status=%s',
                        document.document_id, type(exc).__name__, status)
         transient = isinstance(exc, APIConnectionError) or status == 429 or (isinstance(status, int) and status >= 500)
-        raise VisionFailed(type(exc).__name__, retryable=transient) from exc
+        delay = rate_limit_delay(getattr(getattr(exc, 'response', None), 'headers', None)) if status == 429 else 0
+        raise VisionFailed(type(exc).__name__, retryable=transient, retry_after_seconds=delay) from exc
     elapsed = time.perf_counter() - started
 
     choice = response.choices[0]

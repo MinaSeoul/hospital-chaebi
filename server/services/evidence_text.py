@@ -346,6 +346,11 @@ def _name_source_groups(evidence: dict[str, 'EvidenceItem'], ids: list[str]):
             chain.append(current.text)
             keys.add(current.short_id)
             groups.append((frozenset(keys), '\n'.join(chain)))
+    for cell in cells:
+        covered = frozenset(line.short_id for line in lines if _covered(line, cell))
+        inside = frozenset(line.short_id for line in all_lines if _box(line) and _covered(line, cell))
+        if len(covered) >= 2 and covered == inside and not cell.input_needs_review:
+            groups.append((covered, cell.text))
     return groups
 
 
