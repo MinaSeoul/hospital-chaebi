@@ -9,6 +9,9 @@ on:
       - 'requirements.txt'
       - 'tools/package_api.py'
       - 'tools/run_offline_checks.py'
+      - 'tools/probe_recovery.py'
+      - 'tools/probe_device_access.py'
+      - 'tools/test_probe_devices.py'
       - '.github/workflows/**'
 
 permissions:
@@ -33,5 +36,7 @@ jobs:
           python -m pip check
       - name: Test sources without Azure access
         run: python -B tools/run_offline_checks.py
+      - name: Test device probe credentials and ownership checks
+        run: python -B -m unittest tools.test_probe_devices -v
       - name: Verify extracted runtime ZIP
         run: python -B tools/package_api.py --output "${{ runner.temp }}/hospitalchaebi-api.zip"

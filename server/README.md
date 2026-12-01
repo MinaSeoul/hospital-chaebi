@@ -1,5 +1,18 @@
 # 병원채비 서버 API
 
+## 구현·배포 상태
+
+문서 업로드·OCR·Vision·원문 검증·예약 통합·부분 실패 복구, 기기별 접근 제어와 음성 API를 제공한다. STT는 서버 API만 구현했으며 앱 녹음·질문 답변은 미연결이다. Custom Neural 실제 학습·호출도 별도 작업이다.
+
+쉬운 설명 생성 API와 앱 전환은 구현되어 있다. 실행에는 `AZURE_OPENAI_PLAIN_DEPLOYMENT` 설정이 필요하며, 생성 실패 시 원문을 유지한다. 실제 배포·호출 기록과 로컬 실기기 검증은 구분한다.
+
+- 배포 SHA·접근 권한 확인: [12/1 통합 후보 기록](../docs/releases/2026-12-01-integration-candidate.md).
+- 연결 중단 복구·30일 논리 만료·복원: [12/2 검증 기록](../docs/releases/2026-12-02-recovery-and-evaluation.md).
+- 기기 토큰·소유권 검증 실행: [검증 도구 안내](../docs/device-probes.md).
+- 앱 검증 범위와 남은 항목: [구현·테스트 인계서](../docs/waterfall/04-구현/구현-테스트-인계서.md).
+
+30일 조회 만료와 Blob 물리 삭제는 별개다. 수명 주기 규칙·소프트 삭제 설정 확인을 실제 자동 삭제 완료로 간주하지 않는다.
+
 저장소 루트에서 실행한다. 배포 환경은 Linux / Python 3.11이다.
 
 ```powershell
@@ -12,7 +25,7 @@ $env:CORS_ORIGINS = 'http://localhost:8081'
 ```
 
 `/health`는 인증 없이 `{"status":"ok"}`를 반환합니다.
-`/api/plans/EX_NORMAL_001`은 `X-API-Key` 헤더가 필요합니다.
+`/api/*`는 `X-API-Key`가 필요하고 앱은 `X-Device-Token`도 보냅니다. `REQUIRE_DEVICE_TOKEN=true`이면 토큰 필수이며 구형 무소유 예시도 차단됩니다. 기본 false에서 `/api/plans/EX_NORMAL_001`은 API 키로 조회할 수 있습니다.
 키가 없거나 틀리면 401, 결과 ID가 없으면 404, 서버 키 미설정·예시 파일 로드/검증 실패는 500입니다.
 오류 본문은 `error_code`, `message`, `detail`로 구성됩니다.
 
@@ -30,7 +43,7 @@ $env:CORS_ORIGINS = 'http://localhost:8081'
 기본 주소 끝에 `/api`를 붙이지 않습니다. 실기기에서는 PC에 접근 가능한 주소를 사용합니다.
 
 ```dotenv
-EXPO_PUBLIC_API_BASE_URL=https://hospitalchaebi-api.azurewebsites.net
+EXPO_PUBLIC_API_BASE_URL=https://hospitalchaebi-api-e7d0g9e4g2g7fjh8.koreacentral-01.azurewebsites.net
 EXPO_PUBLIC_API_KEY=<API_KEY와 동일한 값>
 EXPO_PUBLIC_USE_MOCK=false
 ```
@@ -130,14 +143,14 @@ App Service 환경변수:
 예시 JSON은 기존 `schema/examples/` 파일을 그대로 포함합니다. 실행 경로를 `/home/site/wwwroot`로 고정하지 않습니다.
 `server/`만 단독 배포하면 예시 JSON이 누락되므로 위 구조를 유지해야 합니다.
 배포 패키지에 `.venv/`, `.git/`, 실제 키를 담은 `.env` 파일은 포함하지 않습니다.
-`/health`와 기존 예시 GET은 Azure 서비스 설정 없이 동작합니다. 실제 문서·계획 API는 아래 환경변수가 필요합니다. Speech 설정과 실행은 [OCR·STT 실행 방법](../eval/README.md)을 참고합니다.
+`/health`와 기존 예시 GET은 Azure 서비스 설정 없이 동작합니다(예시 조회의 토큰 정책은 위 설명 참고). 실제 문서·계획 API는 아래 환경변수가 필요합니다. Speech 서버 모듈도 현재 배포 패키지에 포함됩니다. TTS/STT 환경 설정·의존성은 [OCR·STT 실행 방법](../eval/README.md)을 참고합니다.
 
 ## GitHub Actions 배포
 
 `.github/workflows/deploy-api.yml`은 `main`에 서버·예시 JSON·의존성·워크플로 변경이 push되거나 `main`에서 수동 실행되면 기존 웹앱에 배포합니다.
 워크플로를 반영한 push부터 자동 실행될 수 있으므로 반영 전에 검토합니다.
 
-Ubuntu / Python 3.11에서 의존성을 설치하고 API 테스트를 실행한 후, `tools/package_api.py`의 명시적 목록에 있는 런타임 파일만 ZIP으로 만듭니다.
+Ubuntu / Python 3.11에서 의존성을 설치하고 API 테스트를 실행한 후, `tools/package_api.py`의 `RUNTIME_FILES` 명시적 목록만 ZIP으로 만듭니다. 파일 수는 패키지 검증 결과를 따릅니다.
 ZIP을 별도 폴더에 풀어 원본 바이트 일치, requirements 상대 참조, 모듈 import, 예시 조회와 전체 오프라인 파이프라인을 검증하며, 실패하면 Azure 로그인·배포로 진행하지 않습니다.
 모바일 `app/`, 환경변수 파일, 가상환경, 캐시, 테스트, 문서는 ZIP에 포함하지 않습니다.
 새 런타임 모듈이 생기면 `tools/package_api.py`의 `RUNTIME_FILES`도 갱신해야 합니다.
@@ -159,6 +172,7 @@ Python 3.11 환경에서 저장소 루트 기준으로 실행합니다. 실제 A
 python -m pip install -r requirements.txt -r server/requirements-dev.txt
 python -m pip check
 python -B tools/run_offline_checks.py
+python -B -m unittest tools.test_probe_devices -v
 python -B tools/package_api.py --output data/build/hospitalchaebi-api.zip
 ```
 
@@ -343,7 +357,7 @@ Vision 동시성 2개 제한은 프로세스 단위입니다. 여러 인스턴�
 - `untagged-payload-paths-31d`: `uploads/page-checkpoints/`, `uploads/staged-results/`, `results/plans/`, `results/staged-results/`, `results/vision-results/`의 현재 block blob을 같은 조건으로 삭제합니다.
 - `save_page_checkpoint()`는 신규 OCR 체크포인트에 보관 태그를 붙입니다. 과거 체크포인트는 이번 dry-run 대상이 아니므로 태그 누락 가능성에 대비해 경로 규칙에도 명시했습니다.
 - `operations/`, `analysis-history/`, `result-index/`, `requests/`는 현재 코드에서 보관 태그를 붙이지 않으며 경로 규칙에도 포함하지 않습니다. 향후 코드나 수동 작업으로 이 경로에 보관 태그를 붙이면 안 됩니다.
-- 실제 Azure 파일의 태그·종류 전체 확인, 스냅샷·이전 버전 보관 여부, 적용 후 정리와 복구 기록 보존 확인은 남아 있습니다.
+- 31일 조건·정책 파일을 코드와 대조했습니다. 별도의 팀원 승인 기록은 없습니다. 실제 Azure 파일의 태그·종류 전체 확인, 스냅샷·이전 버전 보관 여부, 적용 후 정리와 복구 기록 보존 확인은 남아 있습니다.
 - 규칙 적용일: 2026-11-30 (사용자 제공 포털 화면 기준). 소프트 삭제 보존 중인 데이터까지 31일에 영구 삭제된다는 의미는 아닙니다.
 
 ### 기기 토큰과 소유권
@@ -354,7 +368,7 @@ Vision 동시성 2개 제한은 프로세스 단위입니다. 여러 인스턴�
 - 소유권은 `uploads` 또는 `results`의 `result-index/device-owners/{ocr|plan}/{result_id}.json`에 최초 생성 후 변경 불가로 저장합니다. 공개 DocumentEvidence·VisitPlan·작업 상태 응답과 Vision 입력에는 토큰·해시를 추가하지 않습니다. 이 메타데이터는 보관 태그를 붙이지 않으며, 수명 주기 삭제 대상에서 제외합니다.
 - 토큰이 있는 결과는 설정이 꺼져 있어도 다른 기기·무토큰 요청에 404를 반환합니다. 문서·계획·이미지는 `not_found`, 작업 조회는 기존 계약의 `operation_not_found`를 쓰며 각 경로에서 실제 없음과 동일한 응답으로 숨깁니다. 만료 여부를 응답하기 전에 소유권을 검사합니다.
 - `POST /api/plans`는 모든 문서의 소유권을 확인한 뒤 기존 계획 재사용·작업 선점·Vision 호출을 수행합니다. 토큰 요청에 소유권 없는 구형 문서를 섞는 것도 404입니다. 기존 계획 ID·Vision 캐시 키 계산식은 유지하며, 토큰별 문서 ID에서 분리됩니다.
-- `REQUIRE_DEVICE_TOKEN=true`이면 `/api/*`의 무토큰 요청은 401, 형식 오류는 설정과 무관하게 400입니다. 소유권 없는 구형 결과는 유효한 토큰을 보내도 404가 됩니다. 이 전환 정책은 운영 확정 전이며 **설정을 켜지 않습니다.** `/health`는 계속 인증 없이 조회합니다.
+- `REQUIRE_DEVICE_TOKEN=true`이면 `/api/*`의 무토큰 요청은 401, 형식 오류는 설정과 무관하게 400입니다. 소유권 없는 구형 결과는 유효한 토큰을 보내도 404가 됩니다. 12/1 배포 서버의 필수 설정 적용·접근 검증 기록은 [통합 후보 기록](../docs/releases/2026-12-01-integration-candidate.md)을 따릅니다. 코드 기본값 false와 배포 설정을 구분합니다. `/health`는 계속 인증 없이 조회합니다.
 - 이미지 API는 소유권·30일 논리 만료를 확인하고 해당 문서에 등록된 JPEG만 반환합니다. 앱의 로컬 사진 우선 조회와 서버 대체 조회는 위 ‘근거 이미지 조회’를 따릅니다.
 - CORS 허용 헤더에 `X-Device-Token`을 포함합니다. 준비 안내 비교 API도 계획의 소유권과 만료를 확인한 뒤 실행합니다.
 - 적용 순서: 서버(설정 꺼짐) → 앱 개발 빌드 → 실제 기기 검증 → 구형 결과 정책 합의 → 설정 켜기. 통합 코드 검증과 운영 설정 변경은 별개입니다.
@@ -364,7 +378,7 @@ Vision 동시성 2개 제한은 프로세스 단위입니다. 여러 인스턴�
 - `app/src/api/deviceToken.ts`는 `expo-crypto` 난수 32바이트를 64자리 토큰으로 만들고 `expo-secure-store`에 보관합니다. 복구 기록에는 토큰 대신 별도 난수 식별자만 저장합니다. iOS는 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, Android는 백업 제외 설정을 사용합니다. iOS 재설치 시 저장값이 유지될 수도 있으므로 재설치를 토큰 삭제로 단정하지 않습니다.
 - 문서 업로드·조회, 일정 생성·조회, 준비 안내 비교, 작업 조회, 원문 이미지와 서버 TTS 요청은 공통 기기 헤더를 사용합니다. 토큰 저장 완료 전에는 전송하지 않고, 저장 오류 시 무토큰으로 재전송하지 않습니다. 서버 TTS의 저장 오류는 기존 기기 음성 대체 흐름으로 처리합니다.
 - 새 요청은 기기 식별자를 복구 기록에 고정합니다. 앱 재시작 후 토큰이 없어져 다른 식별자가 생겼으면 이전 요청의 전송·폴링을 중단하고 재등록 안내를 표시합니다. 저장 데이터가 손상되면 임의 교체하지 않고 저장 오류로 중단합니다. 토큰·해시는 로그에 쓰지 않습니다.
-- 토큰 도입 전 복구 기록은 임시로 무토큰을 유지합니다. 401·404가 오면 재등록 안내 후 중단하며 새 토큰으로 문서를 재귀속시키지 않습니다. `app/src/api/deviceTokenPolicy.ts`의 `allowLegacyRecovery`와 오류 문구를 회신 후 조정합니다. 서버 `REQUIRE_DEVICE_TOKEN=false`는 유지합니다.
+- 토큰 도입 전 복구 기록은 `app/src/api/deviceTokenPolicy.ts`의 `allowLegacyRecovery`에 따라 무토큰으로 시도합니다. 필수 설정 서버에서 401·404가 오면 재등록 안내 후 중단하며 새 토큰으로 문서를 재귀속시키지 않습니다. 이 앱 설정은 서버의 토큰 필수 설정을 해제하지 않습니다.
 - 웹은 개발 모드에서만 `localStorage`를 사용합니다. 운영 웹에서는 보안 저장소 대신 이 방식을 사용하지 않으며 요청을 중단합니다. 모바일 수용 검증을 웹 결과로 대체하지 않습니다.
 - 네이티브 의존성 두 개가 추가되어 앱 개발 빌드를 다시 만들어야 합니다. 기존 빌드에 Metro 재시작만으로 적용할 수 없습니다. 코드 테스트 통과와 별도로 같은 기기 재시작·재전송·복구, 다른 기기 조회 거절, 저장 정보 손실, 구형 복구, 이미지 화면과 음성 통신을 실제 기기에서 확인해야 합니다. Azure 설정 변경과 실제 API 호출은 이번 앱 작업에서 수행하지 않았습니다.
 - 자동 검사와 실기기 수용 검증 기록은 [TC-NF-004](../docs/waterfall/05-테스트/테스트케이스.md)에서 관리합니다.
