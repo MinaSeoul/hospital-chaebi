@@ -6,6 +6,8 @@ import { IconRow } from '../../components/Blocks';
 import { Icon } from '../../components/Icon';
 import { colors, radius, shadow, spacing, typo } from '../../theme';
 import { useChecklist } from '../checklist/checklistStore';
+import { tidyText } from './tidyText';
+import { splitTitle } from './titleParts';
 import type { EventView } from './viewModel';
 import { isChecklistTask } from './instructionAttention';
 import { eventTimeLabel } from './eventDisplay';
@@ -19,6 +21,7 @@ export function EventCard({
   order,
   sources = [],
   onReview,
+  inGroup = false,
 }: {
   planId: string;
   event: EventView;
@@ -26,9 +29,10 @@ export function EventCard({
   hospital?: string | null;
   /** 같은 날 여러 일정이면 ‘N번째 순서’ */
   order?: number;
-  /** ‘안내문 1 · 1장째’ */
+  /** ‘안내문 1 · 1번 사진’ */
   sources?: string[];
   onReview?: () => void;
+  inGroup?: boolean;
 }) {
   const { isDone } = useChecklist(planId, `d:${planId}:${event.id}`, event.instructions.filter(i => i.originalTargetKeys?.length === 1 && i.originalTargetKeys[0] === `d:${planId}:${event.id}`).map(i => i.id));
   const tasks = event.instructions.filter(isChecklistTask);
@@ -36,8 +40,8 @@ export function EventCard({
   const done = tasks.filter((i) => isDone(i.id)).length;
 
   const times = event.times.map((t) => t.text).filter((t): t is string => !!t);
-  const headline = [event.dateText ?? '날짜 확인 필요', times[0] ?? eventTimeLabel(event)].join(' ');
-  const incomplete = !event.dateText || event.times.some(time => time.review.needsReview);
+  const headline = inGroup ? times[0] ?? null : [event.dateText, times[0]].filter(Boolean).join(' ');
+  const incomplete = (!inGroup && !event.dateText) || times.length === 0;
   const place = event.details.find((d) => d.label === '장소')?.text ?? null;
   const others = event.details.filter((d) => d.label !== '장소' && d.text).map((d) => d.text).join(' · ');
   const important = event.instructions.find((i) => i.important);
@@ -52,17 +56,24 @@ export function EventCard({
       accessibilityRole="button"
       accessibilityLabel={a11y}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.card, inGroup && styles.inGroup, pressed && styles.pressed]}
     >
       <View style={styles.top}>
         {order ? <Badge label={`${order}번째 순서`} tone="neutral" /> : <Text style={styles.hospital}>{hospital ?? event.kindLabel}</Text>}
         {event.reviewCount > 0 ? <ReviewBadge count={event.reviewCount} onPress={onReview} /> : null}
       </View>
 
-      <Text style={[styles.headline, incomplete && styles.incomplete]}>
-        {headline || '날짜와 시간을 확인해 주세요'}
-      </Text>
-      {event.title !== event.kindLabel || !order ? <Text style={styles.title}>{event.title}</Text> : null}
+      {inGroup && !headline ? null : (
+        <Text style={[styles.headline, inGroup && styles.headlineGroup, !inGroup && incomplete && styles.incomplete]}>
+          {headline || '날짜와 시간을 확인해 주세요'}
+        </Text>
+      )}
+      {event.title !== event.kindLabel || !order ? (
+        <View style={styles.titleBox}>
+          <Text style={[styles.title, inGroup && styles.titleGroup]}>{splitTitle(event.title).main}</Text>
+          {splitTitle(event.title).extra ? <Text style={styles.titleExtra}>{splitTitle(event.title).extra}</Text> : null}
+        </View>
+      ) : null}
 
       <View style={styles.rows}>
         {times.length > 1 ? event.times.slice(1).map((t, i) => (
@@ -75,7 +86,7 @@ export function EventCard({
       {important ? (
         <View style={styles.important}>
           <Icon name="no-meals" size={22} color={colors.caution} />
-          <Text style={styles.importantText}>{important.text}</Text>
+          <Text style={styles.importantText}>{tidyText(important.text)}</Text>
         </View>
       ) : null}
 
@@ -96,12 +107,17 @@ export function EventCard({
 
 const styles = StyleSheet.create({
   card: { gap: 6, padding: 20, borderRadius: 20, backgroundColor: colors.card, ...shadow.card },
+  inGroup: { borderRadius: 0, shadowOpacity: 0, elevation: 0, backgroundColor: 'transparent' },
   pressed: { opacity: 0.92 },
   top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs },
   hospital: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.success },
   headline: { fontSize: 24, lineHeight: 34, fontWeight: '700', color: colors.text },
   incomplete: { color: colors.caution },
   title: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '600', color: colors.text },
+  titleBox: { gap: 2 },
+  titleExtra: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
+  titleGroup: { fontSize: 22, lineHeight: 31, fontWeight: '800' },
+  headlineGroup: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.primary },
   rows: { gap: 4 },
   important: {
     flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs, marginTop: 4,

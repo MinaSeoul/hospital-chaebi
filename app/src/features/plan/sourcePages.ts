@@ -9,7 +9,7 @@ export function eventSourcePages(plan: VisitPlan, event: VisitEvent): string[] {
     const match = /^(.+)_p(\d+)$/i.exec(page.masked_image_id);
     if (match && !documents.has(match[1])) documents.set(match[1], documents.size + 1);
     if (pageNumbers.has(page.number)) labels.push(match
-      ? `안내문 ${documents.get(match[1])} · ${Number(match[2])}장째` : `원문 사진 ${page.number}장째`);
+      ? `안내문 ${documents.get(match[1])} · ${page.number}번 사진` : `${page.number}번 사진`);
   }
   return labels;
 }

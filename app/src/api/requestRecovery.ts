@@ -110,7 +110,7 @@ export function recoveryMessage(code: string, state?: OperationState | null) {
   if (isCredentialRecoveryError(code))
     return new DeviceTokenError(code as 'device_token_lost' | 'legacy_recovery_disabled' | 'legacy_recovery_unavailable').message;
   if (code === 'hospital_mismatch') return '병원별로 나누어 올려 주세요.';
-  if (code === 'hospital_unconfirmed') return '안내문을 한 장씩 따로 올려 주세요.';
+  if (code === 'hospital_unconfirmed') return "같은 안내문의 다음 장이면 묶어서 올리고, 다른 안내문이면 한 장씩 올려 주세요.";
   if (code === 'analysis_expired' || code === 'analysis_result_missing' || state === 'expired')
     return '보관 기간이 지나 결과를 볼 수 없어요. 다시 촬영해 주세요.';
   if (code === 'analysis_outcome_unknown' || code === 'legacy_analysis_outcome_unknown' || state === 'uncertain')

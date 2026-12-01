@@ -18,11 +18,11 @@ import { Notice } from '../../../components/Notice';
 import { PageTitle } from '../../../components/PageTitle';
 import { Screen } from '../../../components/Screen';
 import { ContactsCard } from '../../../features/plan/ContactsCard';
-import { EventCard } from '../../../features/plan/EventCard';
-import { BloodTestCard } from '../../../features/plan/BloodTestCard';
+import { DayGroup } from '../../../features/plan/DayGroup';
 import { displayGroups } from '../../../features/plan/eventDisplay';
+import { groupByDay } from '../../../features/plan/dayGroups';
 import { PlanLoadState } from '../../../features/plan/PlanLoadState';
-import { ReviewEventCard } from '../../../features/plan/ReviewEventCard';
+import { ReviewDayGroup } from '../../../features/plan/ReviewDayGroup';
 import { usePlanView } from '../../../features/plan/usePlanView';
 import { ddayText, formatTime } from '../../../features/plan/viewModel';
 import { useSchedules } from '../../../features/schedule/useSchedules';
@@ -154,19 +154,24 @@ export default function ScheduleScreen() {
         <PageTitle title={`안내문에서\n진료·검사 ${events.length}개를 찾았어요`} subtitle="항목별로 확인해 주세요. 같은 날·같은 장소의 채혈 항목은 저장 후 목록에서 묶어 보여드려요." />
         {plan?.document.completeness === 'missing_pages' && <Notice title="일부 장 누락 · 확인 필요" message="읽은 장에서 찾은 일정이에요. 빠진 안내는 원문에서 확인해 주세요." />}
         {view.mixed ? <Notice title="여러 종류의 안내문이 섞여 있어요" message="일정이 맞는지 원문을 꼭 확인해 주세요." /> : null}
-        {events.map((event) => (
-          <ReviewEventCard
-            key={event.id}
-            event={event}
-            selected={!excluded.includes(event.id)}
-            onToggle={() => setExcluded(ids => ids.includes(event.id) ? ids.filter(id => id !== event.id) : [...ids, event.id])}
-            onEdit={() => router.push(`/result/${planId}/event/${event.id}/edit`)}
-            onReview={() => openConfirm(event.id)}
-            sources={sourcesOf(event.id)}
-            match={matches.get(event.id) ?? null}
-            mergeChoice={mergeChoices[event.id]}
-            onMerge={(key) => setMergeChoices(values => ({ ...values, [event.id]: key }))}
-          />
+        {groupByDay(events).map((group) => (
+          <ReviewDayGroup key={group.key} events={group.events}
+            isSelected={(id) => !excluded.includes(id)}
+            onToggleAll={(select) => setExcluded(ids => select
+              ? ids.filter(x => !group.events.some(e => e.id === x))
+              : [...new Set([...ids, ...group.events.map(e => e.id)])])}
+            cardProps={(event) => ({
+              event,
+              selected: !excluded.includes(event.id),
+              onToggle: () => setExcluded(ids => ids.includes(event.id) ? ids.filter(id => id !== event.id) : [...ids, event.id]),
+              onEdit: () => router.push(`/result/${planId}/event/${event.id}/edit`),
+              onReview: () => openConfirm(event.id),
+              onOpen: () => router.push(`/result/${planId}/event/${event.id}`),
+              sources: sourcesOf(event.id),
+              match: matches.get(event.id) ?? null,
+              mergeChoice: mergeChoices[event.id],
+              onMerge: (key) => setMergeChoices(values => ({ ...values, [event.id]: key })),
+            })} />
         ))}
         {guideSection}
       </Screen>
@@ -199,18 +204,9 @@ export default function ScheduleScreen() {
           title={view.unlinkedInstructions.length > 0 ? '날짜가 정해진 일정은 없어요' : '안내문에서 찾은 일정이 없어요'}
           message={view.unlinkedInstructions.length > 0 ? '아래 안내를 확인해 주세요.' : undefined} />
       ) : (
-        groups.map((group, index) => group.length > 1 ? <BloodTestCard key={group[0].id} events={group}
-          onPress={() => router.push(`/result/${view.planId}/group/${group[0].id}`)} /> : (
-          <EventCard
-            key={group[0].id}
-            planId={view.planId}
-            event={group[0]}
-            hospital={view.hospital}
-            order={showOrder ? index + 1 : undefined}
-            sources={sourcesOf(group[0].id)}
-            onReview={() => openConfirm(group[0].id)}
-            onPress={() => router.push(`/result/${view.planId}/event/${group[0].id}`)}
-          />
+        groupByDay(events).map((group) => (
+          <DayGroup key={group.key} planId={view.planId} hospital={view.hospital} events={group.events} sourcesOf={sourcesOf} onReview={openConfirm}
+            onOpen={(id) => router.push(`/result/${view.planId}/event/${id}`)} />
         ))
       )}
 

@@ -11,14 +11,14 @@ test('hospital_mismatch uses the requested guidance for a real server-shaped res
         detail: { operation_id: 'synthetic-operation', state: 'rejected', retryable: false },
     });
     assert.equal(friendlyMessage(422, error.error_code!, error.message),
-        '서로 다른 병원의 안내문이 포함되어 있어. 병원별로 나누어 보내줘.');
+        '서로 다른 병원의 안내문이 함께 있어요. 병원별로 나누어 보내 주세요.');
     assert.deepEqual(error.detail, { operation_id: 'synthetic-operation', state: 'rejected', retryable: false });
 });
 
 test('hospital_unconfirmed uses the requested single-document guidance', () => {
     const error = readApiError({ error_code: 'hospital_unconfirmed', message: '병원이 같은지 확인할 수 없어요. 안내문을 한 장씩 보내 주세요.' });
     assert.equal(friendlyMessage(422, error.error_code!, error.message),
-        '병원명을 확인하기 어려워. 안내문을 한 장씩 보내줘.');
+        "병원 이름을 확인하지 못했어요. 같은 안내문의 다음 장이면 묶어서 보내고, 다른 안내문이면 한 장씩 보내 주세요.");
 });
 
 test('ordinary validation and other 422 errors keep their existing messages', () => {

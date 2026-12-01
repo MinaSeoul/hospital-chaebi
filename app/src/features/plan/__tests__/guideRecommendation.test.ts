@@ -7,7 +7,7 @@ const view: PlanView = {
   planId: 'guide', hospital: '가상병원', events: [], unlinkedInstructions: [], contacts: [],
   reviewCount: 2, outOfScope: false, mixed: false,
   linkableInstructions: ['물을 마시지 마십시오.', '당뇨가 있는 경우 병원에 문의하세요.'].map((text, i) => ({
-    id: `i${i}`, categoryLabel: '준비', important: true, text: `위내시경 검사 안내\n${text}`,
+    id: `i${i}`, categoryLabel: '준비', important: true, group: 'keep', text: `위내시경 검사 안내\n${text}`,
     condition: null, review: { needsReview: true, kind: 'link', label: '일정 선택', message: null },
     evidence: [{ id: 'h', text: '위내시경 검사 안내', page: 1, bbox: null, sourceLabel: '인쇄' }],
   })),
