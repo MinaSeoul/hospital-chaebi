@@ -19,6 +19,8 @@ import { CandidatePicker } from '../../../../../features/plan/CandidatePicker';
 import { FieldEditor, type EditTarget } from '../../../../../features/plan/FieldEditor';
 import { dial, firstDialNumber } from '../../../../../features/plan/ContactsCard';
 import { PlanLoadState } from '../../../../../features/plan/PlanLoadState';
+import { evidenceLines } from '../../../../../features/plan/evidenceLines';
+import { splitTitle } from '../../../../../features/plan/titleParts';
 import { usePlanView } from '../../../../../features/plan/usePlanView';
 import { colors, radius, shadow, spacing, typo } from '../../../../../theme';
 
@@ -46,6 +48,7 @@ export default function ConfirmFields() {
     { id: 'date', kind: 'date', label: '날짜', text: event.dateText, review: event.dateReview, evidence: event.dateEvidence },
     ...event.times.map((t, index): ReviewField => ({ ...t, id: `time:${index}`, kind: 'time', index })),
     ...event.details.map((d): ReviewField => ({ ...d, id: d.key, kind: d.key === 'location' ? 'location' : 'detail' })),
+    ...(event.examName ? [{ ...event.examName, id: 'exam_name', kind: 'detail' } as ReviewField] : []),
   ] as ReviewField[]).filter(field => field.review.needsReview || !field.text)
     // 후보 고르기로 묻는 항목은 아래 후보 카드에서 한 번만 보여 준다.
     .filter(field => !event.candidateGroups.some(group => group.id === field.id));
@@ -88,14 +91,17 @@ export default function ConfirmFields() {
     ))}
     {fields.map((field) => (
       <View key={field.id} style={styles.field}>
-        <Text style={styles.eyebrow}>{event.title} · {field.label}</Text>
+        <Text style={styles.eyebrow}>{splitTitle(event.title).main} · {field.label}</Text>
         <View style={styles.valueRow}>
-          {/* 날짜·시간 같은 짧은 값은 크게 ‘?’를 붙이고, 준비사항 문장은 읽기 편한 크기로 원문 그대로 둔다 */}
+          {/* 날짜·시간 같은 짧은 값은 크게, 준비사항 문장은 읽기 편한 크기로 원문 그대로 둔다 */}
           <Text style={[styles.value, field.kind === 'instruction' && styles.valueSentence, !field.text && styles.valueMissing]}>
-            {!field.text ? '값을 찾지 못했어요' : field.kind === 'instruction' ? field.text : `${field.text}?`}
+            {!field.text ? '값을 찾지 못했어요' : field.id === 'exam_name' ? splitTitle(field.text).main : field.text}
           </Text>
           <ReviewBadge />
         </View>
+        {field.id === 'exam_name' && field.text && splitTitle(field.text).extra ? (
+          <Text style={styles.valueExtra}>{splitTitle(field.text).extra}</Text>
+        ) : null}
         <InfoBox tone="caution" icon="info-outline" message={field.review.message ?? '안내문에서 확인해 주세요.'} />
         <SourceCard evidence={field.evidence} planId={planId} photos={photos} pages={plan.document.pages} />
         <FieldActions key={`${field.id}:${field.text}`} field={field} event={raw} onSave={save} />
@@ -214,8 +220,8 @@ function SourceCard({ evidence, planId, photos, pages }: {
       <Icon name="description" size={22} color={colors.text} />
       <Text style={styles.sourceTitle}>인식된 원문 기록</Text>
     </View>
-    {evidence.length ? evidence.map(e => (
-      <IconRow key={e.id} icon="history-edu" tone="default">{e.text}</IconRow>
+    {evidence.length ? evidenceLines(evidence).map(line => (
+      <IconRow key={line.key} icon="history-edu" tone="default">{line.text}</IconRow>
     )) : <Text style={styles.sourceEmpty}>확인할 수 있는 원문 문장이 없어요.</Text>}
     {photos ? <>
       <SourcePhotoButton planId={planId} photos={photos} pages={pages} evidence={evidence} />
@@ -238,7 +244,7 @@ function SourcePhotoButton({ planId, photos, pages, evidence }: {
   const index = page !== null ? photoIndexFor(photos, pages, page) : null;
   const boxes = index !== null ? encodeBoxes(evidence.filter(e => e.page === page).map(e => e.bbox)) : '';
   const params = index === null ? { planId } : boxes ? { planId, page: String(index + 1), boxes } : { planId, page: String(index + 1) };
-  return <Button label={index !== null ? `원문 사진 ${index + 1}장째 보기` : `원문 사진 보기 (${photos.files.length}장)`}
+  return <Button label={index !== null ? `원문 ${index + 1}번 사진 보기` : `원문 사진 보기 (${photos.files.length}장)`}
     icon="image" variant="outline"
     onPress={() => router.push({ pathname: '/guide-photos/[planId]', params })} />;
 }
@@ -248,6 +254,7 @@ const styles = StyleSheet.create({
   eyebrow: { paddingHorizontal: 4, fontSize: typo.body.fontSize, fontWeight: '600', color: colors.textSub },
   valueRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 4 },
   value: { flexShrink: 1, fontSize: 30, lineHeight: 40, fontWeight: '700', color: colors.text },
+  valueExtra: { marginTop: -spacing.xs, paddingHorizontal: 4, fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
   valueSentence: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight },
   valueMissing: { color: colors.caution, fontSize: 24, lineHeight: 34 },
   source: { gap: spacing.sm, padding: spacing.md, borderRadius: 20, backgroundColor: colors.card, ...shadow.card },

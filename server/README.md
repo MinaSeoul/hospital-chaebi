@@ -331,6 +331,7 @@ Linux 무료 검증 환경은 WSL Ubuntu 26.04의 사용자 영역 uv Python 3.1
 - 기본: API_KEY, CORS_ORIGINS
 - 문서: BLOB_CONNECTION_STRING, DI_ENDPOINT, DI_KEY
 - 계획: AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_KEY, AZURE_OPENAI_DEPLOYMENT
+- 쉬운 설명: AZURE_OPENAI_PLAIN_DEPLOYMENT. Vision 배포와 처리 한도를 나눠 쓰지 않도록 따로 두며, 비어 있으면 503(`plain_not_configured`)을 돌려줍니다.
 - 선택: VISION_TIMEOUT_SECONDS, VISION_MAX_COMPLETION_TOKENS, VISION_IMAGE_DETAIL. HTTP 경로는 전체 예산과 무재시도를 우선합니다.
 
 서비스 SDK는 import만으로 Azure를 호출하지 않습니다. 서버는 `.env`를 자동 로드하지 않습니다. 기존 평가 CLI의 `run_layout.py`는 루트 `.env`, `run_vision.py`는 `server/.env`를 읽으며 실제 호출하므로 무료 검증 명령에 포함하지 않습니다.
