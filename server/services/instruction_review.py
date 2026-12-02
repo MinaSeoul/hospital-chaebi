@@ -30,7 +30,8 @@ def check_instruction(checker, prepared, doc_type, local_to_global, *, path=None
         content_raw['selection_ids'] = list(prepared.content_selection_ids)
     checker.check_selection(content, content_raw, reading_ids)
     checker.reading.apply_text(content, content_ids, text, require_all=True, review_ids=reading_ids,
-                              decoration_ids=checker.selections.decoration_ids(content_raw))
+                              decoration_ids=checker.selections.decoration_ids(content_raw),
+                              category=raw.get('category'), condition=raw.get('condition'))
     if raw.get('_table_value_incomplete'):
         content.require(IssueKind.INTERPRETATION, 'table_value_incomplete', 'incomplete', content_ids, preserve_reason=True)
 

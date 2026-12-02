@@ -22,6 +22,31 @@ from server.tests.test_visual_reading import fixture, transcript
 
 
 class ReadingObservationTests(unittest.TestCase):
+    def test_clear_quote_can_be_confirmed_when_another_part_of_the_line_disagrees(self):
+        source = item('E1', '장소: 본관 영상의학과, 전화 02-1234-5678', [.1,.2,.9,.25],
+                      low_confidence_words=['영상의학과'])
+        evidence = {'E1': source}
+        reading.apply_transcripts(evidence, [source], transcript(evidence, text=source.text.replace('5678', '5679')))
+        self.assertTrue(reading.confirms_quote(source, '본관 영상의학과'))
+        self.assertFalse(reading.confirms_quote(source, source.text, require_all=True))
+        decision = ReviewDecision('extracted', None)
+        ReadingValidator(evidence).apply_score(decision, ['E1'], 'location', '본관 영상의학과', '본관 영상의학과')
+        self.assertEqual(decision.status, 'extracted')
+        contact = ReviewDecision('extracted', None)
+        ReadingValidator(evidence).apply_text(contact, ['E1'], '02-1234-5678')
+        self.assertEqual(contact.reason, 'conflict')
+        self.assertEqual(source.low_confidence_words, ['영상의학과'])
+
+    def test_partial_confirmation_cannot_remove_added_condition_or_negation(self):
+        for before, after, quote in [('MRI 예약', '뇌 MRI 예약', 'MRI'),
+                                      ('약을 복용하세요.', '약을 복용하지 마세요.', '약을 복용하세요.'),
+                                      ('8시간 전 금식', '6시간 전 금식', '8시간 전'),
+                                      ('장소 본관, 장소 본관', '장소 본관, 장소 별관', '장소 본관')]:
+            source = item('E1', before, [.1,.2,.9,.25])
+            evidence = {'E1':source}
+            reading.apply_transcripts(evidence, [source], transcript(evidence, text=after))
+            self.assertFalse(reading.confirms_quote(source, quote))
+
     def test_invalid_transcripts_do_not_mutate_evidence(self):
         for status,text in [('clear',''),('clear',' '*3),('clear','x'*513),
                             ('uncertain',None),({},'MRI'),(None,'MRI')]:
@@ -221,7 +246,7 @@ class GroundedReferenceTests(unittest.TestCase):
             if mode=='existing': field['evidence_ids']=['missing']
             self.assertEqual(grounded_event_references(sources,event),event,mode)
 
-    def test_image_reading_anchors_instructions_but_keeps_name_review(self):
+    def test_image_reading_resolves_name_and_preserves_instruction_scope(self):
         sources,events,raw=instructions();events=events[:1];event=events[0]
         raw['selection_ids']=[]
         for value in event['fields'].values():
@@ -236,12 +261,14 @@ class GroundedReferenceTests(unittest.TestCase):
                                 source,image_pages=list(images))
             return build_plan('plan',[result],[1],[['page']])
         plan=make()
-        self.assertTrue(plan.events[0].fields.exam_name.needs_review)
+        self.assertFalse(plan.events[0].fields.exam_name.needs_review)
+        self.assertEqual(plan.events[0].fields.exam_name.value, '뇌 MRI')
+        self.assertEqual(sources['N'].text, 'MRI')
         self.assertFalse(plan.instructions[0].needs_review)
         self.assertEqual(plan.instructions[0].applies_to,['a1'])
         self.assertEqual(plan.instructions[0].text,raw['text'])
         self.assertTrue(make(images=()).instructions[0].needs_review)
-        self.assertTrue(make(selections=None).instructions[0].needs_review)
+        self.assertFalse(make(selections=None).instructions[0].needs_review)
         selection=dict(id='s1',role='choice',state='unselected',group_id='g1',cardinality='single',
                        evidence_ids=['N'],target_text='MRI')
         for state in ['unselected','unclear','selected']:

@@ -95,6 +95,19 @@ def times_in(text: str, *, allow_ambiguous: bool = True) -> set[str]:
     return values
 
 
+def equivalent_clock_quote(sources: list[str], quote: str | None) -> str | None:
+    if not quote or not _CLOCK.fullmatch(quote.strip()):
+        return None
+    value = times_in(quote, allow_ambiguous=False)
+    matches = [(source, match) for source in sources for match in _CLOCK.finditer(source)]
+    if len(value) != 1 or len(matches) != 1:
+        return None
+    source, match = matches[0]
+    if times_in(source, allow_ambiguous=False) != value or times_in(match.group(), allow_ambiguous=False) != value:
+        return None
+    return match.group()
+
+
 def appointment_temporal_context(text: str, date_value: str | None, clocks: list[dict]) -> bool:
     """Accept a complete line of already-verified appointment values, not prose."""
     spans = []

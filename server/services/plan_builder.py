@@ -14,8 +14,9 @@ from .instruction_review import check_instruction
 from .instruction_presentation import distinct_instructions
 from .instruction_preparation import prepare_instructions
 from .instruction_linking import common_preparation_heading_ids, link_preparations
-from .validation_result import ValidationReport
+from .validation_result import IssueKind, ReviewDecision, ValidationReport
 from .event_merge import merge_contacts, merge_events
+from .reading_resolution import resolve_readings
 
 SCHEMA_VERSION = '1.0'
 HOSPITAL_MERGE_POLICY = 'same-hospital-1'
@@ -92,6 +93,7 @@ def validate_hospital_merge(results: list[VisionResult]) -> None:
         return  # single-document behavior, including unknown hospital, is unchanged
     keys, checks = [], []
     for position, result in enumerate(results, 1):
+        result = resolve_readings(result)
         raw = result.output.get('hospital') or {}
         checker = _Checker(result.evidence, result.output.get('mark_roles'),
                            selections=result.output.get('selections'), image_pages=result.image_pages)
@@ -125,6 +127,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
                file_ids: list[list[str]], completeness: str = 'unknown', *,
                diagnostics: ValidationReport | None = None) -> VisitPlan:
     """Validate each document, link preparations and assemble the public response."""
+    results = [resolve_readings(result) for result in results]
     validate_hospital_merge(results)
     registry = _EvidenceRegistry()
     events, instructions, contacts, doc_types = [], [], [], []
@@ -138,6 +141,12 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
                            selections=result.output.get('selections'), image_pages=result.image_pages,
                            document_id=result.document_id, diagnostics=diagnostics)
         out = result.output
+        if diagnostics is not None:
+            for resolution in result.reading_check.get('resolved_sources', []):
+                decision = ReviewDecision('extracted', None)
+                decision.observe(IssueKind.READING, 'image_reading_resolved', [resolution['evidence_id']])
+                checker.record('readings.' + resolution['evidence_id'], decision,
+                               decision.metadata([resolution['evidence_id']]))
 
         def remap(ids):
             return [registry.map(index, page_offset, result.evidence[key]) for key in ids]

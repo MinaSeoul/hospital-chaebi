@@ -30,6 +30,47 @@ def load(doc, status='succeeded'):
 
 
 class ReviewScopeTests(unittest.TestCase):
+    def test_missing_word_score_is_local_and_can_be_visually_checked(self):
+        from server.services.vision import collect_evidence
+        from server.services.visual_reading import apply_transcripts
+        from server.services.reading_validation import ReadingValidator
+        from server.services.validation_result import ReviewDecision
+        doc = prepared(weak={3: '내과'})
+        ocr = doc.pages[0].ocr_input
+        ocr['quality']['low_confidence_words'][0]['confidence'] = None
+        ocr['warnings'][0]['code'] = 'word_confidence_unavailable'
+        doc = load(doc)
+        self.assertFalse(doc.pages[0].needs_review)
+        plan = plan_from((doc, model_output()))
+        self.assertFalse(plan['events'][0]['fields']['date']['needs_review'])
+        self.assertEqual(plan['events'][0]['fields']['department']['review_reason'], 'low_confidence')
+        evidence = collect_evidence(doc)
+        item = evidence['E3']
+        apply_transcripts(evidence, [item], {'lines': [{'id': 'E3', 'text': item.text, 'status': 'clear'}]})
+        decision = ReviewDecision('extracted', None)
+        ReadingValidator(evidence).apply_score(decision, ['E3'], 'department', '내과', '내과')
+        self.assertEqual(decision.status, 'extracted')
+
+    def test_missing_unlocalized_scores_remain_page_review(self):
+        ocr = prepared().pages[0].ocr_input
+        ocr['warnings'] = [{'code': 'word_confidence_unavailable', 'item_id': 'page'}]
+        self.assertTrue(ocr_requires_page_review(ocr))
+
+    def test_equivalent_clock_notation_uses_source_without_guessing_period(self):
+        for source, quote, expected in [('도착: 오전 11시', '오전 11:00', '11:00'),
+                                        ('도착: 오후 11시', '오전 11:00', None),
+                                        ('도착: 11시', '오전 11:00', None),
+                                        ('도착: 오전 11시, 검사: 오후 2시', '오전 11:00', None),
+                                        ('소요 시간: 11:00', '오전 11:00', None)]:
+            with self.subTest(source=source):
+                doc = prepared()
+                doc.pages[0].ocr_input['evidence'][1]['text'] = source
+                out = model_output()
+                out['events'][0]['times'][0].update(kind='arrive_by', start='11:00', raw_text=quote)
+                value = plan_from((load(doc), out))['events'][0]['times'][0]
+                self.assertEqual(value['start'], expected)
+                self.assertEqual(value['needs_review'], expected is None)
+
     def test_unrelated_word_warning_does_not_taint_other_fields_or_hospital(self):
         doc = load(prepared(weak={5: '안내문'}))
         self.assertFalse(doc.pages[0].needs_review)

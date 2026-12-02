@@ -23,6 +23,36 @@ def fixture():
 
 
 class InstructionStageTests(unittest.TestCase):
+    def test_body_and_target_role_swap_is_repaired_without_changing_text_or_link(self):
+        sources, events, raw = fixture()
+        raw.update(body_evidence_ids=['N'], context_evidence_ids=['B'])
+        before = deepcopy(raw)
+        prepared = prepare_instructions(EvidenceContext(sources), [raw], events)[0]
+        self.assertTrue(prepared.content_verified)
+        self.assertEqual(prepared.raw['body_evidence_ids'], ['B'])
+        self.assertEqual(prepared.raw['context_evidence_ids'], ['N'])
+        self.assertEqual(raw, before)
+        guide = make_plan(sources, events, [raw])['instructions'][0]
+        self.assertFalse(guide['needs_review'])
+        self.assertEqual(guide['applies_to'], ['a1'])
+
+    def test_citation_repair_does_not_borrow_uncited_text_or_remove_conditions(self):
+        for change in ['uncited', 'other_page', 'negation', 'condition']:
+            sources, events, raw = fixture()
+            raw.update(body_evidence_ids=['N'], context_evidence_ids=['B'])
+            if change == 'uncited':
+                sources['U'] = replace(sources['B'], short_id='U')
+                sources['B'] = replace(sources['B'], text='다른 안내')
+            elif change == 'other_page':
+                sources['B'] = replace(sources['B'], page=2)
+            elif change == 'negation':
+                raw['text'] = '예약증을 지참하지 마세요.'
+            else:
+                sources['B'] = replace(sources['B'], text='MRI 대상자는 예약증을 지참하세요.')
+            with self.subTest(change=change):
+                guide = make_plan(sources, events, [raw])['instructions'][0]
+                self.assertIsNotNone(guide['review_details']['content'])
+
     def test_verified_content_with_unresolved_target_only_requires_link(self):
         sources, events, raw = fixture()
         for target in ['missing', 'ct']:
