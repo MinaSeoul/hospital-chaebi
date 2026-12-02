@@ -39,11 +39,10 @@ export default function RootLayout() {
             headerTitleStyle: { fontWeight: '700' },
             headerShadowVisible: false,
             headerBackTitle: '뒤로',
-            // Leading space in the image moves the glyph within the native back button.
-            headerBackIcon: {
+            headerBackIcon: Platform.OS === 'ios' ? {
                 type: 'image',
-                source: Platform.OS === 'ios' ? require('../../assets/back-chevron.png') : require('../../assets/back-arrow.png'),
-            },
+                source: require('../../assets/back-chevron.png'),
+            } : undefined,
             contentStyle: { backgroundColor: colors.background },
         }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

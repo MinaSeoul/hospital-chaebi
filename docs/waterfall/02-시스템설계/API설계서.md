@@ -6,9 +6,9 @@
 | 문서 번호 | API-001 |
 | 버전 | 0.1 · 팀 검토 전 |
 | 작성일 | 2026-11-28 |
-| 기준 코드 | `server/routers/`, `server/main.py` (main, PR #27까지) |
+| 기준 코드 | `server/routers/`, `server/main.py` (main `e9bda5f` 및 2026-12-01 로컬 통합본, 미배포) |
 | 운영 주소 | `https://hospitalchaebi-api.azurewebsites.net` |
-| 인증 | `/api/*`는 `X-API-Key` 헤더 필수 (`/health`는 불필요) |
+| 인증 | `/api/*`는 `X-API-Key` 필수. 문서·계획·작업·이미지는 기기 소유권도 검사 (`/health`는 불필요) |
 | 관련 문서 | [SAD](시스템아키텍처설계서-SAD.md) · [데이터 저장 설계서](데이터베이스설계서.md) · [서버 README](../../../server/README.md) |
 
 이 문서는 현재 서버에 구현된 API를 기록한다. `POST /api/ask`(음성 질문 해석)는 아직 없다.
@@ -19,12 +19,14 @@
 
 ```
 X-API-Key: <서버 API_KEY와 같은 값>
+X-Device-Token: <앱 보안 저장소의 기기 토큰>
 Content-Type: application/json   (파일 업로드는 multipart/form-data)
 ```
 
 - 앱의 기본 주소(`EXPO_PUBLIC_API_BASE_URL`) 끝에는 `/api`를 붙이지 않는다.
-- 공유 키는 개발용이며 앱 번들에 포함된다. 사용자별 접근 권한은 없다(실서비스 전 보완 필요).
-- CORS는 `CORS_ORIGINS`에 적은 웹 origin만 허용한다. 허용 헤더는 `X-API-Key`, `Content-Type`.
+- 공유 키는 개발용이며 앱 번들에 포함된다. 문서·계획·작업·이미지 조회는 업로드 기기의 토큰 해시로 소유권을 검사한다. 앱은 이미지 조회에도 `deviceRequestHeaders()`를 사용한다.
+- `REQUIRE_DEVICE_TOKEN=false`에서는 구형 무토큰 자료의 기존 접근을 유지한다. 토큰으로 생성한 자료는 이 설정과 무관하게 소유권을 검사한다. `true`이면 무토큰 요청은 401, 소유권 없는 구형 자료는 404다.
+- CORS는 `CORS_ORIGINS`에 적은 웹 origin만 허용한다. 허용 헤더는 `X-API-Key`, `X-Device-Token`, `Content-Type`.
 
 ### 1.2 오류 응답
 
@@ -54,8 +56,10 @@ Content-Type: application/json   (파일 업로드는 multipart/form-data)
 | GET | `/health` | 서버 상태 `{"status":"ok"}` | — |
 | POST | `/api/documents` | 가린 이미지 업로드 → 저장 → Layout OCR | 사용 |
 | GET | `/api/documents/{document_id}` | 저장된 OCR 결과 조회 | 복구 시 사용 |
+| GET | `/api/documents/{document_id}/pages/{page}/image` | 소유권·만료 확인 후 가림 JPEG 조회 (1~10쪽) | 기기 사진 누락·손상 시 사용 |
 | POST | `/api/plans` | 문서 ID 목록으로 방문 계획(`VisitPlan`) 생성 | 사용 |
 | GET | `/api/plans/{plan_id}` | 저장된 방문 계획 조회 | 사용 |
+| POST | `/api/plans/{plan_id}/links` | 준비 안내와 기기 일정 비교 | 자동 연결 시 사용 |
 | GET | `/api/operations/{operation_id}` | 요청 처리 상태 조회 | 복구 시 사용 |
 | POST | `/api/speech/tts` | 문장 → mp3 | 읽어주기에서 사용 |
 | POST | `/api/speech/stt` | 음성(WAV) → 문장 | 앱 연결 전 |
@@ -170,3 +174,30 @@ VisitPlan
 
 - 스키마 버전은 `schema_version = "1.0"`. `candidates`는 선택 필드로 추가했으며 v1.1 확정은 팀 합의 전이다.
 - 응답 필드를 바꾸면 `server/schemas/visit_plan.py`, `app/src/types/visitPlan.ts`, `schema/examples/`, 앱 화면 모델 테스트를 함께 고친다.
+
+### 준비 안내 연결 API (2026-11-30)
+
+`POST /api/plans/{plan_id}/links`: API 키·기기 소유권·계획 만료를 확인한 뒤 캐시를 조회하거나 AI를 호출한다. 입력은 `today`, 기기 일정 `candidates[]`, 선택 제외 `excluded_keys[]`다. 출력은 안내별 자동 연결/확인/미연결과 대상 키·리비전·근거 ID다. VisitPlan을 변경하지 않으며 연결 저장은 기기에서 수행한다. 후보 제한·인용 검증·오류·캐시 규칙은 `server/README.md`의 준비 안내 연결 절을 따른다.
+
+### 준비 안내 공통 범위 (2026-11-30)
+
+`POST /api/plans/{plan_id}/links`는 안내별 `targets: [{key, revision}]`를 반환한다. 대상 하나일 때만 `target_key`·`target_revision`도 반환한다. `unchanged`는 기존 연결 유지다. 요청 형식과 인증·만료 처리는 동일하다.
+
+공통 범위는 원문 문서, 명시된 동봉 묶음, 명시된 검사들, 명시된 반복 검사로 구분한다. 대상별 인용·예약일과 페이지 출처를 검증한다. 서로 다른 날짜의 근거를 합쳐 적용하지 않는다. 원문 VisitPlan은 변경하지 않고 연결 정보만 기기에 저장한다.
+
+### 준비 안내 확인 상태 (2026-12-01)
+
+`instructions[].review_details`를 선택 필드로 추가한다. 내용 판독·의미 검증과 일정 연결을 독립적으로 저장한다.
+
+```json
+{
+  "needs_review": true,
+  "review_reason": "low_confidence",
+  "review_details": {
+    "content": "low_confidence",
+    "linking": "unclear_event_link"
+  }
+}
+```
+
+각 값은 확인 사유 또는 `null`이다. `needs_review`는 두 상태 중 하나라도 확인이 필요한지, `review_reason`은 내용 사유를 우선한 요약이다. 내용이 맞고 연결만 미정이면 `content: null`이며 앱은 일정 선택만 요청한다. 연결 완료로 내용 경고를 지우지 않는다. 기존 결과는 `review_details` 없이도 읽으며 기존 요약 사유로 표시한다. 인증·만료·이미지 조회 규격은 바꾸지 않는다. 팀 규격 반영과 실기기 수용 검증은 별도다.

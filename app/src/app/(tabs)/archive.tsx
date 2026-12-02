@@ -17,20 +17,17 @@ import { colors, radius, shadow, spacing, typo } from '../../theme';
 import type { IconName } from '../../components/Icon';
 
 /** 안내문 하나의 상태. 할 일이 남은 것(연결 필요, 저장 전)을 먼저 보여 준다. */
-type ArchiveStatus = 'link' | 'unsaved' | 'saved' | 'linked';
+type ArchiveStatus = 'link' | 'unsaved' | 'saved' | 'linked' | 'guide';
 
 const STATUS: Record<ArchiveStatus, { chip: string; tone: BadgeTone; icon: IconName; action: string; todo: boolean }> = {
-  link: { chip: '연결 필요', tone: 'caution', icon: 'link', action: '연결할 일정 고르기', todo: true },
+  link: { chip: '일정 선택', tone: 'caution', icon: 'link', action: '연결할 일정 고르기', todo: true },
   unsaved: { chip: '저장 전', tone: 'caution', icon: 'edit-calendar', action: '일정 저장 이어서 하기', todo: true },
   saved: { chip: '일정에 저장됨', tone: 'success', icon: 'event-available', action: '저장한 일정 보기', todo: false },
   linked: { chip: '일정에 연결됨', tone: 'success', icon: 'link', action: '연결한 준비사항 보기', todo: false },
+  guide: { chip: '안내 보관됨', tone: 'neutral', icon: 'description', action: '안내 내용 보기', todo: false },
 };
 
-/**
- * 안내문 보관함. 찍어서 분석한 안내문이 이 휴대폰에 모인다.
- * - 저장하지 않은 일정, 날짜 없는 준비 안내의 연결을 여기서 이어서 한다.
- * - 보낸 가린 사진은 30일 동안 다시 볼 수 있다.
- */
+/** 저장 전 일정과 연결할 준비 안내를 보관함에서 이어서 처리한다. */
 export default function Archive() {
   const { archiveIds, planIds, guideLinks, hydrated } = useScheduleStore();
   const photos = useGuidePhotos();
@@ -69,8 +66,8 @@ function ArchivedResult({ pass, id, saved, linked, photos }: {
 }) {
   const { view, plan, status } = usePlanView(id);
   const guideOnly = !!view && view.events.length === 0;
-  const needsLink = !!view && view.unlinkedInstructions.length > 0 && !linked;
-  const state: ArchiveStatus = needsLink ? 'link' : guideOnly ? 'linked' : saved ? 'saved' : 'unsaved';
+  const needsLink = !!view && view.linkableInstructions.length > 0 && !linked;
+  const state: ArchiveStatus = guideOnly ? (needsLink ? 'link' : linked ? 'linked' : 'guide') : saved ? 'saved' : 'unsaved';
   const s = STATUS[state];
   const first = view?.events[0];
   const pageCount = plan?.document.pages.length ?? 0;
@@ -95,12 +92,17 @@ function ArchivedResult({ pass, id, saved, linked, photos }: {
         first ? (
           <IconRow icon="event">{[first.title, first.dateText].filter(Boolean).join(' · ')}{view.events.length > 1 ? ` 외 ${view.events.length - 1}개` : ''}</IconRow>
         ) : (
-          <IconRow icon="checklist">준비사항 {view.unlinkedInstructions.length || view.events.length}개 · 날짜 없는 안내</IconRow>
+          <IconRow icon="checklist">{view.unlinkedInstructions.length ? `준비사항 ${view.unlinkedInstructions.length}개 · 날짜 없는 안내` : '일정과 별도로 보관한 안내'}</IconRow>
         )
       ) : (
         <Text style={styles.loading}>{status === 'loading' ? '불러오고 있어요' : '결과를 불러오지 못했어요'}</Text>
       )}
       <Button label={s.action} size="large" variant={s.todo ? 'primary' : 'secondary'} onPress={open} />
+      {!guideOnly && needsLink ? <>
+        <Text style={styles.loading}>연결할 일정을 고를 준비 안내가 {view!.linkableInstructions.length}개 있어요.</Text>
+        <Button label="준비 안내 연결하기" variant="outline"
+          onPress={() => router.push({ pathname: '/guide-link', params: { planId: id } })} />
+      </> : null}
       {photos ? (
         <Button label={`가린 사진 보기 (${photos.files.length}장 · ${left ? `${left}일 남음` : '오늘까지'})`} icon="image"
           variant="outline" onPress={() => router.push({ pathname: '/guide-photos/[planId]', params: { planId: id } })} />

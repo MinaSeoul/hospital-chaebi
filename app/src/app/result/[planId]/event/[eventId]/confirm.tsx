@@ -3,40 +3,29 @@ import { useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../../../../components/AppText';
 import { ReviewBadge } from '../../../../../components/Badge';
-import { IconRow, InfoBox, SuccessBanner } from '../../../../../components/Blocks';
+import { InfoBox, SuccessBanner } from '../../../../../components/Blocks';
 import { applyDateEdits, type EventEdit } from '../../../../../features/plan/planEdits';
 import { saveContactValue, updateEvent, useDateEdits } from '../../../../../features/plan/planStore';
 import { showReminderResult } from '../../../../../features/schedule/editFeedback';
 import { Button } from '../../../../../components/Button';
-import { Icon } from '../../../../../components/Icon';
 import { TextField } from '../../../../../components/TextField';
 import { Screen } from '../../../../../components/Screen';
-import { daysLeft, encodeBoxes, photoIndexFor, type GuidePhotoEntry } from '../../../../../features/archive/guidePhotoRules';
-import type { DocumentPage, VisitEvent } from '../../../../../types/visitPlan';
+import type { VisitEvent } from '../../../../../types/visitPlan';
 import type { ContactView, EvidenceView, ReviewInfo } from '../../../../../features/plan/viewModel';
-import { useGuidePhotos } from '../../../../../features/archive/guidePhotos';
+import { SourceEvidence } from '../../../../../features/plan/SourceEvidence';
+import { needsInstructionAction } from '../../../../../features/plan/instructionAttention';
 import { CandidatePicker } from '../../../../../features/plan/CandidatePicker';
 import { FieldEditor, type EditTarget } from '../../../../../features/plan/FieldEditor';
 import { dial, firstDialNumber } from '../../../../../features/plan/ContactsCard';
 import { PlanLoadState } from '../../../../../features/plan/PlanLoadState';
-import { evidenceLines } from '../../../../../features/plan/evidenceLines';
 import { splitTitle } from '../../../../../features/plan/titleParts';
 import { usePlanView } from '../../../../../features/plan/usePlanView';
-import { colors, radius, shadow, spacing, typo } from '../../../../../theme';
+import { colors, spacing, typo } from '../../../../../theme';
 
-/**
- * 확인 필요 해결 (시안 ui_13_1, ui_13_3, ui_13_5).
- * 항목마다: ‘일정 · 항목’ → 현재 값(크게, ?) + 확인 필요 → 확인 이유 상자 → 인식된 원문 기록.
- * 후보가 여럿이면 후보 중에서 고른다. 원문 기록 아래에 ‘원문 사진 보기’를 두어, 이 휴대폰에 30일 동안 남긴
- * 가린 사진을 열 수 있게 한다. 사진이 없으면(기간이 지났거나 예전 결과) 원문 문장만 보여 준다.
- * 항목마다 ‘원문과 같아요’(값은 그대로, 확인 필요만 없앰)와 ‘고치기’(그 자리에서 입력)를 둔다.
- * 준비사항은 원문 문구를 바꾸지 않고 확인만 한다(금식·약 안내는 앱에서 바꾸지 않는다).
- * 아래: 병원에 전화하기(번호가 있을 때) · 나중에 확인할게요
- */
+/** 원문·후보를 대조해 값을 확인하거나 수정한다. 금식·복약 문구는 편집하지 않는다. */
 export default function ConfirmFields() {
   const { planId, eventId } = useLocalSearchParams<{ planId: string; eventId: string }>();
   const { status, view, plan, retry, errorMessage } = usePlanView(planId);
-  const photos = useGuidePhotos()[planId ?? ''];
   const edits = useDateEdits();
   const [done, setDone] = useState<string | null>(null);
   if (!view || !plan) return <PlanLoadState status={status === 'error' ? 'error' : 'loading'} onRetry={retry} errorMessage={errorMessage} />;
@@ -46,13 +35,13 @@ export default function ConfirmFields() {
 
   const scheduleFields = ([
     { id: 'date', kind: 'date', label: '날짜', text: event.dateText, review: event.dateReview, evidence: event.dateEvidence },
+    ...(event.examName ? [{ ...event.examName, id: 'exam_name', kind: 'detail' as const }] : []),
     ...event.times.map((t, index): ReviewField => ({ ...t, id: `time:${index}`, kind: 'time', index })),
     ...event.details.map((d): ReviewField => ({ ...d, id: d.key, kind: d.key === 'location' ? 'location' : 'detail' })),
-    ...(event.examName ? [{ ...event.examName, id: 'exam_name', kind: 'detail' } as ReviewField] : []),
   ] as ReviewField[]).filter(field => field.review.needsReview || !field.text)
     // 후보 고르기로 묻는 항목은 아래 후보 카드에서 한 번만 보여 준다.
     .filter(field => !event.candidateGroups.some(group => group.id === field.id));
-  const instructionFields = event.instructions.filter(item => item.review.needsReview)
+  const instructionFields = event.instructions.filter(needsInstructionAction)
     .map((item): ReviewField => ({ ...item, id: `instruction:${item.id}`, kind: 'instruction', label: item.categoryLabel }));
   const contacts = view.contacts.filter(contact => contact.review.needsReview);
   const fields = [...scheduleFields, ...instructionFields];
@@ -75,7 +64,7 @@ export default function ConfirmFields() {
     <Stack.Screen options={{ title: '내용 확인' }} />
     {done ? <SuccessBanner title={done} onClose={() => setDone(null)} /> : null}
     {fields.length === 0 && contacts.length === 0 && event.candidateGroups.length === 0 ? (
-      <InfoBox tone="success" icon="check-circle" title="확인이 필요한 내용이 없어요" message="확인한 값은 일정 상세에 ‘내가 확인함’으로 남아요." />
+      <InfoBox tone="success" icon="check-circle" title="내용 확인을 마쳤어요" message="확인한 값은 일정 상세에 ‘내가 확인함’으로 남아요." />
     ) : null}
     {contacts.map(contact => (
       <View key={contact.key} style={styles.field}>
@@ -84,8 +73,8 @@ export default function ConfirmFields() {
           <Text selectable style={styles.value}>{contact.value || '값을 찾지 못했어요'}</Text>
           <ReviewBadge />
         </View>
-        <InfoBox tone="caution" icon="info-outline" message={contact.review.message ?? '안내문에서 확인해 주세요.'} />
-        <SourceCard evidence={contact.evidence} planId={planId} photos={photos} pages={plan.document.pages} />
+        <InfoBox tone="caution" icon="info-outline" title="확인이 필요한 이유" message={contact.review.message ?? '안내문에서 확인해 주세요.'} />
+        <SourceEvidence evidence={contact.evidence} planId={planId} />
         <ContactActions contact={contact} planId={planId} onDone={setDone} />
       </View>
     ))}
@@ -102,14 +91,14 @@ export default function ConfirmFields() {
         {field.id === 'exam_name' && field.text && splitTitle(field.text).extra ? (
           <Text style={styles.valueExtra}>{splitTitle(field.text).extra}</Text>
         ) : null}
-        <InfoBox tone="caution" icon="info-outline" message={field.review.message ?? '안내문에서 확인해 주세요.'} />
-        <SourceCard evidence={field.evidence} planId={planId} photos={photos} pages={plan.document.pages} />
+        <InfoBox tone="caution" icon="info-outline" title="확인이 필요한 이유" message={field.review.message ?? '안내문에서 확인해 주세요.'} />
+        <SourceEvidence evidence={field.evidence} planId={planId} />
         <FieldActions key={`${field.id}:${field.text}`} field={field} event={raw} onSave={save} />
       </View>
     ))}
     <CandidatePicker planId={planId} eventId={eventId} groups={event.candidateGroups} event={raw}
       onSaved={setDone}
-      renderSource={(evidence) => <SourceCard evidence={evidence} planId={planId} photos={photos} pages={plan.document.pages} />} />
+      renderSource={(evidence) => <SourceEvidence evidence={evidence} planId={planId} />} />
   </Screen>;
 }
 
@@ -207,48 +196,6 @@ function FieldActions({ field, event, onSave }: {
   </View>;
 }
 
-/** 인식된 원문 기록 + 원문 사진(30일 보관)으로 가는 버튼 */
-function SourceCard({ evidence, planId, photos, pages }: {
-  evidence: readonly EvidenceView[];
-  planId: string;
-  photos?: GuidePhotoEntry;
-  pages: readonly DocumentPage[];
-}) {
-  const left = photos ? daysLeft(photos, Date.now()) : 0;
-  return <View style={styles.source}>
-    <View style={styles.sourceHead}>
-      <Icon name="description" size={22} color={colors.text} />
-      <Text style={styles.sourceTitle}>인식된 원문 기록</Text>
-    </View>
-    {evidence.length ? evidenceLines(evidence).map(line => (
-      <IconRow key={line.key} icon="history-edu" tone="default">{line.text}</IconRow>
-    )) : <Text style={styles.sourceEmpty}>확인할 수 있는 원문 문장이 없어요.</Text>}
-    {photos ? <>
-      <SourcePhotoButton planId={planId} photos={photos} pages={pages} evidence={evidence} />
-      <Text style={styles.photoNote}>{left ? `${left}일 뒤` : '오늘'} 사진이 자동으로 지워져요.</Text>
-    </> : null}
-  </View>;
-}
-
-/**
- * 이 값을 읽은 장이 보관한 사진 중 몇 번째인지 찾아 그 장으로 바로 연다. 장을 모르면 첫 장부터 연다.
- * 같은 장에서 읽은 문장들의 위치(bbox)를 함께 넘겨 사진 위에 테두리를 그린다.
- */
-function SourcePhotoButton({ planId, photos, pages, evidence }: {
-  planId: string;
-  photos: GuidePhotoEntry;
-  pages: readonly DocumentPage[];
-  evidence: readonly EvidenceView[];
-}) {
-  const page = evidence.map(e => e.page).find((p): p is number => p !== null) ?? null;
-  const index = page !== null ? photoIndexFor(photos, pages, page) : null;
-  const boxes = index !== null ? encodeBoxes(evidence.filter(e => e.page === page).map(e => e.bbox)) : '';
-  const params = index === null ? { planId } : boxes ? { planId, page: String(index + 1), boxes } : { planId, page: String(index + 1) };
-  return <Button label={index !== null ? `원문 ${index + 1}번 사진 보기` : `원문 사진 보기 (${photos.files.length}장)`}
-    icon="image" variant="outline"
-    onPress={() => router.push({ pathname: '/guide-photos/[planId]', params })} />;
-}
-
 const styles = StyleSheet.create({
   field: { gap: spacing.sm },
   eyebrow: { paddingHorizontal: 4, fontSize: typo.body.fontSize, fontWeight: '600', color: colors.textSub },
@@ -257,10 +204,6 @@ const styles = StyleSheet.create({
   valueExtra: { marginTop: -spacing.xs, paddingHorizontal: 4, fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
   valueSentence: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight },
   valueMissing: { color: colors.caution, fontSize: 24, lineHeight: 34 },
-  source: { gap: spacing.sm, padding: spacing.md, borderRadius: 20, backgroundColor: colors.card, ...shadow.card },
-  sourceHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  sourceTitle: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.text },
   photoNote: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.textSub },
   actions: { gap: spacing.xs },
-  sourceEmpty: { padding: spacing.sm, borderRadius: radius.button, backgroundColor: colors.surface, fontSize: typo.body.fontSize, color: colors.textSub },
 });

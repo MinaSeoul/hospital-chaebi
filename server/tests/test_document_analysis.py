@@ -36,6 +36,8 @@ class DocumentAnalysisTests(unittest.TestCase):
             'DI_ENDPOINT': 'https://example.cognitiveservices.azure.com/',
         }))
         self.container = MemoryContainer()
+        self.enterContext(patch('server.services.ocr_recheck.analyze_read', new_callable=AsyncMock,
+                                return_value={'pages': []}))
         self.enterContext(patch('server.services.blob._uploads_container', return_value=self.container))
         self.analyze = self.enterContext(patch(
             'server.services.document_analysis.analyze_layout', new_callable=AsyncMock,
@@ -252,6 +254,19 @@ class DocumentAnalysisTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(self.container.files, {})
         self.analyze.assert_not_called()
+
+    def test_optional_recheck_waits_for_primary_ocr_on_every_page(self):
+        async def recheck(inputs):
+            self.assertEqual(self.analyze.await_count, 3)
+            self.assertEqual(len(inputs), 3)
+            self.assertTrue(all(prepared is not None for _, prepared in inputs))
+            await asyncio.sleep(30)
+        with patch('server.services.document_analysis.recheck_pages', side_effect=recheck) as check, \
+                patch('server.services.document_analysis.OCR_TIMEOUT_SECONDS', .1):
+            response = self.post(3)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['processing_status'], 'succeeded')
+        check.assert_awaited_once()
 
     def test_storage_failure_does_not_call_ocr(self):
         with patch.object(self.container, 'upload_blob', side_effect=ServiceRequestError('private-connection')):

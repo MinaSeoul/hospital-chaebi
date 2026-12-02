@@ -137,7 +137,10 @@ class PreparationGuideTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[2] / 'schema/examples/EX_PREPARATION_GUIDE_001_v1.json'
         example = json.loads(path.read_text(encoding='utf-8'))
         VisitPlan.model_validate_json(json.dumps(example))
-        self.assertEqual(example, plan_from((document('guide', GUIDE_LINES), guide_output())))
+        plan = plan_from((document('guide', GUIDE_LINES), guide_output()))
+        for item in plan['instructions']:
+            self.assertEqual(set(item.pop('review_details')), {'content', 'linking'})
+        self.assertEqual(example, plan)
 
     def test_api_returns_and_saves_guide_without_events(self):
         key = secrets.token_urlsafe(24)

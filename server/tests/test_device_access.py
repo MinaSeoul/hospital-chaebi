@@ -71,6 +71,9 @@ class DeviceApiTests(TestCase):
             unknown = self.client.get(missing, headers=self.headers_b)
             self.assertEqual(denied.status_code, 404)
             self.assertEqual(denied.json(), unknown.json())
+            if existing.endswith('/image'):
+                for key in ('cache-control', 'x-content-type-options'):
+                    self.assertEqual(denied.headers[key], unknown.headers[key])
         for container, kind in [(self.uploads, 'ocr'), (self.results, 'plan')]:
             name = next(n for n in container.files if n.startswith('operations/'))
             existing = '/api/operations/' + name.split('/')[-1].removesuffix('.json')
@@ -181,6 +184,62 @@ class DeviceApiTests(TestCase):
         self.assertEqual(self.client.get(path, headers=self.headers_a).json()['state'], 'persisting')
         self.assertEqual(self.plan([doc]).status_code, 200)
         self.assertEqual(self.completion.call_count, 1)
+
+    def test_link_comparison_checks_owner_and_expiry_before_ai_or_cache(self):
+        from server.schemas.preparation_links import LinkResponse
+        doc = self.upload()
+        plan_id = self.plan([doc]).json()['document_id']
+        path = f'/api/plans/{plan_id}/links'
+        payload = {'today': '2026-12-01', 'candidates': []}
+        result = LinkResponse(plan_id=plan_id, fingerprint='synthetic', decisions=[])
+        with patch('server.routers.plans.cached_match', return_value=result) as match:
+            self.assertEqual(self.client.post(path, headers=self.headers_a, json=payload).status_code, 200)
+            match.reset_mock()
+            for headers in (self.headers_b, self.headers):
+                self.assertEqual(self.client.post(path, headers=headers, json=payload).status_code, 404)
+            name = f'result-index/plan/{plan_id}.json'
+            index = json.loads(self.results.files[name])
+            index['expires_at'] = stamp(now() - timedelta(seconds=1))
+            self.results.files[name] = json.dumps(index).encode()
+            self.assertEqual(self.client.post(path, headers=self.headers_a, json=payload).status_code, 410)
+            self.assertEqual(self.client.post(path, headers=self.headers_b, json=payload).status_code, 404)
+            match.assert_not_called()
+
+    def test_multiple_page_images_keep_owner_and_exact_page_mapping(self):
+        sample = (integration.ROOT/'eval/fixtures/appointment_sample.png').read_bytes()
+        response = self.client.post('/api/documents', headers=self.headers_a, files=[
+            ('files', ('one.png', sample, 'image/png')),
+            ('files', ('two.png', sample, 'image/png')),
+        ])
+        self.assertEqual(response.status_code, 200)
+        document = response.json()
+        for page in document['pages']:
+            path = f"/api/documents/{document['document_id']}/pages/{page['page']}/image"
+            image = self.client.get(path, headers=self.headers_a)
+            self.assertEqual(image.status_code, 200)
+            self.assertEqual(image.content, self.uploads.files[page['image_ref'].removeprefix('uploads/')])
+            self.assertEqual(page['file_id'], f"{document['document_id']}_p{page['page']:02d}")
+            self.assertEqual(image.headers['x-content-type-options'], 'nosniff')
+            self.assertEqual(self.client.get(path, headers=self.headers_b).status_code, 404)
+        self.assertEqual(self.ocr.await_count, 2)
+
+    def test_ocr_persistence_retry_keeps_owner_without_repeating_recognition(self):
+        from azure.core.exceptions import ServiceRequestError
+        def post():
+            return self.client.post('/api/documents', headers=self.headers_a, files=[
+                ('files', ('synthetic.png', (integration.ROOT/'eval/fixtures/appointment_sample.png').read_bytes(), 'image/png'))])
+        with patch('server.services.blob.save_document', side_effect=ServiceRequestError('synthetic outage')):
+            first = post()
+        self.assertEqual(first.status_code, 503)
+        operation = first.json()['detail']['operation_id']
+        self.assertEqual(self.client.get('/api/operations/' + operation, headers=self.headers_b).status_code, 404)
+        self.assertEqual(self.client.get('/api/operations/' + operation, headers=self.headers_a).json()['state'], 'persisting')
+        restored = post()
+        self.assertEqual(restored.status_code, 200)
+        self.assertEqual(self.ocr.await_count, 1)
+        path = f"/api/documents/{restored.json()['document_id']}/pages/1/image"
+        self.assertEqual(self.client.get(path, headers=self.headers_a).status_code, 200)
+        self.assertEqual(self.client.get(path, headers=self.headers_b).status_code, 404)
 
 
 class DeviceStorageTests(TestCase):

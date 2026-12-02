@@ -6,6 +6,8 @@ apply to both ends of one ascending range, but never to a separate sentence.
 import re
 from datetime import date
 
+from .text_presentation import quote_in_source
+
 
 _FULL_DATE = re.compile(
     r'(?<!\d)(\d{4})\s*(?:년\s*|[-./]\s*)(\d{1,2})\s*'
@@ -17,6 +19,11 @@ _RANGE_CLOCK = (r'(?:(오전|오후|AM|PM)\s*)?(\d{1,2})\s*'
 _CLOCK_RANGE = re.compile(
     rf'\s*{_RANGE_CLOCK}\s*(?:~|～|–|—|-|부터)\s*{_RANGE_CLOCK}\s*(?:까지)?\s*(?:경)?\s*',
     re.IGNORECASE,
+)
+_CLOCK = re.compile(
+    r'(?<![\d:])(?:(오전|오후|AM|PM)\s*)?(\d{1,2})\s*'
+    r'(?::\s*(\d{2})(?::(\d{2}))?|시(?!\s*간)(?:\s*(\d{1,2})\s*분|\s*(반))?)'
+    r'(?![\d:])', re.IGNORECASE,
 )
 
 
@@ -45,7 +52,7 @@ def dates_for_quote(source: str, quote: str) -> set[str]:
     Multiple years matching the same partial quote remain ambiguous.
     """
     needle = _compact(quote)
-    if not needle or needle not in _compact(source):
+    if not needle or not quote_in_source(source, quote):
         return set()
     explicit = dates_in(quote)
     if explicit:
@@ -63,10 +70,7 @@ def times_in(text: str, *, allow_ambiguous: bool = True) -> set[str]:
     # Parse clocks locally: a relative phrase elsewhere must not erase them.
     # Keep duration units (e.g. 2시간, including OCR whitespace) out of clocks.
     values = set()
-    pattern = (r'(?<![\d:])(?:(오전|오후|AM|PM)\s*)?(\d{1,2})\s*'
-               r'(?::\s*(\d{2})(?::(\d{2}))?|시(?!\s*간)(?:\s*(\d{1,2})\s*분|\s*(반))?)'
-               r'(?![\d:])')
-    for match in re.finditer(pattern, text, re.IGNORECASE):
+    for match in _CLOCK.finditer(text):
         # Colon notation can also describe a duration. Preserve the old
         # rejection for explicit duration labels/units, but only locally.
         if (re.search(r'(?:(?:소요|대기|금식)\s*시간|소요)\s*[:：]?\s*$', text[:match.start()])
@@ -89,6 +93,80 @@ def times_in(text: str, *, allow_ambiguous: bool = True) -> set[str]:
             continue
         values.add(f'{hour:02d}:{minute:02d}')
     return values
+
+
+def appointment_temporal_context(text: str, date_value: str | None, clocks: list[dict]) -> bool:
+    """Accept a complete line of already-verified appointment values, not prose."""
+    spans = []
+    dates = list(_date_matches(text))
+    if dates:
+        if len(dates) != 1 or dates[0][1] != date_value:
+            return False
+        spans.append(dates[0][0].span())
+    matches = list(_CLOCK.finditer(text))
+    if matches:
+        if len(matches) == 1:
+            values = times_in(matches[0].group(), allow_ambiguous=False)
+            supported = len(values) == 1 and any(
+                clock['start'] in values and not clock.get('end') for clock in clocks)
+        else:
+            # Two clocks may be one verified range, but not two unrelated times.
+            quoted = text[matches[0].start():matches[-1].end()]
+            supported = len(matches) == 2 and any(
+                time_range_supported(quoted, clock['start'], clock['end'])
+                for clock in clocks if clock.get('start') and clock.get('end'))
+        if not supported:
+            return False
+        spans.extend(match.span() for match in matches)
+        if len(matches) == 2:
+            spans.append((matches[0].end(), matches[1].start()))
+    if not spans:
+        return False
+    remainder = ''.join(c for i, c in enumerate(text) if not any(a <= i < b for a, b in spans))
+    weekday = re.search(r'\(([월화수목금토일])(?:요일)?\)|([월화수목금토일])요일', remainder)
+    if weekday:
+        if not dates or (weekday[1] or weekday[2]) != '월화수목금토일'[date.fromisoformat(date_value).weekday()]:
+            return False
+        remainder = remainder[:weekday.start()] + remainder[weekday.end():]
+    return re.fullmatch(
+        r'\s*(?:(?:예약|검사|진료)\s*(?:일시|일자|일|시각|시간)?|일시|일자|시각|시간)?'
+        r'[\s:：.,，·/()\[\]]*', remainder) is not None
+
+
+def temporal_label_context(text: str, date_quotes: list[str], clock_quotes: list[str]) -> bool:
+    """Locate a quoted date/time slot without supplying a missing year or period."""
+    source = _compact(text)
+    spans = []
+    for quote, kind in [(q, 'date') for q in date_quotes] + [(q, 'time') for q in clock_quotes]:
+        if not isinstance(quote, str) or not quote.strip():
+            continue
+        quote = quote.strip()
+        if kind == 'date':
+            full = _FULL_DATE.fullmatch(quote)
+            partial = _MONTH_DAY.fullmatch(quote)
+            if full:
+                valid = bool(dates_in(quote))
+            elif partial:
+                try:
+                    date(2000, *(int(v) for v in partial.groups()))
+                    valid = True
+                except ValueError:
+                    valid = False
+            else:
+                valid = False
+        else:
+            valid = bool(_CLOCK.fullmatch(quote) and times_in(quote))
+        needle = _compact(quote)
+        positions = [m.start() for m in re.finditer('(?=' + re.escape(needle) + ')', source)]
+        if valid and len(positions) == 1:
+            spans.append((positions[0], positions[0] + len(needle)))
+    if not spans:
+        return False
+    remainder = ''.join(char for i, char in enumerate(source) if not any(a <= i < b for a, b in spans))
+    return re.fullmatch(
+        r'(?:(?:다음)?(?:예약|검사|진료)(?:일시|일자|일|시각|시간)?|일시|일자|시각|시간)?'
+        r'[:：.,，·/\[\]]*(?:\([월화수목금토일](?:요일)?\)|[월화수목금토일]요일)?[:：.,，·/\[\]]*',
+        remainder) is not None
 
 
 def is_clock_range(text: str) -> bool:

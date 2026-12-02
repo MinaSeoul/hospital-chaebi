@@ -1,7 +1,7 @@
 """문서별 Vision 해석 결과를 저장해, 다시 시도할 때 이미 해석한 문서는 다시 호출하지 않게 한다.
 
-- 저장하는 것은 모델 출력(output)뿐이다. 근거 목록은 같은 문서 입력에서 다시 만든다.
-- 저장 키에 문서·배포·프롬프트·스키마·근거 목록을 넣어, 이 중 하나라도 바뀌면 새로 해석한다.
+- 모델 출력과 이미지 재판독 기록을 저장한다. 근거 목록은 같은 문서 입력에서 다시 만든다.
+- 캐시 키: 문서·배포·프롬프트·스키마·근거 목록·이미지 해시.
 - 저장소 문제는 해석 실패로 만들지 않는다. 저장된 결과가 없을 때처럼 Vision을 부른다.
 """
 import hashlib
@@ -17,6 +17,7 @@ from .vision import (
     OUTPUT_SCHEMA, SYSTEM_PROMPT, DocumentInput, VisionResult, collect_evidence, deployment_name,
     render_evidence,
 )
+from .visual_reading import PROMPT as READING_PROMPT, VERSION as READING_VERSION, export_readings, restore_readings
 
 
 logger = logging.getLogger(__name__)
@@ -31,13 +32,16 @@ def _container():
 def _key(document: DocumentInput) -> str:
     identity = json.dumps({
         'document_id': document.document_id,
-        'pages': [page.file_id for page in document.pages],
+        'pages': [{'file_id': page.file_id, 'page': page.page,
+                   'image_sha256': hashlib.sha256(page.image).hexdigest() if page.image else None}
+                  for page in document.pages],
         'evidence': render_evidence(collect_evidence(document)),
         'deployment': deployment_name(),
         'endpoint': os.environ.get('AZURE_OPENAI_ENDPOINT', '').rstrip('/'),
         'detail': os.environ.get('VISION_IMAGE_DETAIL', 'auto'),
         'prompt': SYSTEM_PROMPT,
         'schema': OUTPUT_SCHEMA,
+        'reading_check': {'version': READING_VERSION, 'prompt': READING_PROMPT},
     }, sort_keys=True, ensure_ascii=False).encode('utf-8')
     return hashlib.sha256(identity).hexdigest()
 
@@ -51,8 +55,11 @@ def load_cached_result(document: DocumentInput) -> VisionResult | None:
             return None
         if datetime.fromisoformat(record['expires_at']) <= now():
             return None
-        return VisionResult(document_id=document.document_id, output=record['output'],
-                            evidence=collect_evidence(document))
+        evidence = collect_evidence(document)
+        restore_readings(evidence,record)
+        return VisionResult(document_id=document.document_id, output=record['output'], evidence=evidence,
+                            image_pages=[page.page for page in document.pages if page.image],
+                            reading_check=record.get('reading_check') or {})
     except ResourceNotFoundError:
         return None
     except Exception as exc:  # 저장소·형식 문제는 '저장된 결과 없음'으로 본다
@@ -67,6 +74,8 @@ def save_cached_result(document: DocumentInput, result: VisionResult) -> bool:
         data = json.dumps({
             'document_id': document.document_id,
             'output': result.output,
+            **export_readings(result.evidence),
+            'reading_check': result.reading_check,
             'expires_at': stamp(now() + timedelta(seconds=RESULT_RETENTION_SECONDS)),
         }, ensure_ascii=False, allow_nan=False).encode('utf-8')
         _container().upload_blob(

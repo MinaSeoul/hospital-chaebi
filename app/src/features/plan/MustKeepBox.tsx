@@ -8,7 +8,7 @@ import type { PlainGuide } from '../../api/plainGuides';
 import { OriginalToggle, originalStyles, useOpenSet } from './OriginalToggle';
 import { tidyText } from './tidyText';
 import { ConditionLine } from './ConditionLine';
-import { withoutLeadingCondition } from './conditionText';
+import { instructionPresentation } from './conditionText';
 
 export interface MustKeepItem {
   key: string;
@@ -34,8 +34,7 @@ export function MustKeepBox({ items, plain = null }: { items: MustKeepItem[]; pl
     const easy = guide?.plainText ?? null;
     return {
       easy,
-      text: withoutLeadingCondition(easy ?? tidyText(item.text), item.condition),
-      condition: item.condition || null,
+      ...instructionPresentation(easy ?? item.text, item.condition),
       extra: easy ? (
         <>
           <OriginalToggle open={original.isOpen(item.key)} onPress={() => original.toggle(item.key)} />

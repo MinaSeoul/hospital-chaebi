@@ -81,16 +81,24 @@ def layout_settings() -> tuple[str, str]:
 
 
 async def analyze_layout(data: bytes) -> dict:
+    return await _analyze(data, 'prebuilt-layout')
+
+
+async def analyze_read(data: bytes) -> dict:
+    return await _analyze(data, 'prebuilt-read', retries=0)
+
+
+async def _analyze(data: bytes, model: str, *, retries=2) -> dict:
     endpoint, key = layout_settings()
     async with DocumentIntelligenceClient(
         endpoint, AzureKeyCredential(key), api_version='2024-11-30',
         connection_timeout=10, read_timeout=20,
         retry_policy=DocumentRetryPolicy(
-            retry_total=2, retry_connect=2, retry_read=2, retry_status=2,
+            retry_total=retries, retry_connect=retries, retry_read=retries, retry_status=retries,
             retry_backoff_factor=1, retry_backoff_max=8,
         ),
     ) as client:
         poller = await client.begin_analyze_document(
-            'prebuilt-layout', body=data, content_type='application/octet-stream',
+            model, body=data, content_type='application/octet-stream',
         )
         return (await poller.result()).as_dict()

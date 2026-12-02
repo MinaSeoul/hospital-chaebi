@@ -130,4 +130,3 @@ Azure 포털 App Service 환경 변수 `AZURE_OPENAI_PLAIN_DEPLOYMENT=plain-sol`
 ## 10. 12/2 후속 결과
 
 [실제 서버 복구·만료 및 평가 기준 확정](2026-12-02-recovery-and-evaluation.md)에 연결 중단 복구, 논리 만료/복원 각 10개 통과, Azure 삭제 조건 미도래 근거, eval-v1.0을 기록했다. 앞선 절의 미실행 표기는 당시 검사 범위이며 현재 상태는 3절과 이 후속 결과를 따른다. 현재 로컬 소스 기준은 `b24022f`이며 예전 `e9bda5f` 검사 결과와 구분한다.
-

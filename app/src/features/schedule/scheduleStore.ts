@@ -6,8 +6,9 @@ import { clearReminders, clearRemindersByPrefix, rescheduleReminders, type Apply
 import { withoutDocumentEvent } from './removeDocumentEvent';
 import { readStored, writeStored } from './storage';
 import { removeGuidePhotos } from '../archive/guidePhotos';
+import { forgetPreparationLinks } from '../plan/preparationLinkStore';
 import { draftFromManual } from '../calendar/phoneEventDraft';
-import { replaceManual, type ManualSchedule, type ManualScheduleInput } from './manualSchedule';
+import { normalizeManual, replaceManual, type ManualSchedule, type ManualScheduleInput } from './manualSchedule';
 export type { ManualSchedule } from './manualSchedule';
 
 /**
@@ -26,6 +27,7 @@ export interface ScheduleState {
   hydrated: boolean;
   planIds: readonly string[];
   archiveIds: readonly string[];
+  hiddenGuideIds?: readonly string[];
   mergedEvents: MergedEvent[];
   selections: Record<string, string[]>;
   guideLinks: Record<string, string>;
@@ -58,6 +60,7 @@ function isManual(value: unknown): value is ManualSchedule {
     typeof v.id === 'string' &&
     typeof v.dateKey === 'string' &&
     typeof v.title === 'string' &&
+    (v.hospital == null || typeof v.hospital === 'string') &&
     (v.time === null || typeof v.time === 'string')
   );
 }
@@ -67,12 +70,14 @@ async function hydrate() {
   let planIds: string[] = [];
   let mergedEvents: MergedEvent[] = [];
   let archiveIds: string[] = [];
+  let hiddenGuideIds: string[] = [];
   let selections: Record<string, string[]> = {};
   let guideLinks: Record<string, string> = {};
   let manual: ManualSchedule[] = [];
   if (raw) {
     try {
-      const parsed = JSON.parse(raw) as { mergedEvents?: MergedEvent[]; planIds?: unknown; manual?: unknown; archiveIds?: unknown; selections?: Record<string, string[]>; guideLinks?: Record<string, string> };
+      const parsed = JSON.parse(raw) as { hiddenGuideIds?: unknown; mergedEvents?: MergedEvent[]; planIds?: unknown; manual?: unknown; archiveIds?: unknown; selections?: Record<string, string[]>; guideLinks?: Record<string, string> };
+      if (Array.isArray(parsed.hiddenGuideIds)) hiddenGuideIds = parsed.hiddenGuideIds.filter((x): x is string => typeof x === 'string');
       if (Array.isArray(parsed.planIds)) planIds = parsed.planIds.filter((x): x is string => typeof x === 'string');
       if (Array.isArray(parsed.mergedEvents)) mergedEvents = parsed.mergedEvents.filter(m =>
         m && typeof m.planId === 'string' && typeof m.eventId === 'string' && typeof m.targetKey === 'string');
@@ -86,7 +91,7 @@ async function hydrate() {
   }
   // 불러오는 동안 추가된 일정이 있으면 함께 보존한다.
   set({
-    hydrated: true, mergedEvents, archiveIds, selections, guideLinks,
+    hydrated: true, mergedEvents, archiveIds, hiddenGuideIds, selections, guideLinks,
     planIds: [...new Set([...planIds, ...state.planIds])],
     manual: [...manual, ...state.manual.filter((m) => !manual.some((x) => x.id === m.id))],
   });
@@ -110,6 +115,11 @@ export function archivePlan(planId: string) {
   change(cur => cur.archiveIds.includes(planId) ? cur : { ...cur, archiveIds: [...cur.archiveIds, planId] });
 }
 
+export function showGuideOnHome(planId: string, show: boolean) {
+  change(cur => ({ ...cur, hiddenGuideIds: show ? (cur.hiddenGuideIds ?? []).filter(id => id !== planId)
+    : [...new Set([...(cur.hiddenGuideIds ?? []), planId])] }));
+}
+
 export function linkGuide(planId: string, scheduleKey: string | null) {
   change(cur => {
     const guideLinks = { ...cur.guideLinks };
@@ -130,6 +140,7 @@ export function addPlan(planId: string) {
 }
 
 export function removePlan(planId: string) {
+  void forgetPreparationLinks(planId);
   removeGuidePhotos(planId);
   void clearRemindersByPrefix(`d:${planId}:`);
   void forgetPlan(planId);
@@ -146,7 +157,8 @@ export function removePlan(planId: string) {
 
 export function addManual(input: Omit<ManualSchedule, 'id'>, guideId?: string): string {
   const id = `m_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  change(cur => ({ ...cur, manual: [...cur.manual, { ...input, id }],
+  const normalized = normalizeManual(input);
+  change(cur => ({ ...cur, manual: [...cur.manual, { ...normalized, id }],
     guideLinks: guideId ? { ...cur.guideLinks, [guideId]: `m:${id}` } : cur.guideLinks }));
   return id;
 }

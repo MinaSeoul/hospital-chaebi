@@ -19,7 +19,7 @@ from evalrun.cli import main  # noqa: E402
 
 REAL_GIT_STATE = cli_module.git_state
 from evalrun.convert import raw_to_plan  # noqa: E402
-from evalrun.stages import Services  # noqa: E402
+from evalrun.stages import Services, build_document, load_vision, make_outputs, run_vision  # noqa: E402
 from server.services import vision  # noqa: E402
 from server.services.layout_ocr import prepare_layout_input  # noqa: E402
 from server.services.plan_builder import build_plan  # noqa: E402
@@ -173,6 +173,42 @@ class RunnerTests(unittest.TestCase):
         self.run_cli('--execute')
         self.run_cli('--execute')
         self.assertEqual((self.counters.layout, self.counters.vision), (2, 2))
+
+    def test_cached_reading_confirmation_and_image_pages_reach_validation(self):
+        from server.services.visual_reading import VERSION, confirmed
+        services = make_services(self.counters)
+        prepared = prepare_layout_input(LAYOUT, document_id='DUM_0001', image_ref='masked.png')
+        document = build_document(services, 'DUM_0001', (FIXTURES / 'appointment_sample.png').read_bytes(), prepared)
+        interpret = services.interpret
+        selected = []
+
+        def with_confirmation(doc):
+            result = interpret(doc)
+            item = next(item for item in result.evidence.values() if item.kind == 'line')
+            selected.append(item.short_id)
+            item.reading_confirmation = dict(version=VERSION, source_id=item.source_id, page=item.page,
+                bbox=item.bbox, text=item.text, transcript=item.text)
+            result.reading_check = {'status': 'complete', 'confirmed_lines': 1}
+            return result
+
+        services.interpret = with_confirmation
+        record = run_vision(services, document, 'synthetic-image-hash', self.root / 'vision')
+        record = load_vision(self.root / 'vision', 'DUM_0001', record['key'])
+        build = services.build_plan
+        results = []
+        def capture(**kwargs):
+            results.append(kwargs['results'][0])
+            return build(**kwargs)
+        services.build_plan = capture
+        first = make_outputs(services, document, record)
+        self.assertTrue(confirmed(results[-1].evidence[selected[0]]))
+        self.assertEqual(results[-1].image_pages, [1])
+        self.assertEqual(results[-1].reading_check['confirmed_lines'], 1)
+        self.assertEqual(make_outputs(services, document, record), first)
+        self.assertEqual(self.counters.vision, 1)
+        record['reading_confirmations'][selected[0]]['text'] = 'changed source'
+        make_outputs(services, document, record)
+        self.assertIsNone(results[-1].evidence[selected[0]].reading_confirmation)
 
     def test_manifest_records_settings_but_no_secrets(self):
         self.run_cli('--execute')

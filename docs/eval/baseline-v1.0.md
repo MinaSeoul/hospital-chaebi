@@ -38,4 +38,3 @@
 기준 커밋의 저장 파일을 사용하고 실행기·채점기 사용법은 `eval/evalrun/README.md`, `eval/evalscore/README.md`를 따른다. 다른 팀원의 미반영 규칙이나 로컬 결과가 있으면 v1.0에 포함됐다고 간주하지 않고 후속 버전으로 관리한다.
 
 연결 문서: [채점 설계](scoring-design.md) · [검증 규칙과 DEV 관찰](validation-rules.md).
-

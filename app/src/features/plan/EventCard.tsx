@@ -9,12 +9,10 @@ import { useChecklist } from '../checklist/checklistStore';
 import { tidyText } from './tidyText';
 import { splitTitle } from './titleParts';
 import type { EventView } from './viewModel';
+import { isChecklistTask } from './instructionAttention';
+import { eventTimeLabel } from './eventDisplay';
 
-/**
- * 일정표의 일정 카드 (시안 ui_12_4, ui_05_2). 눌러서 상세 안내로 이동한다.
- *
- * 구성: 순서·병원 → 날짜와 시간(가장 크게) + 확인 필요 → 일정 이름 → 📍 장소 → 꼭 지킬 준비 → 출처 안내문 → 준비사항 진행
- */
+/** 일정표 카드. 선택하면 상세 안내를 연다. */
 export function EventCard({
   planId,
   event,
@@ -36,20 +34,22 @@ export function EventCard({
   onReview?: () => void;
   inGroup?: boolean;
 }) {
-  const { isDone } = useChecklist(planId);
-  const total = event.instructions.length;
-  const done = event.instructions.filter((i) => isDone(i.id)).length;
+  const { isDone } = useChecklist(planId, `d:${planId}:${event.id}`, event.instructions.filter(i => i.originalTargetKeys?.length === 1 && i.originalTargetKeys[0] === `d:${planId}:${event.id}`).map(i => i.id));
+  const tasks = event.instructions.filter(isChecklistTask);
+  const total = tasks.length;
+  const done = tasks.filter((i) => isDone(i.id)).length;
 
   const times = event.times.map((t) => t.text).filter((t): t is string => !!t);
-  const headline = inGroup ? times[0] ?? null : [event.dateText, times[0]].filter(Boolean).join(' ');
-  const incomplete = (!inGroup && !event.dateText) || times.length === 0;
+  const headline = inGroup ? times[0] ?? eventTimeLabel(event)
+    : [event.dateText ?? '날짜 확인 필요', times[0] ?? eventTimeLabel(event)].join(' ');
+  const incomplete = (!inGroup && event.dateReview.needsReview) || event.times.some(time => time.review.needsReview);
   const place = event.details.find((d) => d.label === '장소')?.text ?? null;
   const others = event.details.filter((d) => d.label !== '장소' && d.text).map((d) => d.text).join(' · ');
   const important = event.instructions.find((i) => i.important);
 
   const a11y = [
-    hospital, event.title, event.dateText ?? '날짜 확인 필요', times[0] ?? '시간 확인 필요', place,
-    event.reviewCount > 0 ? '확인 필요' : null, '자세히 보기',
+    hospital, event.title, event.dateText ?? '날짜 확인 필요', times[0] ?? eventTimeLabel(event), place,
+    event.reviewCount > 0 ? '내용 확인' : null, '자세히 보기',
   ].filter(Boolean).join(', ');
 
   return (
@@ -65,7 +65,7 @@ export function EventCard({
       </View>
 
       {inGroup && !headline ? null : (
-        <Text style={[styles.headline, inGroup && styles.headlineGroup, !inGroup && incomplete && styles.incomplete]}>
+        <Text style={[styles.headline, inGroup && styles.headlineGroup, incomplete && styles.incomplete]}>
           {headline || '날짜와 시간을 확인해 주세요'}
         </Text>
       )}

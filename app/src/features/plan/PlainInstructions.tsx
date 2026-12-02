@@ -8,19 +8,24 @@ import type { VisitPlan } from '../../types/visitPlan';
 import { Checklist } from './Checklist';
 import { usePlainGuides } from './usePlainGuides';
 import type { InstructionView } from './viewModel';
+import { isChecklistTask } from './instructionAttention';
 
 export function PlainInstructions({
   plan,
   items,
   isDone,
   onToggle,
+  onReview,
+  sourcePlanId,
 }: {
   plan: VisitPlan | null | undefined;
   items: InstructionView[];
   isDone: (id: string) => boolean;
   onToggle: (id: string) => void;
+  onReview?: () => void;
+  sourcePlanId?: string;
 }) {
-  const plain = usePlainGuides(plan, items.map((i) => i.id));
+  const plain = usePlainGuides(plan, items.filter(isChecklistTask).map((i) => i.id));
   const easyOn = plain.status === 'on' || plain.status === 'loading';
 
   if (items.length === 0) {
@@ -46,7 +51,8 @@ export function PlainInstructions({
         <InfoBox tone="neutral" icon="info-outline" title="지금은 쉬운 말로 바꿀 수 없어요"
           message="원문을 그대로 보여 드려요. 잠시 후 다시 눌러 주세요." />
       ) : null}
-      <Checklist items={items} isDone={isDone} onToggle={onToggle} plain={plain.guides} grouped />
+      <Checklist items={items} isDone={isDone} onToggle={onToggle} plain={plain.guides} grouped
+        onReview={onReview} sourcePlanId={sourcePlanId} />
     </View>
   );
 }

@@ -7,6 +7,7 @@ import { Badge } from '../../components/Badge';
 import { IconRow } from '../../components/Blocks';
 import { colors, shadow, spacing } from '../../theme';
 import { ddayText, type EventView } from './viewModel';
+import { eventTimeLabel } from './eventDisplay';
 
 /**
  * 상세 화면 맨 위의 일정 카드 (시안 ui_06_2).
@@ -27,7 +28,7 @@ export function EventHero({
   const dday = ddayText(event.dateKey, new Date());
   const first = event.times[0];
   const date = event.dateText ? `${event.yearText ? `${event.yearText} ` : ''}${event.dateText}` : '날짜 확인 필요';
-  const when = [date, first?.text ?? (event.times.length ? '시간 확인 필요' : null)].filter(Boolean).join(' ');
+  const when = [date, first?.text ?? eventTimeLabel(event)].join(' ');
   const whenReview = !event.dateText || event.dateReview.needsReview || !!first?.review.needsReview || (event.times.length > 0 && !first?.text);
 
   return (
@@ -46,17 +47,17 @@ export function EventHero({
 
       <View style={styles.rows}>
         <IconRow icon="calendar-today" size="heading" strong tone={whenReview ? 'caution' : 'default'}>
-          {when}{whenReview && event.dateText ? ' · 확인 필요' : ''}
+          {when}{whenReview && event.dateText ? ' · 내용 확인' : ''}
         </IconRow>
         {event.times.slice(1).map((t, idx) => (
           <IconRow key={`${t.label}-${idx}`} icon="schedule" tone={t.review.needsReview || !t.text ? 'caution' : 'default'}>
-            {t.label} {t.text ?? '확인 필요'}{t.review.needsReview && t.text ? ' · 확인 필요' : ''}
+            {t.label} {t.text ?? '확인 필요'}{t.review.needsReview && t.text ? ' · 내용 확인' : ''}
           </IconRow>
         ))}
         {event.details.map((d) => (
           <IconRow key={d.label} icon={d.label === '장소' ? 'place' : 'medical-services'}
             tone={d.review.needsReview || !d.text ? 'caution' : d.label === '장소' ? 'default' : 'sub'}>
-            {d.label === '장소' ? '' : `${d.label}: `}{d.text ?? '확인이 필요해요'}{d.review.needsReview && d.text ? ' · 확인 필요' : ''}
+            {d.label === '장소' ? '' : `${d.label}: `}{d.text ?? '확인이 필요해요'}{d.review.needsReview && d.text ? ' · 내용 확인' : ''}
           </IconRow>
         ))}
       </View>

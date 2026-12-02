@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText as Text } from '../components/AppText';
 import { Button } from '../components/Button';
 import { StatusHero } from '../components/Blocks';
@@ -17,6 +18,9 @@ import { colors, fontSize, lineHeight, radius, spacing } from '../theme';
 export default function Upload() {
     const { pages } = useImageSession();
     const [preparing, setPreparing] = useState<'camera' | 'photo' | null>(null);
+    const [previewId, setPreviewId] = useState<string | null>(null);
+    const { height } = useWindowDimensions();
+    const preview = pages.find(page => page.id === previewId);
     const busy = useRef(false);
     const mounted = useRef(true);
     const canAddMore = pages.length < MAX_PAGES;
@@ -94,18 +98,22 @@ export default function Upload() {
       </View>
       <Text style={styles.hint}>여러 장을 이어서 찍을 수 있어요. 가리기 전 사진은 휴대폰 밖으로 나가지 않아요.</Text>
     </Screen>);
-    const allTaken = !canAddMore;
-    return (<Screen>
+    return (<Screen footer={<Button label={`개인정보 가리기 (${pages.length}장)`} icon="shield" size="large" onPress={() => router.push('/redact')}/>}>
       <View style={styles.countRow}>
         <Text style={styles.countNumber}>{pages.length}</Text>
-        <Text style={styles.countUnit}>장 찍었어요</Text>
+        <Text style={styles.countUnit}>장 준비됐어요</Text>
       </View>
 
       <View style={styles.thumbs}>
-        {pages.map((page, index) => (<Pressable key={page.id} accessibilityRole="button" accessibilityLabel={`${index + 1}장째 사진. 누르면 뺄 수 있어요`} onPress={() => confirmRemove(index)} style={styles.thumb}>
+        {pages.map((page, index) => (<View key={page.id} style={styles.thumbGroup}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${index + 1}장째 사진 크게 보기`} onPress={() => setPreviewId(page.id)} style={styles.thumb}>
             <Image source={{ uri: page.source.uri }} style={styles.thumbImage} resizeMode="cover"/>
             <View style={styles.thumbBadge}><Text style={styles.thumbBadgeText}>{index + 1}</Text></View>
-          </Pressable>))}
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${index + 1}장째 사진 빼기`} onPress={() => confirmRemove(index)} style={styles.linkButton}>
+            <Text style={styles.linkText}>사진 빼기</Text>
+          </Pressable>
+        </View>))}
         {canAddMore ? (<Pressable accessibilityRole="button" accessibilityLabel="한 장 더 찍기" onPress={() => void take('camera')} style={[styles.thumb, styles.addThumb]}>
             <Icon name="add" size={40} color={colors.textSub}/>
           </Pressable>) : null}
@@ -113,17 +121,21 @@ export default function Upload() {
 
       <PageGroupCard pages={pages} />
 
-      <Text style={styles.question}>
-        {allTaken ? `안내문 ${pages.length}장을\n모두 찍으셨나요?` : '다른 안내문이\n더 있으신가요?'}
-      </Text>
-      {allTaken ? <Text style={styles.limit}>한 번에 {MAX_PAGES}장까지 정리할 수 있어요.</Text> : null}
+      {!canAddMore ? <Text style={styles.limit}>한 번에 {MAX_PAGES}장까지 정리할 수 있어요.</Text> : null}
 
       <View style={styles.buttonGroup}>
-        {canAddMore ? <Button label="한 장 더 찍기" icon="photo-camera" size="large" variant="secondary" onPress={() => void take('camera')}/> : null}
-        <Button label={`다 찍었어요 (${pages.length}장)`} size="large" onPress={() => router.push('/redact')}/>
-        {canAddMore ? <Button label="앨범에서 고르기" variant="link" onPress={() => void take('library')}/> : null}
+        {canAddMore ? <Button label="사진 더 찍기" icon="photo-camera" size="large" variant="secondary" onPress={() => void take('camera')}/> : null}
+        {canAddMore ? <Button label="앨범에서 더 고르기" icon="photo-library" variant="secondary" onPress={() => void take('library')}/> : null}
       </View>
-      <Text style={styles.hint}>잘못 찍은 사진은 눌러서 뺄 수 있어요.</Text>
+      <Text style={styles.hint}>사진을 누르면 크게 볼 수 있어요. 모두 준비됐으면 아래의 개인정보 가리기를 눌러 주세요.</Text>
+      {preview ? <Modal visible animationType="slide" onRequestClose={() => setPreviewId(null)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+          <Screen footer={<Button label="사진 확인 완료" onPress={() => setPreviewId(null)} />}>
+            <Text accessibilityRole="header" style={styles.title}>{pages.indexOf(preview) + 1}장째 사진</Text>
+            <Image source={{ uri: preview.source.uri }} resizeMode="contain" style={{ width: '100%', height: height * 0.65 }} />
+          </Screen>
+        </SafeAreaView>
+      </Modal> : null}
     </Screen>);
 }
 const styles = StyleSheet.create({
@@ -146,6 +158,7 @@ const styles = StyleSheet.create({
     countNumber: { color: colors.primary, fontSize: 56, lineHeight: 64, fontWeight: '800' },
     countUnit: { color: colors.text, fontSize: fontSize.title, fontWeight: '700' },
     thumbs: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: spacing.sm, rowGap: spacing.lg, paddingBottom: spacing.sm },
+    thumbGroup: { width: 96, gap: spacing.sm },
     thumb: {
         width: 96,
         height: 128,

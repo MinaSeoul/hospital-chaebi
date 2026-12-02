@@ -35,7 +35,7 @@ export function ContactsCard({ contacts, onReview }: { contacts: ContactView[]; 
             <View style={styles.body}>
               <Text style={styles.label}>{c.label}</Text>
               <Text selectable style={styles.value}>{c.value}</Text>
-              {c.review.needsReview ? <Text style={styles.review}>확인 필요 · {c.review.message}</Text> : null}
+              {c.review.needsReview ? <Text style={styles.review}>내용 확인 · {c.review.message}</Text> : null}
             </View>
             {c.review.needsReview && onReview ? (
               <Pressable accessibilityRole="button" accessibilityLabel={`${c.label} 원문 확인`}

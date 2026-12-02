@@ -7,12 +7,7 @@ import { colors, radius, shadow, spacing, typo } from '../../theme';
 import { ddayText } from '../plan/viewModel';
 import type { ScheduleItem } from './useSchedules';
 
-/**
- * 일정 한 줄 카드 (시안 UI-01 ‘그 다음 병원 일정’).
- * 위: ● 날짜·시간 (D-9) / 가운데: 일정 이름 / 아래: 병원·장소 / 오른쪽: ›
- * 각 줄은 한 줄로 보여 주고 넘치면 ‘…’로 줄인다(전체 내용은 화면 읽기 이름에 담는다).
- * showDate=false이면 날짜를 빼고 시간만 보여 준다(달력에서 날짜를 고른 뒤).
- */
+/** 일정 요약. showDate=false이면 날짜를 생략한다. */
 export function ScheduleRow({
   item,
   onPress,
@@ -23,15 +18,16 @@ export function ScheduleRow({
   showDate?: boolean;
 }) {
   const dday = ddayText(item.dateKey, new Date());
-  const when = [showDate ? item.dateText ?? '날짜 확인 필요' : null, item.timeText ?? '시간 확인 필요'].filter(Boolean).join(' ');
+  const time = item.timeText ?? item.missingTimeLabel ?? '시각 미기재';
+  const when = [showDate ? item.dateText ?? '날짜 확인 필요' : null, time].filter(Boolean).join(' ');
   const sub = [item.hospital, item.place].filter(Boolean).join(' · ');
-  const missing = !item.dateKey || !item.timeText;
+  const missing = !item.dateKey || time === '시간 확인 필요';
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[item.dateText ?? '날짜 확인 필요', item.timeText ?? '시간 확인 필요', item.title, sub, item.sourceLabel,
-        item.reviewCount > 0 ? '확인 필요' : null].filter(Boolean).join(', ')}
+      accessibilityLabel={[item.dateText ?? '날짜 확인 필요', time, item.title, sub, item.sourceLabel,
+        item.reviewCount > 0 ? '내용 확인' : null].filter(Boolean).join(', ')}
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >

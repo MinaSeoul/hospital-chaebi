@@ -5,6 +5,10 @@ import type { VisitPlan } from '../../types/visitPlan';
 import { NO_PLAN_ID_MESSAGE, planErrorInfo } from './planErrors';
 import { loadPlan, useContactEdits, useDateEdits } from './planStore';
 import { toPlanView, type PlanView } from './viewModel';
+import { usePreparationLinks } from './preparationLinkStore';
+import { visibleEventCandidates, withPreparationLinkReviews } from './preparationLinks';
+import { useSchedules } from '../schedule/useSchedules';
+import { useScheduleStore } from '../schedule/scheduleStore';
 
 type State =
   | { status: 'loading' }
@@ -20,6 +24,9 @@ export function usePlanView(planId: string | undefined) {
   const [attempt, setAttempt] = useState(0);
   const edits = useDateEdits();
   const contactEdits = useContactEdits(planId);
+  const preparationLinks = usePreparationLinks();
+  const { items } = useSchedules();
+  const schedules = useScheduleStore();
 
   useEffect(() => {
     if (!planId) {
@@ -41,8 +48,14 @@ export function usePlanView(planId: string | undefined) {
   }, [planId, attempt]);
 
   const view: PlanView | null = useMemo(
-    () => (state.status === 'ready' ? toPlanView(state.plan, edits, contactEdits) : null),
-    [state, edits, contactEdits],
+    () => {
+      if (state.status !== 'ready') return null;
+      const view = toPlanView(state.plan, edits, contactEdits);
+      const candidates = [...visibleEventCandidates(view, schedules.selections[view.planId], schedules.mergedEvents),
+        ...items.flatMap(i => i.linkCandidate ? [i.linkCandidate] : [])];
+      return withPreparationLinkReviews(view, preparationLinks.links[view.planId] ?? {}, candidates);
+    },
+    [state, edits, contactEdits, preparationLinks.links, items, schedules.selections, schedules.mergedEvents],
   );
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 

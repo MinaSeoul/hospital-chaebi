@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Instruction, VisitEvent } from '../../types/visitPlan';
+import type { Instruction, VisitEvent, VisitPlan } from '../../types/visitPlan';
+import { applyDateEdits, editKey } from '../../features/plan/planEdits';
 import {
   MAX_ITEMS_PER_REQUEST,
   PlainGuideUnavailableError,
@@ -28,6 +29,30 @@ test('only confirmed instructions are sent', () => {
     instruction('i3', '   '),
   ]);
   assert.deepEqual(items, [{ id: 'i1', category: 'fasting', text: '검사 8시간 전부터 금식하십시오.', condition: '오전 검사인 경우', protected_terms: [] }]);
+});
+
+test('link-only review permits plain text but content uncertainty stays blocked', () => {
+  const items = plainRequestItems([
+    instruction('link', '검사 전날 오후 9시부터 금식하십시오.', { condition: '오전 검사인 경우', needs_review: true,
+      review_reason: 'unclear_event_link', review_details: { content: null, linking: 'unclear_event_link' } }),
+    instruction('both', '8시간 금식', { needs_review: true, review_reason: 'unclear_event_link',
+      review_details: { content: 'illegible', linking: 'unclear_event_link' } }),
+    instruction('legacy', '금', { needs_review: true, review_reason: null }),
+  ]);
+  assert.deepEqual(items.map(i => i.id), ['link']);
+  assert.equal(items[0].condition, '오전 검사인 경우');
+});
+
+test('a local content confirmation enables plain text without changing the original plan', () => {
+  const original = { document_id: 'p', events: [exam('a1', '위내시경')],
+    instructions: [instruction('i1', '위내시경 전날 금식하십시오.', { applies_to: ['a1'], needs_review: true,
+      review_reason: 'insufficient_evidence' })] } as VisitPlan;
+  const current = applyDateEdits(original, { [editKey('p', 'a1')]: { confirmed: ['instruction:i1'] } });
+  assert.equal(plainRequestItems(original.instructions).length, 0);
+  const items = plainRequestItems(current.instructions, current.events);
+  assert.deepEqual(items[0].protected_terms, ['위내시경']);
+  assert.equal(items[0].text, original.instructions[0].text);
+  assert.equal(original.instructions[0].needs_review, true);
 });
 
 test('same sentence is requested once and cached', async () => {

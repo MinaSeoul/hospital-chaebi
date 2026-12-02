@@ -6,6 +6,7 @@ from azure.core.exceptions import AzureError
 from .blob import save_document, save_upload
 from .document_intelligence import analyze_layout, error_details, layout_settings, user_error
 from .layout_ocr import prepare_layout_input
+from .ocr_recheck import recheck_pages
 
 
 OCR_TIMEOUT_SECONDS = 60
@@ -76,6 +77,7 @@ async def analyze_document(
             async with asyncio.TaskGroup() as group:
                 for page, data in pending:
                     group.create_task(read_page(page, data))
+            await recheck_pages([(data, page['ocr_input']) for page, data in pending])
     except TimeoutError:
         for page in pages:
             if page['ocr_input'] is None and page['error'] is None:

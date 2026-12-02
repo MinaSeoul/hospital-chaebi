@@ -1,3 +1,4 @@
+import { SourceEvidence } from '../../../../features/plan/SourceEvidence';
 import { DeleteScheduleButton } from '../../../../features/schedule/DeleteScheduleButton';
 import { removeDocumentEvent, useScheduleStore } from '../../../../features/schedule/scheduleStore';
 import { LinkedGuides } from '../../../../features/plan/LinkedGuides';
@@ -13,7 +14,7 @@ import { Icon } from '../../../../components/Icon';
 import { AddToPhoneCalendar } from '../../../../features/calendar/AddToPhoneCalendar';
 import { draftFromEvent } from '../../../../features/calendar/phoneEventDraft';
 import { ShareSchedule } from '../../../../features/share/ShareSchedule';
-import { eventShareDraft } from '../../../../features/share/scheduleShareMessage';
+import { eventShareDraft, withPreparationReadiness } from '../../../../features/share/scheduleShareMessage';
 import { useLinkedInstructions } from '../../../../features/share/useLinkedInstructions';
 import { PlanReader } from '../../../../features/plan/PlanReader';
 import { Screen } from '../../../../components/Screen';
@@ -30,15 +31,13 @@ import { PlanLoadState } from '../../../../features/plan/PlanLoadState';
 import { usePlanView } from '../../../../features/plan/usePlanView';
 import { colors, fontSize, lineHeight, radius, spacing } from '../../../../theme';
 
-/**
- * 일정 상세 (시안 ui_06_2): 일정 카드(읽어주기 포함) → 확인 필요 → 꼭 지켜 주세요 → 준비 체크리스트
- * → 연결된 안내문 → 직접 수정 → 알림 → 문의처. 아래에 공유·달력 저장 버튼을 고정한다.
- */
+/** 일정 상세, 준비사항, 원문 확인과 공유·달력 연결. */
 export default function EventDetailScreen() {
   const { planId, eventId, linked } = useLocalSearchParams<{ planId: string; eventId: string; linked?: string }>();
   const [showLinked, setShowLinked] = useState(linked === '1');
   const { status, plan, view, errorMessage, retry } = usePlanView(planId);
-  const { isDone, toggleDone } = useChecklist(planId ?? '');
+  const { isDone, toggleDone } = useChecklist(planId ?? '', `d:${planId}:${eventId}`,
+    view?.linkableInstructions.filter(i => i.originalTargetKeys?.length === 1 && i.originalTargetKeys[0] === `d:${planId}:${eventId}`).map(i => i.id));
   const store = useScheduleStore();
   const registered = !store.mergedEvents.some(m => m.planId === planId && m.eventId === eventId) && store.planIds.includes(planId) && (!store.selections[planId] || store.selections[planId].includes(eventId));
   const edits = useDateEdits();
@@ -73,8 +72,8 @@ export default function EventDetailScreen() {
 
   return (
     <Screen footer={<>
-      <ShareSchedule
-        draft={eventShareDraft(event, view.hospital, linkedInstructions)}
+      <ShareSchedule onRetry={linkedInstructions.canRetry ? () => void linkedInstructions.retry() : undefined}
+        draft={withPreparationReadiness(eventShareDraft(event, view.hospital, linkedInstructions.instructions), linkedInstructions)}
         onEdit={openConfirm}
         preview={{
           title: event.title,
@@ -88,12 +87,13 @@ export default function EventDetailScreen() {
     </>}>
       {showLinked ? <SuccessBanner title="준비사항을 연결했어요" onClose={() => setShowLinked(false)} /> : null}
       <EventHero onEditTitle={openEdit} event={event} hospital={view.hospital}>
-        <PlanReader view={view} scope={`event:${event.id}`} inline />
+        {linkedInstructions.loading || linkedInstructions.incomplete ? <InfoBox tone="info" message="연결한 준비 안내를 모두 불러온 뒤 읽어드릴게요." />
+          : <PlanReader view={view} scope={`event:${event.id}`} inline linked={linkedInstructions.instructions} />}
       </EventHero>
 
       {reviewCount > 0 ? (
-        <InfoBox tone="caution" icon="priority-high" title={`확인이 필요한 내용이 ${reviewCount}개 있어요`}
-          message="안내문이나 병원에 꼭 확인해 주세요">
+        <InfoBox tone="caution" icon="priority-high" title={`내용을 확인할 항목이 ${reviewCount}개 있어요`}
+          message="잘못 읽었다는 뜻은 아니에요. 사진과 비교해 맞는지 확인해 주세요.">
           <Button label="안내문에서 확인하기" icon="fact-check" variant="outline" onPress={openConfirm} />
         </InfoBox>
       ) : null}
@@ -109,7 +109,14 @@ export default function EventDetailScreen() {
         />
       ) : null}
 
-      <PlainInstructions plan={plan} items={event.instructions} isDone={isDone} onToggle={toggleDone} />
+      <PlainInstructions plan={plan} items={event.instructions} isDone={isDone} onToggle={toggleDone}
+        onReview={openConfirm} sourcePlanId={view.planId} />
+
+      <SourceEvidence planId={view.planId} collapsed evidence={[
+        ...event.dateEvidence, ...event.times.flatMap(item => item.evidence),
+        ...event.details.flatMap(item => item.evidence), ...event.instructions.flatMap(item => item.evidence),
+        ...view.contacts.flatMap(item => item.evidence),
+      ]} />
 
       <LinkedGuides scheduleKey={`d:${planId}:${event.id}`} />
 

@@ -234,4 +234,3 @@ class RecoveryFixtureHospitalTests(unittest.TestCase):
         self.assertEqual(rejected.json()['error_code'], 'hospital_unconfirmed')
         self.assertIn('"reason": "missing"', '\n'.join(logs.output))
         self.assertEqual(self.completion.call_count, 2)
-

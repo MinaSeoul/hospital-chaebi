@@ -1,4 +1,5 @@
 import type { Instruction, VisitEvent, VisitPlan } from '../types/visitPlan';
+import { instructionReviews } from '../features/plan/instructionReview';
 
 export const MAX_ITEMS_PER_REQUEST = 30;
 
@@ -25,7 +26,7 @@ export class PlainGuideUnavailableError extends Error {
 }
 
 export function canSimplify(instruction: Instruction): boolean {
-  return !instruction.needs_review && instruction.text.trim().length > 0;
+  return !instructionReviews(instruction).contentReview.needsReview && instruction.text.trim().length > 0;
 }
 
 const compact = (text: string) => text.replace(/\s+/g, '').toLowerCase();

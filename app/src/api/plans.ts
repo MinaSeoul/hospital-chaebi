@@ -6,8 +6,11 @@ import { DEFAULT_MOCK_ID, mockPlans } from '../mocks';
 import type { ApiError, VisitPlan } from '../types/visitPlan';
 import { friendlyMessage, hospitalMessage, readApiError } from './planErrors';
 import { isOperationErrorDetail, recoveryMessage, type OperationStatus } from './requestRecovery';
+import { documentImagePath } from '../features/plan/evidenceImage';
+import { DocumentImageError, fetchDocumentImage } from './documentImages';
 import { deviceRequestHeaders, newDeviceRequestContext } from './deviceToken';
 import { DeviceTokenError, type DeviceRequestContext } from './deviceTokenCore';
+import type { LinkCandidate, LinkResult } from '../features/plan/preparationLinks';
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
 const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
 const USE_MOCK = process.env.EXPO_PUBLIC_USE_MOCK === 'true' || API_BASE_URL === '';
@@ -49,6 +52,11 @@ export type DocumentType = 'appointment' | 'exam';
 const REQUEST_TIMEOUT_MS = 90000;
 export const API_MOCK_MODE = USE_MOCK;
 export const MOCK_PLAN_ID = DEFAULT_MOCK_ID;
+export function comparePreparationLinks(planId: string, candidates: LinkCandidate[], today: string, excluded: string[] = []): Promise<LinkResult> {
+    return request<LinkResult>(`/api/plans/${encodeURIComponent(planId)}/links`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ candidates, today, excluded_keys: excluded }),
+    });
+}
 async function request<T>(path: string, init: RequestInit, auth?: DeviceRequestContext): Promise<T> {
     try {
         const deviceHeaders = await deviceRequestHeaders(auth);
@@ -104,6 +112,17 @@ export type DocumentOcrResult = {
 };
 export function getDocumentOcr(documentId: string, auth?: DeviceRequestContext): Promise<DocumentOcrResult> {
     return request(`/api/documents/${encodeURIComponent(documentId)}`, { method: 'GET' }, auth);
+}
+export async function getDocumentImageSource(documentId: string, page: number, auth?: DeviceRequestContext) {
+    const path = documentImagePath(documentId, page);
+    if (USE_MOCK || !path) return null;
+    return { uri: `${API_BASE_URL}${path}`, headers: { 'X-API-Key': API_KEY, ...await deviceRequestHeaders(auth) } };
+}
+export async function getDocumentImage(documentId: string, page: number, signal?: AbortSignal, auth?: DeviceRequestContext): Promise<string> {
+    if (signal?.aborted) throw new DocumentImageError('cancelled');
+    const source = await getDocumentImageSource(documentId, page, auth);
+    if (!source) throw new DocumentImageError('unavailable');
+    return fetchDocumentImage(source, fetch, signal);
 }
 export function getOperation(operationId: string, auth?: DeviceRequestContext): Promise<OperationStatus> {
     return request(`/api/operations/${encodeURIComponent(operationId)}`, { method: 'GET' }, auth);

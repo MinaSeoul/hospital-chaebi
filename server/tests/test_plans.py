@@ -179,12 +179,15 @@ class BuildPlanTests(unittest.TestCase):
         self.assertEqual(event['times'][0]['confidence'], 0.94)
         self.assertFalse(event['times'][0]['needs_review'])
 
-    def test_low_custom_confidence_needs_review(self) -> None:
+    def test_low_custom_confidence_does_not_override_clear_ocr(self) -> None:
         doc = document(custom=[{'name': 'department', 'value': '내과', 'raw_text': '진료과: 내과', 'confidence': 0.62}])
         department = plan_from((doc, model_output()))['events'][0]['fields']['department']
-        self.assertTrue(department['needs_review'])
-        self.assertEqual(department['review_reason'], 'low_confidence')
+        self.assertFalse(department['needs_review'])
+        self.assertIsNone(department['review_reason'])
         self.assertEqual(department['confidence'], 0.62)
+        doc.pages[0].ocr_input['quality']['low_confidence_words'] = [
+            {'text':'내과', 'confidence':.3, 'evidence_ids':[doc.pages[0].ocr_input['evidence'][2]['id']]}]
+        self.assertTrue(plan_from((doc, model_output()))['events'][0]['fields']['department']['needs_review'])
 
     def test_low_confidence_ocr_word_inside_value_needs_review(self) -> None:
         date = plan_from((document(weak={1: '25일'}), model_output()))['events'][0]['fields']['date']
@@ -281,7 +284,8 @@ class BuildPlanTests(unittest.TestCase):
         self.assertNotIn('candidates', plan_from((document(), output))['events'][0]['fields']['department'])
 
     def test_checkbox_choice_keeps_value_and_candidate(self) -> None:
-        doc = document(lines=[*LINES[:6], '검사 장소: 본관 □ 별관'], marks=['selected'])
+        doc = document(lines=[*LINES[:6], '별관'], marks=['selected'])
+        doc.pages[0].ocr_input['evidence'][-1]['bbox'] = [.05, .7, .09, .74]
         output = model_output()
         output['events'][0]['fields']['location'] = field(
             '별관', '별관', ['E7', 'E8'], candidates=[candidate('별관', '별관', 'checkbox', ['E7', 'E8'])])
@@ -424,9 +428,7 @@ class CreatePlanApiTests(unittest.TestCase):
         self.assertEqual(self.post({'document_ids': []}).status_code, 422)
 
     def test_document_store_unavailable_is_service_unavailable(self) -> None:
-        # 패치 없이 실제 경로: main에는 services/blob.py가 아직 없고,
-        # OCR 브랜치가 합쳐진 뒤에도 BLOB_CONNECTION_STRING이 비어 있으면 503이다.
-        # blob.py는 문서 ID가 UUID인지 먼저 확인하므로 실제 형식의 ID를 쓴다.
+        # UUID 검증을 통과한 요청에서 저장소 미설정 오류를 확인한다.
         response = self.post({'document_ids': ['3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b']})
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()['error_code'], 'service_unavailable')

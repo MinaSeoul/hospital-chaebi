@@ -26,7 +26,9 @@ export interface SharePreview {
  * 공유는 휴대폰 기본 공유 창으로 일반 텍스트를 보낸다. 사용자가 공유 창에서 카카오톡(또는 메시지)을 고른다.
  * 보내는 문구에는 일정 이름·날짜·시간·준비사항이 들어가고, ‘병원·장소 포함’을 켜야 장소가 들어간다.
  */
-export function ShareSchedule({ draft, onEdit, preview }: { draft: ShareDraft; onEdit: () => void; preview: SharePreview }) {
+export function ShareSchedule({ draft, onEdit, preview, onRetry }: {
+  draft: ShareDraft; onEdit: () => void; preview: SharePreview; onRetry?: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const [previewOpen, setPreviewOpen] = useState(false);
   const [channel, setChannel] = useState<'kakao' | 'sms'>('kakao');
@@ -79,7 +81,13 @@ export function ShareSchedule({ draft, onEdit, preview }: { draft: ShareDraft; o
 
   let body: ReactNode;
   let footer: ReactNode;
-  if (draft.status === 'review') {
+  if (draft.status === 'loading' || draft.status === 'unavailable') {
+    body = <InfoBox tone="info" icon="description" message={draft.message} />;
+    footer = <>
+      {draft.status === 'unavailable' && onRetry ? <Button label="준비 안내 다시 불러오기" onPress={onRetry} /> : null}
+      <Button label="닫기" variant="link" onPress={closePreview} />
+    </>;
+  } else if (draft.status === 'review') {
     body = <>
       <StatusHero icon="error-outline" tone="danger" title="날짜·시간을 먼저 확인해 주세요"
         message="확인하지 않은 일정을 보내면 가족이 잘못 알 수 있어요." />

@@ -139,7 +139,7 @@ function AlbumReview({ image, pageNumber }: { image: LocalImage; pageNumber: num
         setQuad(preview?.status === 'corrected' && preview.corners ? preview.corners : fullImageQuad()); setLoadedUri(null); setEditing(false);
       }}/>
     </> : <>
-      <Button label={isOriginal ? '원본으로 계속' : '이 사진 사용'} trailingIcon="arrow-forward" size="large"
+      <Button label="이 사진 사용" trailingIcon="arrow-forward" size="large"
         disabled={busy || !preview || loadedUri !== display.uri} onPress={() => accept(display)}/>
       <Button label="다른 사진 고르기" variant="link" disabled={busy || dragging} onPress={() => void retake()}/>
     </>;
@@ -164,7 +164,7 @@ function AlbumReview({ image, pageNumber }: { image: LocalImage; pageNumber: num
       </View>}
     {!editing ? <View style={styles.tools}>
       <Tool icon="crop" label="범위 수정" disabled={busy} onPress={() => { setEditorReady(false); setEditing(true); }}/>
-      <Tool icon="rotate-right" label="사진 돌리기" disabled={busy || !preview || loadedUri !== display.uri} onPress={() => void rotate()}/>
+      <Tool icon="rotate-right" label="오른쪽으로 돌리기" disabled={busy || !preview || loadedUri !== display.uri} onPress={() => void rotate()}/>
       {preview && preview.image.uri !== image.uri ? <Tool icon="photo-library" label={showOriginal ? '보정본 보기' : '원본 보기'} disabled={busy}
         onPress={() => { setLoadedUri(null); setShowOriginal(!showOriginal); }}/> : null}
     </View> : busy ? <ActivityIndicator color={colors.primary}/> : null}

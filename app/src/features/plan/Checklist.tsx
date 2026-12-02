@@ -4,20 +4,20 @@ import { AppText as Text } from '../../components/AppText';
 import { Badge } from '../../components/Badge';
 import { SectionHeader } from '../../components/Blocks';
 import { Icon } from '../../components/Icon';
+import { Button } from '../../components/Button';
 import { cardPadding, colors, radius, shadow, spacing, typo } from '../../theme';
 import { ConditionLine } from './ConditionLine';
-import { withoutLeadingCondition } from './conditionText';
+import { instructionPresentation } from './conditionText';
 import { EmphasizedText } from './MustKeepBox';
 import type { InstructionGroup, InstructionView } from './viewModel';
 import type { PlainGuide } from '../../api/plainGuides';
 import { tidyText } from './tidyText';
 import { OriginalToggle, originalStyles, useOpenSet } from './OriginalToggle';
+import { isChecklistTask } from './instructionAttention';
+import { ReferenceInstructions } from './ReferenceInstructions';
+import { InstructionContentReview } from './InstructionContentReview';
 
-/**
- * 방문 전 준비 체크리스트 (시안 ui_06_2). 항목마다 흰 카드.
- * 첫 줄: 네모 체크 · 분류(‘준비물’) · (‘확인 필요’ 칩) · ‘완료 / 준비 전’ 칩. 그 아래 본문은 카드 폭을 모두 쓴다.
- * 원문은 줄이거나 바꾸지 않고 그대로 보여 주며, 때와 금지·중단 표현만 딥로즈 굵은 글씨로 돋보이게 한다.
- */
+/** 준비 완료와 원문 내용 확인을 별도로 처리한다. */
 export function Checklist({
   items,
   isDone,
@@ -25,6 +25,8 @@ export function Checklist({
   title = '방문 전 준비 체크리스트',
   plain = null,
   grouped = false,
+  onReview,
+  sourcePlanId,
 }: {
   items: InstructionView[];
   isDone: (id: string) => boolean;
@@ -32,57 +34,67 @@ export function Checklist({
   title?: string | null;
   plain?: ReadonlyMap<string, PlainGuide> | null;
   grouped?: boolean;
+  onReview?: () => void;
+  sourcePlanId?: string;
 }) {
-  const done = items.filter((i) => isDone(i.id)).length;
+  const tasks = items.filter(isChecklistTask);
+  const done = tasks.filter((i) => isDone(i.id)).length;
   const original = useOpenSet();
   const sections = grouped
-    ? GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
+    ? GROUPS.map((g) => ({ ...g, items: tasks.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
     : [];
 
   const renderItem = (item: InstructionView) => {
     const checked = isDone(item.id);
     const guide = plain?.get(item.id);
-    const easy = guide?.plainText ?? null;
-    const shown = withoutLeadingCondition(easy ?? tidyText(item.text), item.condition);
+    const contentReview = item.contentReview?.needsReview ?? (item.review.needsReview && item.review.kind === 'content');
+    const easy = contentReview ? null : guide?.plainText ?? null;
+    const presentation = instructionPresentation(easy ?? item.text, item.condition);
+    const shown = presentation.text;
     const open = original.isOpen(item.id);
     const confirm = grouped && item.group !== 'prepare';
     return (
-      <Pressable
-        key={item.id}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked }}
-        accessibilityLabel={`${item.categoryLabel}${item.review.needsReview ? ', 확인 필요' : ''}, ${item.condition ? `해당하는 경우 ${item.condition}, ` : ''}${shown}`}
-        accessibilityHint={checked ? '누르면 확인을 취소해요' : confirm ? '누르면 읽고 확인했다고 표시해요' : '누르면 챙겼다고 표시해요'}
-        onPress={() => onToggle(item.id)}
-        style={({ pressed }) => [styles.item, pressed && styles.pressed]}
-      >
-        <View style={styles.top}>
-          <View style={[styles.box, checked && styles.boxOn]}>
-            <Icon name="check" size={24} color={checked ? colors.primary : colors.border} />
+      <View key={item.id} style={styles.item}>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked }}
+          accessibilityLabel={`${item.categoryLabel}${item.review.needsReview ? `, ${item.review.label ?? '내용 확인'}` : ''}, ${item.condition ? `해당하는 경우 ${item.condition}, ` : ''}${shown}`}
+          accessibilityHint={checked ? '누르면 확인을 취소해요' : confirm ? '누르면 읽고 확인했다고 표시해요' : '누르면 챙겼다고 표시해요'}
+          onPress={() => onToggle(item.id)}
+          style={({ pressed }) => [styles.wrap, pressed && styles.pressed]}
+        >
+          <View style={styles.top}>
+            <View style={[styles.box, checked && styles.boxOn]}>
+              <Icon name="check" size={24} color={checked ? colors.primary : colors.border} />
+            </View>
+            <Text style={[styles.category, item.important && !grouped && styles.categoryImportant]}>{item.categoryLabel}</Text>
+            {item.review.needsReview ? <Badge label={item.review.label ?? '내용 확인'} tone={item.review.kind === 'link' ? 'neutral' : 'caution'} /> : null}
+            <Badge label={confirm ? (checked ? '확인함' : '확인 전') : checked ? '완료' : '준비 전'} tone={checked ? 'success' : 'neutral'} />
           </View>
-          <Text style={[styles.category, item.important && !grouped && styles.categoryImportant]}>{item.categoryLabel}</Text>
-          {item.review.needsReview ? <Badge label="확인 필요" tone="caution" /> : null}
-          <Badge label={confirm ? (checked ? '확인함' : '확인 전') : checked ? '완료' : '준비 전'} tone={checked ? 'success' : 'neutral'} />
-        </View>
-        <View style={styles.divider} />
-        {item.condition ? <ConditionLine condition={item.condition} /> : null}
-        <Text style={[styles.text, checked && styles.textDone]}>
-          {/* 챙긴 항목은 강조를 거두고 회색으로 둔다 */}
-          {checked ? shown : <EmphasizedText text={shown} strongStyle={styles.keyword} />}
-        </Text>
+          <View style={styles.divider} />
+          {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
+          <Text style={[styles.text, checked && styles.textDone]}>
+            {checked ? shown : <EmphasizedText text={shown} strongStyle={styles.keyword} />}
+          </Text>
+        </Pressable>
         {easy ? <OriginalToggle open={open} onPress={() => original.toggle(item.id)} /> : null}
         {easy && open ? <Text style={originalStyles.original}>{tidyText(item.text)}</Text> : null}
         {guide && !easy ? <Text style={originalStyles.kept}>원문 그대로예요</Text> : null}
-      </Pressable>
+        {item.review.needsReview && item.review.message ? <Text style={styles.review}>{item.review.message}</Text> : null}
+        {sourcePlanId ? <InstructionContentReview planId={sourcePlanId} item={item} /> : null}
+        {item.review.needsReview && onReview && (!sourcePlanId || item.linkReview?.needsReview)
+          ? <Button label={item.review.kind === 'link' ? '일정 선택하기' : '안내 내용 확인하기'} variant="outline" onPress={onReview} /> : null}
+      </View>
     );
   };
 
   return (
     <View style={styles.wrap}>
-      {title ? (
+      <ReferenceInstructions items={items} />
+      {title && tasks.length > 0 ? (
         <SectionHeader
           title={title}
-          right={<Badge label={`${done}/${items.length} 완료`} tone="success" />}
+          right={<Badge label={`${done}/${tasks.length} 완료`} tone="success" />}
           sub={grouped ? '확인했거나 챙긴 항목을 눌러 주세요' : '터치해서 챙긴 항목을 체크해 보세요'}
         />
       ) : null}
@@ -98,7 +110,7 @@ export function Checklist({
               {g.items.map(renderItem)}
             </View>
           ))
-        : items.map(renderItem)}
+        : tasks.map(renderItem)}
     </View>
   );
 }
@@ -125,6 +137,7 @@ const styles = StyleSheet.create({
   text: { fontSize: 19, lineHeight: 30, fontWeight: '600', color: colors.text },
   keyword: { fontWeight: '800', color: colors.caution },
   textDone: { color: colors.textSub },
+  review: { ...typo.body, color: colors.textSub },
   group: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm, paddingHorizontal: 4 },
   groupSub: { marginTop: -4, paddingHorizontal: 4, fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.textSub },
   sectionLine: { height: 1, backgroundColor: colors.border, marginTop: spacing.lg },

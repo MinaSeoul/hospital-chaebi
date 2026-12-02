@@ -10,7 +10,7 @@ import { Button } from '../../components/Button';
 import { AddToPhoneCalendar } from '../../features/calendar/AddToPhoneCalendar';
 import { draftFromManual } from '../../features/calendar/phoneEventDraft';
 import { ShareSchedule } from '../../features/share/ShareSchedule';
-import { manualShareDraft } from '../../features/share/scheduleShareMessage';
+import { manualShareDraft, withPreparationReadiness } from '../../features/share/scheduleShareMessage';
 import { useLinkedInstructions } from '../../features/share/useLinkedInstructions';
 import { ReminderSettings } from '../../features/reminders/ReminderSettings';
 import { Screen } from '../../components/Screen';
@@ -47,8 +47,8 @@ export default function ScheduleDetailScreen() {
 
   return (
     <Screen footer={<>
-      <ShareSchedule draft={manualShareDraft(item, linkedInstructions)} onEdit={edit}
-        preview={{ title: item.title, hospital: item.place, when, dday, caution: null }} />
+      <ShareSchedule onRetry={linkedInstructions.canRetry ? () => void linkedInstructions.retry() : undefined} draft={withPreparationReadiness(manualShareDraft(item, linkedInstructions.instructions), linkedInstructions)} onEdit={edit}
+        preview={{ title: item.title, hospital: item.hospital ?? item.place, when, dday, caution: null }} />
       <AddToPhoneCalendar result={draftFromManual(item)} />
     </>}>
       {showLinked ? <SuccessBanner title="준비사항을 연결했어요" onClose={() => setShowLinked(false)} /> : null}
@@ -60,6 +60,7 @@ export default function ScheduleDetailScreen() {
         <Text accessibilityRole="header" style={styles.title}>{item.title}</Text>
         <IconRow icon="calendar-today" size="heading" strong>{when}</IconRow>
         {!time ? <IconRow icon="schedule" tone="caution">시간은 정하지 않았어요</IconRow> : null}
+        {item.hospital ? <IconRow icon="local-hospital">{item.hospital}</IconRow> : null}
         {item.place ? <IconRow icon="place">{item.place}</IconRow> : null}
         {item.memo ? <IconRow icon="sticky-note-2" tone="sub">{item.memo}</IconRow> : null}
       </View>

@@ -2,11 +2,21 @@ import json
 from pathlib import Path
 import unittest
 
-from server.tests.test_plans import LINES, document, field, model_output, plan_from
+from server.tests.test_plans import LINES, document as base_document, field, model_output, plan_from
 
 
 CARE_LINES = ['가상병원', '퇴원 후 생활 안내', '일반식', '샤워',
               '상처가 젖은 경우 병원으로 문의하세요.', '문의: 02-0000-0000', '퇴원일: 2026년 11월 28일']
+
+
+def document(document_id='doc_a', lines=LINES, **kwargs):
+    doc = base_document(document_id, lines, **kwargs)
+    if lines == CARE_LINES:
+        evidence = doc.pages[0].ocr_input['evidence']
+        for index, mark in enumerate(item for item in evidence if item['kind'] == 'selection_mark'):
+            y = evidence[2 + index]['bbox'][1]
+            mark['bbox'] = [.05, y, .09, y + .04]
+    return doc
 
 
 def care_output():
@@ -72,4 +82,7 @@ class CareGuideTests(unittest.TestCase):
 
     def test_contract_example_matches_verified_output(self):
         example=json.loads((Path(__file__).resolve().parents[2]/'schema/examples/EX_CARE_GUIDE_001_v1.json').read_text(encoding='utf-8'))
-        self.assertEqual(example,plan_from((document('care',CARE_LINES,marks=['selected','selected']),care_output())))
+        plan=plan_from((document('care',CARE_LINES,marks=['selected','selected']),care_output()))
+        for item in plan['instructions']:
+            self.assertEqual(set(item.pop('review_details')), {'content', 'linking'})
+        self.assertEqual(example,plan)

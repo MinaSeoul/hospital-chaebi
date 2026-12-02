@@ -10,10 +10,13 @@ from starlette.concurrency import run_in_threadpool
 
 from ..services.blob import (
     BlobNotConfigured, DocumentRequestInProgress, claim_document_request, failed_pages, finalize_document,
-    load_document, load_page_checkpoint, load_upload,
+    load_document, load_page_checkpoint,
 )
 from ..services.document_analysis import analyze_document
 from ..services.document_intelligence import OcrNotConfigured, layout_settings
+from ..services.document_images import (
+    DocumentImageInvalid, DocumentImageNotFound, load_document_image,
+)
 from ..services.device_access import current_device_hash, check_document_access
 
 
@@ -119,19 +122,28 @@ async def read_document(document_id: str, device_hash: str | None = Depends(curr
         raise HTTPException(status_code=503, detail='문서 저장소에 연결하지 못했습니다.') from None
 
 
-@router.get('/{document_id}/pages/{page}/image')
+@router.get(
+    '/{document_id}/pages/{page}/image',
+    response_class=Response,
+    responses={
+        200: {'content': {'image/jpeg': {'schema': {'type': 'string', 'format': 'binary'}}}},
+        401: {'description': '인증 필요'},
+        404: {'description': '문서 또는 사진 없음'},
+        410: {'description': '기존 문서 보관 기간 만료'},
+        503: {'description': '저장소 또는 저장된 사진 정보 오류'},
+    },
+)
 async def read_document_image(document_id: str, page: Annotated[int, Path(ge=1, le=10)],
                               device_hash: str | None = Depends(current_device_hash)) -> Response:
+    headers = {'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'}
     try:
         await run_in_threadpool(check_document_access, document_id, device_hash)
-        document = await run_in_threadpool(load_document, document_id)
-        image_ref = f'uploads/{document_id}/p{page:02d}.jpg'
-        if not any(p.get('page') == page and p.get('image_ref') == image_ref
-                   for p in document.get('pages', [])):
-            raise HTTPException(404, '결과를 찾을 수 없습니다.')
-        data = await run_in_threadpool(load_upload, image_ref)
-        return Response(data, media_type='image/jpeg', headers={'Cache-Control': 'private, no-store'})
-    except (ValueError, ResourceNotFoundError):
-        raise HTTPException(404, '결과를 찾을 수 없습니다.') from None
-    except (BlobNotConfigured, AzureError):
-        raise HTTPException(503, '문서 저장소에 연결하지 못했습니다.') from None
+        data = await run_in_threadpool(load_document_image, document_id, page)
+    except HTTPException as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail,
+                            headers={**(exc.headers or {}), **headers}) from None
+    except (DocumentImageNotFound, ResourceNotFoundError):
+        raise HTTPException(status_code=404, detail='결과를 찾을 수 없습니다.', headers=headers) from None
+    except (BlobNotConfigured, AzureError, DocumentImageInvalid):
+        raise HTTPException(status_code=503, detail='가린 안내문 사진을 불러오지 못했습니다.', headers=headers) from None
+    return Response(content=data, media_type='image/jpeg', headers=headers)
