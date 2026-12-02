@@ -1,0 +1,11 @@
+{
+  "status": "planning_rates_not_invoice_prices",
+  "rate_unit": "USD per million tokens",
+  "rate_snapshot_date": "2026-12-02",
+  "pricing_limitations": "User-provided public rates. Short-context tier assumed for sol. Cache-write charges, tax and FX excluded. Verify subscription rates before reporting monetary savings.",
+  "models": [
+    {"deployment":"plain-sol","expected_model":"gpt-6.2-sol","expected_version":"2026-11-17","deployment_type":"Global Standard","tpm":20000,"input_usd_per_million":2.0,"cached_input_usd_per_million":0.1,"output_usd_per_million":10.0,"rate_source":"User-provided public rate table, 2026-12-02; not verified subscription billing"},
+    {"deployment":"plain-5mini","expected_model":"gpt-5-mini","expected_version":"2025-08-07","deployment_type":"Global Standard","tpm":250000,"input_usd_per_million":0.25,"cached_input_usd_per_million":0.025,"output_usd_per_million":2.0,"rate_source":"User-provided public rate table, 2026-12-02; not verified subscription billing"},
+    {"deployment":"plain-mini","expected_model":"gpt-4.1-mini","expected_version":"2025-04-14","deployment_type":"Global Standard","tpm":250000,"input_usd_per_million":0.4,"cached_input_usd_per_million":0.1,"output_usd_per_million":1.6,"rate_source":"User-provided public rate table, 2026-12-02; not verified subscription billing"}
+  ]
+}

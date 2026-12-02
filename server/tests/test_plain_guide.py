@@ -26,6 +26,33 @@ def fake_client(answers: dict) -> MagicMock:
 
 
 class ValidatorTests(unittest.TestCase):
+    def test_inquiry_rewrite_is_not_water_or_missing_contact_action(self):
+        item = GuideItem('q', 'other', '예약 변경은 접수 창구에 문의하십시오.', None)
+        for verb in ('물어보세요', '물어 보세요', '물어봐 주세요', '물어볼 수 있어요'):
+            with self.subTest(verb=verb):
+                self.assertIsNone(validate(item, f'예약 변경은 접수 창구에 {verb}.'))
+
+    def test_actual_water_added_alongside_inquiry_is_rejected(self):
+        item = GuideItem('q', 'other', '접수 창구에 문의하십시오.', None)
+        self.assertEqual(validate(item, '접수 창구에 물어보세요. 물은 드셔도 됩니다.'), 'content_added')
+
+    def test_inquiry_cannot_substitute_for_source_water(self):
+        item = GuideItem('q', 'other', '물은 조금 드세요. 접수 창구에 문의하십시오.', None)
+        self.assertEqual(validate(item, '접수 창구에 물어보세요.'), 'content_missing')
+
+    def test_water_and_inquiry_can_both_be_preserved(self):
+        item = GuideItem('q', 'other', '물은 조금 드세요. 접수 창구에 문의하십시오.', None)
+        self.assertIsNone(validate(item, '물은 조금 드세요. 접수 창구에 물어보세요.'))
+
+    def test_inquiry_does_not_hide_water_prohibition_change(self):
+        item = GuideItem('q', 'other', '물은 드시지 마십시오. 접수 창구에 문의하십시오.', None)
+        self.assertEqual(validate(item, '물은 드세요. 접수 창구에 물어보세요.'), 'negation_missing')
+
+    def test_arrival_deadline_must_not_be_replaced_with_approximate_time(self):
+        item = GuideItem('t', 'arrival', '예약 시각 30분 전까지 본관 2층 접수 창구에 도착하십시오.', None)
+        self.assertEqual(validate(item, '예약 시간 30분 전에 본관 2층 접수 창구에 오세요.'), 'timing_changed')
+        self.assertIsNone(validate(item, '예약 시간 30분 전까지 본관 2층 접수 창구에 도착해 주세요.'))
+
     def test_faithful_rewrite_passes(self):
         plain = '검사 전날 오후 9시 이후에는 아무것도 드시지 마세요. 단, 물은 조금 드셔도 돼요.'
         self.assertIsNone(validate(FASTING, plain))
