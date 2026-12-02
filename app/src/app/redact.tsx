@@ -14,7 +14,7 @@ import { canFinalizePages, getImageSession, retryPageOcr, retryPageBarcodes, isP
   setPagePreview, useImageSession, type CapturedPage } from '../features/redaction/imageSession';
 import { deleteWorkingCopy, saveRedactedPreview } from '../features/redaction/fileCleanup';
 import { processPendingPages } from '../features/redaction/processOcr';
-import { outputSize } from '../features/redaction/redactImage';
+import { outputSize, REDACTED_JPEG_QUALITY } from '../features/redaction/redactImage';
 import { discardPreviews } from '../features/redaction/sessionFiles';
 import { colors, contentMaxWidth, fontSize, minTouchSize, radius, spacing } from '../theme';
 
@@ -116,7 +116,7 @@ export default function Redact() {
         let capture: string | null = null;
         let preview: string | null = null;
         try {
-          capture = await captureRef(target, { format: 'jpg', result: 'tmpfile', quality: 0.9,
+          capture = await captureRef(target, { format: 'jpg', result: 'tmpfile', quality: REDACTED_JPEG_QUALITY,
             width: size.width / scale, height: size.height / scale });
           preview = await saveRedactedPreview(capture);
           if (!mounted.current || !setPagePreview(page.id, preview, page.maskRevision)) {

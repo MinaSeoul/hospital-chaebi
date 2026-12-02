@@ -30,6 +30,8 @@ _VERB_ENDINGS = tuple('하되있없시드받주오가보게히')
 _PROHIBITION = re.compile(r'지\s*(?:마|말)|안\s*(?:되|돼|됩)|않|마세요|마십시오|말고|말아|금지|금식|삼가|중단|제외|빼고|피하|피해')
 _TERM = re.compile(r'[A-Za-z][A-Za-z0-9]*(?:[-+][A-Za-z0-9]+)*')
 _INTAKE = ('물', '음료', '커피', '우유', '주스', '껌', '사탕', '술', '담배')
+_ASK_VERB = re.compile(r'물어\s*(?:보|봐|봤|볼|본|봅)')
+_WATER_MENTION = re.compile(r'물(?!어\s*(?:보|봐|봤|볼|본|봅))')
 _PERIODS = ('오전', '오후', '전날', '당일', '다음날', '이후', '이전', '부터', '까지', '기준')
 _SCOPE_WORDS = ('모두', '전부', '반드시', '항상', '절대')
 _ACTION_WORDS = ('상의', '문의', '연락', '응급실')
@@ -151,7 +153,14 @@ def _added(words: tuple[str, ...], source: str, plain: str) -> bool:
 
 
 def _dropped(words: tuple[str, ...], source: str, plain: str) -> bool:
-    return any(_has_word(word, source) and not _has_word(word, plain) for word in words)
+    return any(_has_word(word, source) and not _has_word(word, plain)
+               and not (word == '문의' and _ASK_VERB.search(plain)) for word in words)
+
+
+def _intake_terms(text: str) -> set[str]:
+    # Inquiry verbs are not water intake. Check every occurrence so an actual
+    # water mention alongside "물어보세요" still participates in validation.
+    return {word for word in _INTAKE if (_WATER_MENTION.search(text) if word == '물' else word in text)}
 
 
 def _numbers(text: str) -> list[str]:
@@ -212,9 +221,9 @@ def validate(item: GuideItem, plain: str | None) -> str | None:
         return 'exception_missing'
     if any(word in source and word not in plain for word in _PERIODS):
         return 'timing_changed'
-    if any(word in plain and word not in source for word in _INTAKE):
+    if _intake_terms(plain) - _intake_terms(source):
         return 'content_added'
-    if any(word in source and word not in plain for word in _INTAKE):
+    if _intake_terms(source) - _intake_terms(plain):
         return 'content_missing'
     if _amounts(_LIST_MARK.sub('', plain)) != _amounts(source):
         return 'unit_changed'

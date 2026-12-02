@@ -10,7 +10,7 @@ import { detectBarcodeMasks } from '../features/redaction/localBarcodes';
 import { recognizeKoreanText } from '../features/redaction/localOcr';
 import { MaskLayer } from '../features/redaction/MaskLayer';
 import { detectPrivacyMasksBatch } from '../features/redaction/piiDetector';
-import { outputSize } from '../features/redaction/redactImage';
+import { outputSize, REDACTED_JPEG_QUALITY } from '../features/redaction/redactImage';
 import type { LocalImage, NormalizedRect } from '../features/redaction/types';
 
 let activeRun: string | null = null;
@@ -67,7 +67,7 @@ function BatchRunner({ run }: { run: string }) {
         const scale = Platform.OS === 'ios' ? PixelRatio.get() : 1;
         let temporary: string | undefined;
         try {
-          temporary = await captureRef(target.current, { format: 'jpg', result: 'tmpfile', quality: 0.9,
+          temporary = await captureRef(target.current, { format: 'jpg', result: 'tmpfile', quality: REDACTED_JPEG_QUALITY,
             width: size.width / scale, height: size.height / scale });
           checkActive();
           await FileSystem.copyAsync({ from: temporary, to: destination });
