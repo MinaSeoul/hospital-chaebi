@@ -18,7 +18,7 @@ import { documentCapture } from '../features/documentCapture';
 import { deleteWorkingCopy } from '../features/redaction/fileCleanup';
 import { discardPreviews, discardImageSession } from '../features/redaction/sessionFiles';
 import { keepGuidePhotos } from '../features/archive/guidePhotos';
-import { folderSaveTarget, isFolderSaveEnabled, saveRedactedToFolder } from '../features/redaction/saveToFolder';
+import { isFolderSaveEnabled, saveRedactedToFolder } from '../features/redaction/saveToFolder';
 import { colors, fontSize, radius, spacing } from '../theme';
 const MAX_PARALLEL = 1;
 type SendTarget = 'plan' | 'ocr';
@@ -444,7 +444,7 @@ export default function RedactComplete() {
     const failed = !!(failure || recovery?.operationId);
     return (<Screen footer={<>
       {showRetry ? <Button size="large" icon={failure ? 'refresh' : 'send'}
-        label={!failure ? '가린 사진 보내기' : partialFailure ? `실패한 ${failedCount}장 다시 보내기` : '다시 보내기'}
+        label={!failure ? '일정 분석하기' : partialFailure ? `실패한 ${failedCount}장 다시 보내기` : '다시 보내기'}
         disabled={failure?.canRetry === false} onPress={() => void send(failure ? sendTarget.current : 'plan')}/> : null}
       {recovery && mayUserRetry(recovery) ? (<Button label="이어서 처리" size="large" icon="sync" onPress={() => void continueRecovery()}/>) : null}
       {failed ? <Button label="나중에 다시 시도하고 홈으로 가기" icon="home" variant="secondary" onPress={() => void cancel()}/>
@@ -506,22 +506,13 @@ export default function RedactComplete() {
             <View style={styles.shield}><Icon name="shield" size={22} color={colors.onPrimary}/></View>
             <Text style={styles.statusTitle}>보내기 전에 확인해 주세요</Text>
           </View>
-          <ConsentLine title={`가린 사진 ${visiblePreviews.length}장만 보내요`} text="이름·번호가 가려졌는지 사진에서 한 번 더 확인해 주세요."/>
+          <ConsentLine title={`가린 사진 ${visiblePreviews.length}장만 보내요`} text="개인정보가 가려졌는지 사진에서 한 번 더 확인해 주세요."/>
           <ConsentLine title="일정을 찾는 데만 써요" text="날짜·장소·준비물을 찾는 데만 씁니다."/>
-          <ConsentLine title="내 일정과 준비 안내를 연결해요" text="예정 일정의 병원·검사명·날짜·시간을 서버로 보내 함께 비교해요. 연결은 이 휴대폰에 저장돼요."/>
-          <ConsentLine title="서버 보관 안내" text="가린 사진·결과는 서버에 저장되며, 자동 삭제는 아직 보장되지 않아요."/>
-          <ConsentLine title="이 휴대폰에 30일 보관" text="가린 사진은 보관함에서 30일 동안 다시 볼 수 있고, 그 뒤 자동으로 지워져요."/>
+          <ConsentLine title="이 휴대폰에 30일 보관해요" text="가린 사진은 보관함에서 30일 동안 다시 볼 수 있고, 그 뒤 자동으로 지워져요."/>
         </View>
       </>}
 
-      {__DEV__ ? (<Text style={styles.devInfo}>
-          서버: {API_MOCK_MODE ? '예시 결과 (EXPO_PUBLIC_API_BASE_URL 비어 있음)' : process.env.EXPO_PUBLIC_API_BASE_URL}
-          {'\n'}개발용 폴더 저장: {folderSaveTarget ? `켜짐 → ${folderSaveTarget}` : '꺼짐 (EXPO_PUBLIC_REDACTED_SAVE_URL 비어 있음)'}
-        </Text>) : null}
 
-      {__DEV__ && !API_MOCK_MODE ? (
-        <Button label="Azure OCR 확인" variant="secondary" onPress={() => void send('ocr')}/>
-      ) : null}
       {__DEV__ && ocrResults ? (
         <View style={styles.ocrResults}>
           <Text style={styles.ocrTitle}>Azure OCR 결과</Text>
