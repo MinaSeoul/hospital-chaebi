@@ -27,6 +27,11 @@ def fake_response(content, finish='stop', usage=None):
 
 
 class ExperimentTests(unittest.TestCase):
+    def setUp(self):
+        git_state = patch.object(exp, 'git_state', return_value={'head': 'offline-test', 'dirty': False})
+        git_state.start()
+        self.addCleanup(git_state.stop)
+
     def args(self,*extra):
         return runner.parser().parse_args(['--deployments','plain-sol','--max-cases','1','--min-model-interval','0',*extra])
 
