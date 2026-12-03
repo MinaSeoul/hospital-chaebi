@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text } from '../../components/AppText';
+import { TabHeader } from '../../components/TabHeader';
 import { colors, typo } from '../../theme';
 
 type TabIcon = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -21,9 +22,7 @@ const destinations: readonly { name: string; label: string; icon: TabIcon; activ
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   return <Tabs screenOptions={{
-    headerStyle: { backgroundColor: colors.card },
-    headerTitleStyle: { fontWeight: '700', color: colors.text },
-    headerShadowVisible: false,
+    header: ({ options, route }) => <TabHeader title={typeof options.title === 'string' ? options.title : route.name} />,
     sceneStyle: { backgroundColor: colors.background },
   }} tabBar={({ state, emitter, navigateToTab }) => (
     <View style={[styles.bar, { paddingLeft: insets.left, paddingRight: insets.right }]}>
