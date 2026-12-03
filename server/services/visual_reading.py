@@ -9,12 +9,12 @@ from io import BytesIO
 from openai import APIConnectionError, APIError, APITimeoutError
 from PIL import Image
 
-from .evidence_text import EvidenceStructure, same_image
+from .evidence_text import EvidenceStructure, instruction_sources, same_image
 from .text_presentation import comparison_text
 
 
-VERSION = 'visual-line-4'
-OBSERVATION_VERSIONS = {'visual-line-2', 'visual-line-3', VERSION}
+VERSION = 'visual-line-5'
+OBSERVATION_VERSIONS = {'visual-line-2', 'visual-line-3', 'visual-line-4', VERSION}
 MAX_LINES = 8
 MAX_SECONDS = 12
 SMALL_LOCATION_HEIGHT_PX = 32
@@ -84,6 +84,22 @@ def disagreement_affects(item, quote):
                for start in positions for a,b in edits)
 
 
+def confirms_quote(item, quote, *, require_all=False):
+    if confirmed(item):
+        return True
+    record = observation(item)
+    if not record or record['status'] != 'clear' or require_all or not quote:
+        return False
+    source, transcript, needle = map(comparison_text, (item.text, record['transcript'], quote))
+    if not needle or source.count(needle) != 1 or transcript.count(needle) != 1:
+        return False
+    start = source.index(needle)
+    # Both readings must preserve the entire quote at the same aligned location.
+    return not disagreement_affects(item, quote) and any(
+        op == 'equal' and a <= start and start + len(needle) <= b
+        for op, a, b, _, _ in SequenceMatcher(None, source, transcript, autojunk=False).get_opcodes())
+
+
 def export_readings(evidence):
     return {
         'reading_confirmations': {key:item.reading_confirmation for key,item in evidence.items() if confirmed(item)},
@@ -103,9 +119,48 @@ def restore_readings(evidence, record):
                 setattr(item,field,None)
 
 
+def _quote_covered(evidence, ids, quote, structure, threshold):
+    """Check reading coverage without re-deciding source roles or instruction meaning.
+
+    A wrapped quote can span several complete OCR fragments in any citation
+    order. Line/cell duplicates count once, and fragments may not be shortened
+    or reused to fill a missing number, negation or condition in the quote.
+    """
+    sources = instruction_sources(evidence, ids, threshold)
+    normalized = comparison_text(quote)
+    if any(normalized in comparison_text(text) for _, text in sources):
+        return True
+    # Preserve sentence punctuation when the model joins OCR lines with spaces;
+    # the presentation view separately handles omitted line-final punctuation.
+    order = {key: index for index, key in enumerate(evidence)}
+    ordered = '\n'.join(text for key, text in sorted(sources, key=lambda pair: order[pair[0]]))
+    for normalize in (comparison_text, lambda text: re.sub(r'\s+', '', text).casefold()):
+        wanted = normalize(quote)
+        if wanted in normalize(ordered):
+            return True
+        fragments = {}
+        for key, text in sources:
+            fragment = normalize(text)
+            if fragment:
+                fragments.setdefault(fragment, set()).add(structure.units[key])
+        spans = []
+        for fragment, units in fragments.items():
+            starts = [match.start() for match in re.finditer('(?=' + re.escape(fragment) + ')', wanted)]
+            if len(starts) <= len(units):
+                spans.extend((start, start + len(fragment)) for start in starts)
+        covered = 0
+        for start, end in sorted(spans):
+            if start > covered:
+                break
+            covered = max(covered, end)
+        if covered == len(wanted):
+            return True
+    return False
+
+
 def candidates(result, document):
     from .event_validation import grounded_event_references
-    from .reading_validation import ReadingValidator
+    from .reading_validation import ReadingValidator, REVIEW_THRESHOLD
 
     structure = EvidenceStructure(result.evidence)
     reading = ReadingValidator(result.evidence)
@@ -121,6 +176,7 @@ def candidates(result, document):
         if not isinstance(quote, str) or not quote.strip():
             return
         weak = reading.weak_text(ids, quote, value, target, require_all=instruction)
+        quote_mismatch = bool(ids) and not _quote_covered(result.evidence, ids, quote, structure, REVIEW_THRESHOLD)
         if target == 'location':
             for key in ids:
                 locations.update(structure.units[key])
@@ -140,7 +196,7 @@ def candidates(result, document):
                 refs.update(structure.units[key])
                 if field.get('status') == 'extracted' or field.get('review_reason') == 'unclear_event_link':
                     recoverable.update(structure.units[key])
-        if field.get('review_reason') in {'conflict', 'illegible', 'insufficient_evidence'}:
+        if quote_mismatch or field.get('review_reason') in {'conflict', 'illegible', 'insufficient_evidence'}:
             for key in field.get('body_evidence_ids', ids) or []:
                 if isinstance(key, str) and key in result.evidence:
                     disputed.update(structure.units[key])

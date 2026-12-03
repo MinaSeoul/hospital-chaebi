@@ -182,7 +182,10 @@ class OcrExtensionTests(unittest.TestCase):
         self.raw["pages"][0]["words"][0].pop("confidence")
         output = self.prepare()
         self.assertIn("word_confidence_unavailable", self.codes(output))
-        self.assertEqual(output["quality"]["low_confidence_words"], [])
+        word = output["quality"]["low_confidence_words"][0]
+        self.assertIsNone(word['confidence'])
+        self.assertTrue(word['evidence_ids'])
+        self.assertTrue(word['spans'])
 
     def test_malformed_optional_item_keeps_other_content(self):
         self.raw["tables"] = [None, {"rowCount": 0}]

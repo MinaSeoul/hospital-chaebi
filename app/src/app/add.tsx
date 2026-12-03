@@ -64,7 +64,7 @@ function ScheduleForm({ item, initialDate, guide, hospital, linkFrom }: { guide?
           router.replace({ pathname: '/guide-link', params: { planId: linkFrom, select: `m:${newId}` } });
           return;
         }
-        // 아직 일정에 연결하지 않은 준비 안내문이 있으면, 방금 만든 일정에 연결할지 바로 묻는다(홈에는 띄우지 않는다).
+        // 미연결 준비 안내가 있으면 일정 연결 화면으로 돌아간다.
         if (pendingGuides.length && dateKey >= todayKey()) {
           router.replace({ pathname: '/guide-link', params: { planId: pendingGuides[0], select: `m:${newId}` } });
           return;

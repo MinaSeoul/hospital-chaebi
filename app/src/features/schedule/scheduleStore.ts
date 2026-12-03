@@ -115,11 +115,6 @@ export function archivePlan(planId: string) {
   change(cur => cur.archiveIds.includes(planId) ? cur : { ...cur, archiveIds: [...cur.archiveIds, planId] });
 }
 
-export function showGuideOnHome(planId: string, show: boolean) {
-  change(cur => ({ ...cur, hiddenGuideIds: show ? (cur.hiddenGuideIds ?? []).filter(id => id !== planId)
-    : [...new Set([...(cur.hiddenGuideIds ?? []), planId])] }));
-}
-
 export function linkGuide(planId: string, scheduleKey: string | null) {
   change(cur => {
     const guideLinks = { ...cur.guideLinks };

@@ -5,7 +5,6 @@ import { resolve } from 'node:path';
 import type { VisitPlan } from '../../../types/visitPlan';
 import { evidenceFocus, evidenceHighlightRect } from '../evidenceImage';
 import { instructionPresentation } from '../conditionText';
-import { standaloneGuide } from '../standaloneGuide';
 import { toPlanView } from '../viewModel';
 
 function plan(): VisitPlan {
@@ -59,10 +58,8 @@ test('검사 후 관리 안내는 약·주의 분류가 있어도 일정 선택�
   const before = structuredClone(p), view = toPlanView(p);
   assert.equal(view.linkableInstructions.length, 0);
   assert.equal(view.unlinkedInstructions.length, 3);
-  assert.equal(standaloneGuide(p)?.title, '검사 후 관리 안내');
+  assert.equal(view.events.length, 0);
   assert.deepEqual(p, before);
   p.document.doc_type = 'preparation_guide';
   assert.ok(toPlanView(p).linkableInstructions.length);
-  p.events = [{event_id:'a',kind:'exam',fields:{},times:[]}];
-  assert.equal(standaloneGuide(p), null);
 });

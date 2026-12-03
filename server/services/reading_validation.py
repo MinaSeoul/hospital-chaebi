@@ -1,13 +1,16 @@
 """OCR uncertainty and custom-extraction scores for cited source text."""
 import re
+import unicodedata
 from dataclasses import dataclass
 
-from .evidence_text import EvidenceStructure, overlapping_text
+from .evidence_text import EvidenceStructure, _box, overlapping_text
 from .evidence_validation import dates_for_quote
+from .reading_materiality import material_reading
 from .reading_uncertainty import affects_quote, presentation_token
+from .text_presentation import comparison_text
 from .validation_result import IssueKind
 from .vision import EvidenceItem
-from .visual_reading import confirmed, disagreement_affects, observation
+from .visual_reading import confirms_quote, disagreement_affects, observation
 
 REVIEW_THRESHOLD = 0.8
 _TIME = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
@@ -35,9 +38,10 @@ def _hhmm(value: str | None) -> str | None:
 
 
 class ReadingValidator:
-    def __init__(self, evidence):
+    def __init__(self, evidence, *, image_pages=()):
         self.evidence = evidence
         self.structure = EvidenceStructure(evidence)
+        self.image_pages = frozenset(image_pages or ())
 
     def assess(self, ids, text, value=None, target=None, *, require_all=False, review_ids=None, decoration_ids=()):
         text = text or value
@@ -68,6 +72,44 @@ class ReadingValidator:
                 if _norm(line.text) and _norm(line.text) in _norm(quote):
                     yield line, line.text
 
+    def _ordinary_image_quote(self, ids, text, *, target=None, category=None,
+                              condition=None, require_all=False, decoration_ids=()):
+        """An extracted exact image-backed quote may retain a score as diagnostics.
+
+        All semantic and source checks run before this gate. Missing images,
+        incomplete/handwritten sources and partial instruction coverage cannot
+        use it. Actual rereading uncertainty is handled independently above it.
+        """
+        if material_reading(text, target=target, category=category, condition=condition):
+            return False
+        quote = comparison_text(text or '')
+        if not quote:
+            return False
+        sources = [self.evidence[key] for key in ids if self.evidence[key].kind != 'selection_mark']
+        # Arrows, choices and mathematical symbols are not ordinary prose.
+        # Only the existing position-aware decoration proof may dismiss them.
+        for source in sources:
+            for index, word in enumerate(source.low_confidence_words):
+                if _norm(word) not in _norm(text) or not affects_quote(source, index, word, text):
+                    continue
+                if any(unicodedata.category(char).startswith('S')
+                       and not presentation_token(source, char, labels=False,
+                                                  visual=source.short_id in decoration_ids)
+                       for char in word):
+                    return False
+        def eligible(source):
+            return (source.kind in {'line', 'table_cell'} and source.page in self.image_pages
+                    and not source.handwritten and not source.input_needs_review and _box(source) is not None)
+        if not require_all:
+            return any(eligible(source) and quote in comparison_text(source.text) for source in sources)
+        if not sources or not all(eligible(source) for source in sources):
+            return False
+        # Duplicate line/cell views are one proof. Every other source must be
+        # present in the complete instruction; no condition may be shortened.
+        proofs = dict.fromkeys((self.structure.units[source.short_id], comparison_text(source.text))
+                               for source in sources)
+        return quote == ''.join(text for _, text in proofs)
+
     def apply_score(self, decision, ids, target, value, text):
         assessment = self.assess(ids, text, value, target)
         assessment.observe(decision, ids)
@@ -79,13 +121,14 @@ class ReadingValidator:
             decision.require(IssueKind.READING, 'reading_disagreement', 'conflict', ids)
         elif assessment.uncertain:
             decision.require(IssueKind.READING, 'visual_reading_uncertain', 'illegible', ids)
-        elif assessment.custom_low:
+        elif assessment.custom_low and not self._ordinary_image_quote(ids, text or value, target=target):
             decision.require(IssueKind.READING, 'custom_low_confidence', 'low_confidence', ids)
-        elif assessment.weak_text:
+        elif assessment.weak_text and not self._ordinary_image_quote(ids, text or value, target=target):
             decision.require(IssueKind.READING, 'ocr_low_confidence', 'low_confidence', ids)
         return assessment.confidence
 
-    def apply_text(self, decision, ids, text, *, require_all=False, review_ids=None, decoration_ids=()):
+    def apply_text(self, decision, ids, text, *, require_all=False, review_ids=None, decoration_ids=(),
+                   category=None, condition=None):
         assessment = self.assess(ids, text, require_all=require_all, review_ids=review_ids, decoration_ids=decoration_ids)
         assessment.observe(decision, ids)
         if assessment.incomplete:
@@ -94,7 +137,9 @@ class ReadingValidator:
             decision.require(IssueKind.READING, 'reading_disagreement', 'conflict', ids)
         elif decision.status == 'extracted' and assessment.uncertain:
             decision.require(IssueKind.READING, 'visual_reading_uncertain', 'illegible', ids)
-        elif decision.status == 'extracted' and assessment.weak_text:
+        elif (decision.status == 'extracted' and assessment.weak_text
+              and not self._ordinary_image_quote(ids, text, category=category, condition=condition,
+                                                require_all=require_all, decoration_ids=decoration_ids)):
             decision.require(IssueKind.READING, 'ocr_low_confidence', 'low_confidence', ids)
 
     def confidence(self, target: str, value: str | None) -> float | None:
@@ -128,7 +173,7 @@ class ReadingValidator:
                 reading_text = value_text
 
         def weak(item: EvidenceItem) -> bool:
-            if confirmed(item):
+            if confirms_quote(item, reading_text, require_all=require_all):
                 return False
             return any((_norm(word) in reading_text or (value_text and _norm(word) in value_text)
                        or (value and re.fullmatch(r'[\d\s년월일시분:./()-]+', word)

@@ -230,7 +230,7 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
 1. 문서에 실제로 있는 내용만 쓴다. 추측하거나 상식으로 채우지 않는다. 확실하지 않으면 status="needs_review"와 review_reason을 쓴다.
 2. 값마다 근거가 되는 OCR 줄의 ID를 evidence_ids에 넣는다. 목록에 없는 ID는 만들지 않는다.
   a. 병원명은 발행 기관의 이름으로 판단한다. 같은 병원명이 로고·본문·하단에 반복되면 작은 로고 한 곳만 인용하지 말고 같은 전체 이름을 확인할 수 있는 본문·하단 근거도 함께 인용한다. 다른 병원 방문 안내나 지점명이 다른 이름은 같은 근거로 합치지 않는다. 이미지에서 발행 기관을 구분할 수 없으면 확인 필요로 남긴다.
-3. raw_text에는 근거 줄의 글자를 고치지 않고 그대로 옮긴다(띄어쓰기 포함). 근거 줄 전체가 아니라 값에 해당하는 부분만 옮겨도 된다.
+3. raw_text에는 이미지에서 읽은 원문을 그대로 옮긴다. 이미지가 없으면 OCR 원문을 쓴다. OCR과 다르더라도 이미지에서 분명하면 보이는 글자를 쓰고 같은 위치의 OCR 근거 ID를 유지한다. 근거 줄 전체가 아니라 값에 해당하는 부분만 옮겨도 된다. 철자·의학 지식으로 보정하지 않는다.
   a. 병원명·진료과·검사명·장소의 value도 원문의 명칭을 보존한다. 같은 이름의 줄바꿈과 항목명 접두어만 정리할 수 있다. 의학 지식으로 번역·확장하거나 원문에 없는 신체 부위·검사 방식을 덧붙이지 않는다. 쉬운말 풀이는 추출 이후의 별도 단계가 담당한다.
 4. 날짜 value는 YYYY-MM-DD. 연·월·일이 문서에 모두 있을 때만 채운다. 연도가 없으면 value=null, status="needs_review", review_reason="incomplete". 오늘 날짜나 올해를 넣지 않는다.
 5. 시각 start/end는 24시간제 HH:MM. "오후 2시"는 14:00이다. 범위("10:00~10:30")면 start와 end를 모두 쓴다.
@@ -253,11 +253,11 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
   0-2. 날짜가 명확하고 시각이 기재되지 않은 실제 검사도 events에 보존하고 times=[]로 둔다. 시각이나 운영시간을 예약시각으로 만들지 않는다. 일반 검사 소개와 실제 예약표를 구분한다. 한 번의 채혈을 구성하는 검사 항목인지 서로 다른 방문인지는 행의 날짜·장소·검사분류·시점을 함께 보고, 원문 검사 항목을 누락하지 않는다. 다음 진료의 진료과는 그 예약 행이나 명시적인 같은 진료과 연결 근거가 있을 때 채우고 현재 진료과를 무조건 복사하지 않는다.
   a. 식사·목욕·활동·운동·상처 관리 등 생활 안내도 빠뜨리지 않고 category="care"로 담는다. 퇴원·검사 후 생활 안내는 다음 외래 예약의 준비사항과 구분해 applies_to=null로 둔다. 연결된 일정이 없다는 이유만으로 확인 필요를 붙이지 않는다. 원문과 선택 표시가 명확하면 extracted, 내용·선택·근거가 불명확하면 needs_review로 둔다. 생활 안내만 있어도 보존하고 날짜·기간을 새로 계산하지 않는다. 복약 지시의 조건·부정어·중단 여부는 원문 그대로 유지한다.
   b. 선택형 생활 안내는 선택된 항목마다 따로 기록하고 선택표시와 해당 선택지 글자 근거를 함께 인용한다. 미선택 항목은 넣지 않는다. 이미지에서 표시가 모호하면 needs_review로 남긴다. OCR 표시 근거 유무는 선택 판단 조건이 아니다. 다른 선택지의 선택표시를 빌려 확정하지 않는다. 같은 원문·조건·대상의 안내는 반복하지 않는다.
-  c. 안내의 evidence_ids에는 완전한 본문·조건·예외·선택표시 근거를 넣는다. applies_to 연결에 별도 검사명 근거가 필요한 경우에만 그 근거를 추가한다. 분류 제목이나 다른 행정 안내를 본문 근거에 끼워 넣지 않는다. 단, 적용 조건이 제목에 있으면 제목 전체를 함께 인용한다. 다른 행정 안내도 필요한 내용이면 원문 그대로 별도 항목에 보존한다. 본문을 온전히 담은 OCR 줄이 있으면 그 줄을 우선 인용한다. 같은 내용을 담은 큰 표 셀을 중복 인용하지 않는다. 다른 선택지·다른 항목·배경 글자가 섞인 셀 전체를 본문 근거로 대신 쓰지 않는다. 본문에 필요한 조건·예외·부정어를 빼거나, OCR과 다른 글자를 몰래 고치지 않는다. 숫자·조건·부정어 등 본문 글자가 이미지와 OCR에서 다르거나 읽기 불확실하면 needs_review로 남긴다. 선택표시 판정은 이미지에 따른다.
+  c. 안내의 evidence_ids에는 완전한 본문·조건·예외·선택표시 근거를 넣는다. applies_to 연결에 별도 검사명 근거가 필요한 경우에만 그 근거를 추가한다. 분류 제목이나 다른 행정 안내를 본문 근거에 끼워 넣지 않는다. 단, 적용 조건이 제목에 있으면 제목 전체를 함께 인용한다. 다른 행정 안내도 필요한 내용이면 원문 그대로 별도 항목에 보존한다. 본문을 온전히 담은 OCR 줄이 있으면 그 줄을 우선 인용한다. 같은 내용을 담은 큰 표 셀을 중복 인용하지 않는다. 다른 선택지·다른 항목·배경 글자가 섞인 셀 전체를 본문 근거로 대신 쓰지 않는다. 본문에 필요한 조건·예외·부정어를 빼지 않는다. 글자는 이미지 원문대로 읽고 OCR은 위치를 찾는 데 사용한다. OCR 점수나 두 판독의 차이만으로 needs_review를 붙이지 않는다. 이미지 자체가 불명확하거나 원문 안의 중요한 내용이 충돌할 때만 needs_review로 남긴다. 서버가 차이가 있는 근거를 독립 재판독하여 검증한다. 선택표시 판정은 이미지에 따른다.
   c-1. 표의 행·열·머리글과 포함 줄 정보는 인용 범위를 고르는 보조 자료다. 선택 여부나 임상 의미를 보증하지 않는다. 본문을 여러 안내로 나누어도 같은 줄의 조건·예외가 빠지면 안 된다. 같은 대상의 문장들이 한 표 칸에서 이어지면 한 안내로 원문 전체를 보존한다. 검사명이나 장소가 본문 줄에 섞여 분리할 수 없으면 그 줄 전체를 안내에 보존한다. 인쇄된 목록의 √·✔·□ 등 기호도 원문에 남긴다. 선택지의 체크와 인쇄 목록 기호를 구별할 수 없으면 확인 필요로 둔다.
   d. 안내를 작성하기 전에 근거를 역할별로 나눈다. body_evidence_ids는 안내 본문 전체, condition_evidence_ids는 조건·예외가 있는 줄 전체, context_evidence_ids는 적용할 일정의 검사명·예약일·장소 또는 공통 적용 범위를 명시한 별도 제목 근거, selection_evidence_ids는 관련 OCR 선택표시 ID다. evidence_ids는 이 네 목록의 합집합이며 중복 없이 넣는다. 본문 안에 조건이 있으면 같은 ID를 body와 condition에 함께 넣는다. 조건·제외·부정 문구가 있는 제목은 context로 빼지 말고 condition에 원문을 보존한다. 공통 제목은 해당 본문과 같은 구역에 있을 때만 인용하고 다른 검사 제목을 넘어 가져오지 않는다. 나머지 역할은 겹치지 않는다. 조건이 없으면 condition=null, condition_evidence_ids=[].
   d-1. context는 해당 event의 검증 가능한 exam_name·date·times·location과 동일한 내용만 인용한다. 예약 날짜와 시각만 있는 줄은 context로 인용할 수 있지만, '검사 4시간 전' 같은 준비 행동의 시점은 body·condition에 남긴다. 여러 일정에 연결하면 각 일정의 대상 근거를 모두 포함한다. 검사명·장소와 안내·조건이 같은 줄에 섞여 있으면 그 줄은 context가 아니라 body에 넣고 text에도 전체를 남긴다. 금식·복약·수량·부정어·예외를 context로 빼지 않는다. 연결을 입증하지 못하면 applies_to=null, unclear_event_link로 둔다.
-  d-2. 본문은 인용한 OCR 줄을 온전히 읽고 복사한다. 줄 중간에서 다른 안내가 이어지면 가능한 한 연결된 문단 전체를 한 안내로 보존한다. 각 문장이 독립적이고 대상이 다를 때만 문장 끝에서 나누며, 문장별 원문 전체와 각 조건을 모두 보존한다. 인쇄 목록 기호는 보존한다. OCR이 붙인 :selected:/:unselected: 토큰은 본문 글자가 아니므로 복사하지 않는다. 같은 표 칸과 포함 줄은 중복 인용하지 않는다. 줄만 골라 인용할 때도 상위 칸의 조건·예외·선택지를 확인하고 필요한 줄을 모두 포함한다.
+  d-2. 본문은 인용한 위치의 이미지 원문을 온전히 읽고 옮긴다. 이미지가 없으면 OCR 줄을 사용한다. 줄 중간에서 다른 안내가 이어지면 가능한 한 연결된 문단 전체를 한 안내로 보존한다. 각 문장이 독립적이고 대상이 다를 때만 문장 끝에서 나누며, 문장별 원문 전체와 각 조건을 모두 보존한다. 인쇄 목록 기호는 보존한다. OCR이 붙인 :selected:/:unselected: 토큰은 본문 글자가 아니므로 복사하지 않는다. 같은 표 칸과 포함 줄은 중복 인용하지 않는다. 줄만 골라 인용할 때도 상위 칸의 조건·예외·선택지를 확인하고 필요한 줄을 모두 포함한다.
   d-3. 표에서 본문 줄의 포함 칸·열 제목·행을 함께 확인한다. 순서 열의 번호는 그 행의 순서를 뜻하며 검사 선택을 뜻하지 않는다. 일반적인 구역 제목은 탐색용이므로 context_evidence_ids에 넣지 않는다. 대상·조건을 실제로 제한하는 제목만 해당 역할로 인용하고, 적용 대상은 각 일정의 검사명·예약일 근거로 연결한다.
   d-4. 선택·강조·목록 기호의 의미는 selections에 기록하고 해당 안내의 selection_ids에서 참조한다. selection_evidence_ids는 위치를 보여줄 OCR 표시 ID만 담으며 없어도 된다. 관계없는 인접 표시는 인용하지 않는다. condition은 원문 조건을 그대로 복사하고, text에도 조건·예외 전체를 남긴다.
 12. 준비사항 applies_to에는 해당 일정의 event_id를 넣는다. 어느 일정에 해당하는지 불명확하면 applies_to=null, status="needs_review", review_reason="unclear_event_link". 대상이 불명확한 메모를 모든 일정에 적용하지 않는다.
@@ -268,7 +268,7 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
   c. 인쇄 양식의 빈칸에 손으로 쓴 값: value로 쓰고 candidates에 mark="handwritten"으로 넣는다. OCR 줄에 '손글씨'로 표시돼 있으면 그 ID를 인용한다.
   d. 인쇄된 값에 줄을 긋거나 X를 치고 다른 값을 써 넣은 경우: 지운 값은 mark="crossed_out", 새로 쓴 값은 mark="handwritten"(또는 printed)으로 candidates에 모두 넣는다. value에는 새로 쓴 값을 넣고 status="needs_review", review_reason="conflict".
   e. 같은 항목에 서로 다른 값이 두 개 이상 보이면(예: 위아래에 서로 다른 시각) 모두 candidates에 넣고 status="needs_review", review_reason="conflict".
-  f. 이미지에서 읽힌 글자가 OCR 줄에 없으면, 그 내용을 쓰되 해당 근거 ID는 비우고 status="needs_review", review_reason="insufficient_evidence". 글자는 OCR에 있고 체크·동그라미·형광펜 위치만 없는 경우에는 글자 근거와 selections를 사용한다.
+  f. 이미지 글자와 OCR 철자가 다르더라도 같은 위치의 줄을 특정할 수 있으면 그 ID를 인용한다. 대응되는 OCR 위치 자체가 없으면 그 내용을 쓰되 해당 근거 ID는 비우고 status="needs_review", review_reason="insufficient_evidence". 글자는 OCR에 있고 체크·동그라미·형광펜 위치만 없는 경우에는 글자 근거와 selections를 사용한다.
   g. 후보의 value도 날짜는 YYYY-MM-DD, 시각은 HH:MM으로 쓴다. 후보마다 근거 ID를 붙인다.
   h. 이미 인쇄된 날짜·시각 하나를 둘러싼 원, 밑줄, 형광펜은 강조이며 선택용 체크박스가 아니다. 여러 선택지 중 하나를 고르는 경우와 구분한다. 강조된 인쇄 값은 candidates=[] 또는 mark="printed"로 두고 글자 근거를 인용한다. OCR의 selected 표시도 원을 잘못 인식한 결과일 수 있으므로, 강조만 한 원을 선택 근거로 인용하지 않는다. 선택인지 강조인지 불명확하면 확인 필요로 남긴다.
 14. 문의처는 병원·부서 대표 번호만 넣는다. 환자 개인 연락처는 넣지 않는다.
@@ -306,19 +306,22 @@ def ocr_requires_page_review(ocr: dict) -> bool:
     evidence = {e.get('id'): e for e in ocr.get('evidence') or [] if isinstance(e, dict)}
     marks = {m.get('evidence_id'): m for m in ocr.get('selection_marks') or [] if isinstance(m, dict)}
     weak = quality.get('low_confidence_words') or []
-    word_warnings = 0
+    word_warnings = missing_scores = 0
     for warning in warnings:
         if not isinstance(warning, dict):
             return True
         code, identity = warning.get('code'), warning.get('item_id')
-        if code == 'low_word_confidence':
+        if code in {'low_word_confidence', 'word_confidence_unavailable'}:
             word_warnings += 1
+            missing_scores += code == 'word_confidence_unavailable'
         elif code in {'low_selection_confidence', 'selection_confidence_unavailable', 'selection_state_unknown'}:
             if identity not in marks or evidence.get(identity, {}).get('kind') != 'selection_mark':
                 return True
         else:
             return True
     if not isinstance(weak, list) or word_warnings != len(weak):
+        return True
+    if missing_scores != sum(isinstance(word, dict) and word.get('confidence') is None for word in weak):
         return True
     for word in weak:
         if not isinstance(word, dict) or not isinstance(word.get('text'), str) or not word['text'].strip():

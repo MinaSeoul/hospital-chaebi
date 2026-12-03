@@ -12,12 +12,15 @@ import { Screen } from '../../components/Screen';
 import { daysLeft } from '../../features/archive/guidePhotoRules';
 import { useGuidePhotos } from '../../features/archive/guidePhotos';
 import { usePlanView } from '../../features/plan/usePlanView';
+import { usePreparationLinks } from '../../features/plan/preparationLinkStore';
+import { pendingPreparationInstructions, type InstructionLink, type LinkCandidate } from '../../features/plan/preparationLinks';
 import { useScheduleStore } from '../../features/schedule/scheduleStore';
+import { useSchedules } from '../../features/schedule/useSchedules';
 import { colors, radius, shadow, spacing, typo } from '../../theme';
 import type { IconName } from '../../components/Icon';
 
 /** 안내문 하나의 상태. 할 일이 남은 것(연결 필요, 저장 전)을 먼저 보여 준다. */
-type ArchiveStatus = 'link' | 'unsaved' | 'saved' | 'linked' | 'guide';
+type ArchiveStatus = 'link' | 'unsaved' | 'saved' | 'linked' | 'guide' | 'checking';
 
 const STATUS: Record<ArchiveStatus, { chip: string; tone: BadgeTone; icon: IconName; action: string; todo: boolean }> = {
   link: { chip: '일정 선택', tone: 'caution', icon: 'link', action: '연결할 일정 고르기', todo: true },
@@ -25,11 +28,15 @@ const STATUS: Record<ArchiveStatus, { chip: string; tone: BadgeTone; icon: IconN
   saved: { chip: '일정에 저장됨', tone: 'success', icon: 'event-available', action: '저장한 일정 보기', todo: false },
   linked: { chip: '일정에 연결됨', tone: 'success', icon: 'link', action: '연결한 준비사항 보기', todo: false },
   guide: { chip: '안내 보관됨', tone: 'neutral', icon: 'description', action: '안내 내용 보기', todo: false },
+  checking: { chip: '연결 상태 확인', tone: 'neutral', icon: 'sync', action: '연결 상태 확인하기', todo: true },
 };
 
 /** 저장 전 일정과 연결할 준비 안내를 보관함에서 이어서 처리한다. */
 export default function Archive() {
   const { archiveIds, planIds, guideLinks, hydrated } = useScheduleStore();
+  const { items, linksReady } = useSchedules();
+  const preparation = usePreparationLinks();
+  const candidates = items.flatMap(item => item.linkCandidate ? [item.linkCandidate] : []);
   const photos = useGuidePhotos();
   const newestFirst = [...archiveIds].reverse();
 
@@ -48,7 +55,8 @@ export default function Archive() {
         {/* 할 일이 남은 안내문을 위로. 상태는 결과를 불러와야 알 수 있어, 목록을 두 번 그리며 카드가 자기 차례에만 나온다. */}
         <View style={styles.list}>
           {(['todo', 'done'] as const).flatMap((pass) => newestFirst.map((id) => (
-            <ArchivedResult key={`${pass}:${id}`} pass={pass} id={id} saved={planIds.includes(id)} linked={!!guideLinks[id]} photos={photos[id]} />
+            <ArchivedResult key={`${pass}:${id}`} pass={pass} id={id} saved={planIds.includes(id)}
+              links={preparation.links[id] ?? {}} legacyTarget={guideLinks[id]} candidates={candidates} linksReady={linksReady} photos={photos[id]} />
           )))}
         </View>
       </>
@@ -57,17 +65,23 @@ export default function Archive() {
   </Screen>;
 }
 
-function ArchivedResult({ pass, id, saved, linked, photos }: {
+function ArchivedResult({ pass, id, saved, links, legacyTarget, candidates, linksReady, photos }: {
   pass: 'todo' | 'done';
   id: string;
   saved: boolean;
-  linked: boolean;
+  links: Record<string, InstructionLink>;
+  legacyTarget?: string;
+  candidates: LinkCandidate[];
+  linksReady: boolean;
   photos?: { savedAt: number; files: string[] };
 }) {
   const { view, plan, status } = usePlanView(id);
   const guideOnly = !!view && view.events.length === 0;
-  const needsLink = !!view && view.linkableInstructions.length > 0 && !linked;
-  const state: ArchiveStatus = guideOnly ? (needsLink ? 'link' : linked ? 'linked' : 'guide') : saved ? 'saved' : 'unsaved';
+  const pending = view && linksReady ? pendingPreparationInstructions(view, links, candidates, legacyTarget) : [];
+  const needsLink = pending.length > 0;
+  const linked = !!view?.linkableInstructions.length && linksReady && !needsLink;
+  const state: ArchiveStatus = guideOnly ? (view.linkableInstructions.length && !linksReady ? 'checking'
+    : needsLink ? 'link' : linked ? 'linked' : 'guide') : saved ? 'saved' : 'unsaved';
   const s = STATUS[state];
   const first = view?.events[0];
   const pageCount = plan?.document.pages.length ?? 0;
@@ -77,7 +91,7 @@ function ArchivedResult({ pass, id, saved, linked, photos }: {
   if ((view ? s.todo : true) !== (pass === 'todo')) return null;
 
   const open = () => {
-    if (state === 'link') router.push({ pathname: '/guide-link', params: { planId: id } });
+    if (state === 'link' || state === 'linked' || state === 'checking') router.push({ pathname: '/guide-link', params: { planId: id } });
     else router.push(`/result/${id}`);
   };
 
@@ -99,7 +113,7 @@ function ArchivedResult({ pass, id, saved, linked, photos }: {
       )}
       <Button label={s.action} size="large" variant={s.todo ? 'primary' : 'secondary'} onPress={open} />
       {!guideOnly && needsLink ? <>
-        <Text style={styles.loading}>연결할 일정을 고를 준비 안내가 {view!.linkableInstructions.length}개 있어요.</Text>
+        <Text style={styles.loading}>연결할 일정을 고를 준비 안내가 {pending.length}개 있어요.</Text>
         <Button label="준비 안내 연결하기" variant="outline"
           onPress={() => router.push({ pathname: '/guide-link', params: { planId: id } })} />
       </> : null}

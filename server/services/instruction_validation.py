@@ -5,10 +5,13 @@ from dataclasses import dataclass
 from .text_presentation import comparison_text, strip_instruction_heading
 
 
-_LABELS = frozenset({
+_NEUTRAL_LABELS = frozenset({
     '준비물', '준비사항', '주의사항', '안내사항',
+    '예약된검사',
+})
+_LABELS = _NEUTRAL_LABELS | frozenset({
     '식이', '목욕', '활동범위', '외래예약', '퇴원수속절차',
-    '진료후가실곳', '예약된검사',
+    '진료후가실곳',
     '진료전', '진료후', '귀가후',
     '진료전해야할일', '오늘진료후가실곳', '진료예약', '다음검사일정안내',
 })
@@ -29,6 +32,16 @@ def _heading(text: str) -> str:
         if text.startswith(left) and text.endswith(right):
             return text[1:-1]
     return text
+
+
+def neutral_instruction_heading(text: str) -> bool:
+    """A nonsemantic label may accompany an independently grounded body/target.
+
+    Phase, action-category and patient-condition headings still belong to the
+    instruction's meaning. A selectable glyph is never a neutral text label.
+    """
+    return (not re.search(r':(?:un)?selected:|[□☐☑☒■▣✓✔√●○]', text)
+            and _heading(text) in _NEUTRAL_LABELS)
 
 
 def _section_heading(text: str, condition: str) -> bool:

@@ -86,12 +86,16 @@ class PreparationSourceTests(unittest.TestCase):
 
     def test_only_verified_list_decoration_can_ignore_a_weak_arrow(self):
         text = '↓ 안내문을 지참하세요.'
-        for role, weak, handwritten, expected in [
-            ('list_marker', ['↓'], False, False),
-            ('list_marker', ['↓', '지참'], False, True),
-            ('list_marker', ['↓'], True, True),
-            ('unclear', ['↓'], False, True),
-            ('emphasis', ['↓'], False, True),
+        for text, role, weak, handwritten, expected in [
+            (text, 'list_marker', ['↓'], False, False),
+            # A verified exact image quote keeps an ordinary word's score diagnostic.
+            (text, 'list_marker', ['↓', '지참'], False, False),
+            (text, 'list_marker', ['↓'], True, True),
+            (text, 'unclear', ['↓'], False, True),
+            (text, 'emphasis', ['↓'], False, True),
+            ('↓ 안내문을 2장 지참하세요.', 'list_marker', ['2장'], False, True),
+            ('↓ 안내문을 지참하지 마세요.', 'list_marker', ['마세요'], False, True),
+            ('수치 ↓ 감소하면 문의하세요.', 'emphasis', ['↓'], False, True),
         ]:
             sources = {'E1': replace(item('E1', text, [.1,.2,.7,.25]),
                                      low_confidence_words=weak, handwritten=handwritten)}
@@ -103,7 +107,9 @@ class PreparationSourceTests(unittest.TestCase):
             for images in ([1], []):
                 value = VisionResult('doc', output, sources, image_pages=images)
                 plan = build_plan('decorations', [value], [1], [['page']])
-                self.assertEqual(plan.instructions[0].needs_review, expected or not images, (role, weak, images))
+                with self.subTest(text=text, role=role, weak=weak, images=images):
+                    self.assertEqual(plan.instructions[0].needs_review, expected or not images)
+                    self.assertEqual(sources['E1'].low_confidence_words, weak)
 
     def test_numbers_and_body_arrows_are_not_decoration(self):
         from server.services.reading_uncertainty import presentation_token

@@ -202,15 +202,13 @@ def prepare_layout_input(
             warn("word_failed", word_id, failed=True)
             continue
         confidence = score(word.get("confidence"))
-        if confidence is None:
-            warn("word_confidence_unavailable", word_id)
-        elif confidence < review_threshold:
+        if confidence is None or confidence < review_threshold:
             word_spans = item_spans([word["span"]] if "span" in word else None, word_id)
             refs = [e["id"] for e in evidence if overlaps(word_spans, e["spans"])]
             low_confidence_words.append({"text": text, "confidence": confidence,
                                          "bbox": box(word.get("polygon"), word_id),
                                          "spans": word_spans, "evidence_ids": refs})
-            warn("low_word_confidence", word_id)
+            warn("word_confidence_unavailable" if confidence is None else "low_word_confidence", word_id)
 
     extraction, custom_evidence, custom_warnings = attach_custom_fields(
         custom_result, document_id=document_id, file_id=file_id,

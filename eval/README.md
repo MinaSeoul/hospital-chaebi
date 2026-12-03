@@ -53,6 +53,9 @@ ocr_input = prepare_layout_input(
 | `processing_status=partial` | 일부 항목 처리 실패. 사용 가능한 결과와 `warnings` 반환 |
 | `field_extraction.status` | 커스텀 추출 상태. 미전달 시 `not_run`, 실패해도 기본 OCR 유지 |
 | `needs_review` | 문서·필드별 검토 표시. 인식 점수 기준은 `review_threshold`(기본 0.8) |
+| `quality.low_confidence_words` | 점수가 낮거나 없는 단어와 위치·근거 ID. 점수 미제공은 `confidence: null`로 보존 |
+
+위치가 있는 단어 경고는 해당 문구에만 적용한다. 부분 실패나 위치를 특정할 수 없는 경고는 페이지 검토 대상으로 남긴다. 확대 이미지의 재판독 결과가 동일 문구를 확인하면 해당 점수 경고를 해소할 수 있으며, 원본 OCR과 점수는 덮어쓰지 않는다.
 
 이미지 식별값·페이지·크기 오류 시 `ValueError` 예외가 발생한다.
 

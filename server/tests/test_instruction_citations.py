@@ -360,10 +360,15 @@ class InstructionCitationTests(unittest.TestCase):
     def test_body_cannot_be_discarded_as_target(self):
         sources, raw, events = fixture()
         for change in [dict(context_evidence_ids=['E1', 'E2']),
-                       dict(body_evidence_ids=['E1'], context_evidence_ids=['E2']),
                        dict(selection_evidence_ids=['E1'], context_evidence_ids=[])]:
             value = {**raw, **change}
             self.assertTrue(build(sources, value, events).instructions[0].needs_review)
+
+        swapped = {**raw, 'body_evidence_ids': ['E1'], 'context_evidence_ids': ['E2']}
+        repaired = build(sources, swapped, events).instructions[0]
+        self.assertFalse(repaired.needs_review)
+        self.assertEqual(repaired.text, BODY)
+        self.assertEqual(len(repaired.evidence_ids), 2)
 
     def test_condition_requires_its_own_complete_source(self):
         sources, raw, events = fixture()

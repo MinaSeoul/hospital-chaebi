@@ -105,7 +105,21 @@ class VisualSelectionTests(unittest.TestCase):
             self.assertTrue(plan(data,output)['instructions'][0]['needs_review'])
         output['selections']=[obs]
         data['E1']=replace(data['E1'],low_confidence_words=['예약'])
-        self.assertTrue(plan(data,output)['instructions'][0]['needs_review'])
+        before=deepcopy((data,output))
+        ordinary=plan(data,output)['instructions'][0]
+        self.assertFalse(ordinary['needs_review'])
+        self.assertIsNone(ordinary['review_reason'])
+        self.assertEqual((data,output),before)
+        self.assertTrue(plan(data,output,pages=())['instructions'][0]['needs_review'])
+        # List decoration never resolves uncertain numbers or a prohibited action.
+        for protected,word in [('□ 예약시간 2시간 전에 도착하세요.','2시간'),
+                               ('□ 예약을 변경하지 마세요.','마세요')]:
+            data['E1']=replace(data['E1'],text=protected,low_confidence_words=[word])
+            output['instructions']=[{**raw,'text':protected}]
+            output['selections']=[{**obs,'target_text':protected}]
+            checked=plan(data,output)['instructions'][0]
+            self.assertTrue(checked['needs_review'])
+            self.assertEqual(checked['review_reason'],'low_confidence')
 
     def test_multiline_highlight_can_support_each_complete_cited_line(self):
         from server.services.selection_validation import SelectionValidator
