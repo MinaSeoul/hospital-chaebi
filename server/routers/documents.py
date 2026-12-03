@@ -35,7 +35,8 @@ def _jpeg_and_size(data: bytes) -> tuple[bytes, int, int]:
             converted = ImageOps.exif_transpose(image).convert('RGB')
             width, height = converted.size
             output = BytesIO()
-            converted.save(output, format='JPEG', quality=90)
+            # Preserve fine text and colored pen marks while still stripping source metadata.
+            converted.save(output, format='JPEG', quality=96, subsampling=0)
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
         raise HTTPException(status_code=415, detail='JPG 또는 PNG 이미지만 보낼 수 있습니다.') from None
     return output.getvalue(), width, height

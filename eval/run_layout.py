@@ -54,7 +54,15 @@ def main():
             api_version="2024-11-30",
         ) as client:
             with image.open("rb") as file:
-                poller = client.begin_analyze_document("prebuilt-layout", body=file)
+                poller = client.begin_analyze_document(
+                    "prebuilt-layout",
+                    body=file,
+                    features=(
+                        ["ocrHighResolution"]
+                        if os.getenv("DI_OCR_HIGH_RESOLUTION", "false").lower() == "true"
+                        else []
+                    ),
+                )
             result = poller.result()
     except HttpResponseError as error:
         raise SystemExit(
