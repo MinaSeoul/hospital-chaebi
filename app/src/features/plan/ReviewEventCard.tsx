@@ -13,7 +13,8 @@ import { eventTimeLabel } from './eventDisplay';
 
 /**
  * 등록 전 확인의 일정 카드 (시안 ui_12_1, ui_12_2, ui_12_3).
- * 맨 위에 일정 이름과 오른쪽 체크박스, ‘고치기’는 맨 아래 줄 오른쪽(확인 필요가 있으면 그 칩과 같은 줄, 없으면 마지막 정보 줄 옆), 날짜·시간을 가장 크게, 장소, 출처.
+ * 위에서 아래로: 검사·진료 이름 → 시간(크게) → 장소. 오른쪽 위의 ‘저장’ 칸으로 저장할 일정인지 고르고,
+ * 맨 아래 줄에는 ‘내용 확인’(있을 때)과 ‘고치기’ 버튼을 둔다.
  * 같은 예약으로 보이는 기존 일정이 있으면 카드 안에서 합칠지 묻는다.
  */
 export function ReviewEventCard({
@@ -22,7 +23,6 @@ export function ReviewEventCard({
   onToggle,
   onEdit,
   onReview,
-  sources,
   match,
   mergeChoice,
   onMerge,
@@ -34,7 +34,6 @@ export function ReviewEventCard({
   onToggle: () => void;
   onEdit: () => void;
   onReview: () => void;
-  sources: string[];
   match: ScheduleItem | null;
   /** 합치기 선택: 기존 일정 key = 합치기, null = 따로 저장, undefined = 아직 고르지 않음 */
   mergeChoice: string | null | undefined;
@@ -47,12 +46,12 @@ export function ReviewEventCard({
   const place = event.details.find((d) => d.label === '장소')?.text ?? null;
 
   const review = event.reviewCount > 0;
-  const editButton = (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${event.title} 고치기`} onPress={onEdit} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} style={styles.edit}>
-      <Text style={styles.editText}>고치기</Text>
-      <Icon name="edit" size={20} color={colors.text} />
-    </Pressable>
-  );
+  // 날짜가 없는 일정은 저장할 수 없다. ‘고치기’에서 날짜를 정하면 저장할 수 있다.
+  const needsDate = !event.dateKey;
+  const timeText = times[0] ?? eventTimeLabel(event);
+  const rows = [
+    ...(place ? [<IconRow key="place" icon="place" tone="sub">{place}</IconRow>] : []),
+  ];
 
   return (
     <Pressable
@@ -60,55 +59,52 @@ export function ReviewEventCard({
       accessibilityRole={onOpen ? 'button' : undefined}
       accessibilityHint={onOpen ? '누르면 일정 상세를 봐요' : undefined}
       onPress={onOpen}
-      style={({ pressed }) => [styles.card, inGroup && styles.inGroup, !selected && styles.off, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.card, inGroup && styles.inGroup, !selected && !needsDate && styles.off, pressed && styles.pressed]}
     >
-      <View style={[styles.titleRow, splitTitle(event.title).extra ? styles.titleRowSpaced : null]}>
+      {/* 내용은 카드 왼쪽 끝부터 전체 폭으로 쓰고, 저장 선택 버튼만 오른쪽 위 모서리에 둔다. */}
+      <View style={styles.titleRow}>
         <View style={styles.titleCol}>
-          {inGroup ? null : (
+          <Text style={styles.title}>{splitTitle(event.title).main}</Text>
+          {splitTitle(event.title).extra ? <Text style={styles.titleExtra}>{splitTitle(event.title).extra}</Text> : null}
+          {inGroup ? (
+            <Text style={[styles.time, event.times.some(time => time.review.needsReview) && styles.incomplete]}>{timeText}</Text>
+          ) : (
             <Text style={[styles.headline, (event.dateReview.needsReview || event.times.some(time => time.review.needsReview)) && styles.incomplete]}>
               {headline || '날짜와 시간을 확인해 주세요'}
             </Text>
           )}
-          <Text style={[styles.title, inGroup && styles.titleGroup]}>{splitTitle(event.title).main}</Text>
-          {splitTitle(event.title).extra ? <Text style={styles.titleExtra}>{splitTitle(event.title).extra}</Text> : null}
         </View>
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: selected }}
-          accessibilityLabel={`${event.title} ${selected ? '저장할 일정이에요' : '저장하지 않을 일정이에요'}`}
-          accessibilityHint={selected ? '누르면 저장할 일정에서 빼요' : '누르면 저장할 일정에 넣어요'}
-          onPress={onToggle}
-          hitSlop={8}
-          style={styles.check}
-        >
-          <View style={[styles.box, selected && styles.boxOn]}>
-            {selected ? <Icon name="check" size={24} color={colors.onPrimary} /> : null}
+        {/* 저장할지 고르는 칸. 체크 상자만 있으면 무슨 칸인지 알기 어려워 ‘저장’ / ‘저장 안 함’ 글자를 함께 보여 준다. */}
+        {needsDate ? (
+          <View accessible accessibilityLabel={`${event.title} 날짜를 정해야 저장할 수 있어요`} style={[styles.save, styles.saveBlocked]}>
+            <Icon name="event-busy" size={20} color={colors.caution} />
+            <Text style={[styles.saveText, styles.saveTextBlocked]}>날짜 필요</Text>
           </View>
+        ) : (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: selected }}
+            accessibilityLabel={`${event.title} ${selected ? '저장할 일정이에요' : '저장하지 않을 일정이에요'}`}
+            accessibilityHint={selected ? '누르면 저장할 일정에서 빼요' : '누르면 저장할 일정에 넣어요'}
+            onPress={onToggle}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={({ pressed }) => [styles.save, selected ? styles.saveOn : styles.saveOff, pressed && styles.pressed]}
+          >
+            <Icon name={selected ? 'check-circle' : 'radio-button-unchecked'} size={20} color={selected ? colors.onPrimary : colors.textSub} />
+            <Text style={[styles.saveText, selected ? styles.saveTextOn : styles.saveTextOff]}>{selected ? '저장' : '저장 안 함'}</Text>
+          </Pressable>
+        )}
+      </View>
+      {rows}
+      <View style={styles.bottom}>
+        {review ? <View style={styles.center}><ReviewBadge count={event.reviewCount} onPress={onReview} /></View> : <View />}
+        <Pressable accessibilityRole="button" accessibilityLabel={`${event.title} 고치기`} onPress={onEdit}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          style={({ pressed }) => [styles.edit, pressed && styles.pressed]}>
+          <Icon name="edit" size={20} color={colors.primary} />
+          <Text style={styles.editText}>고치기</Text>
         </Pressable>
       </View>
-      {(() => {
-        const rows = [
-          ...(inGroup ? [<IconRow key="time" icon="schedule" tone={event.times.some(time => time.review.needsReview) ? 'caution' : 'sub'}>{times[0] ?? eventTimeLabel(event)}</IconRow>] : []),
-          ...(place ? [<IconRow key="place" icon="place" tone="sub">{place}</IconRow>] : []),
-          ...sources.map((src) => <IconRow key={src} icon="receipt-long" tone="sub">{src}</IconRow>),
-        ];
-        if (review || !rows.length) {
-          return <>
-            {rows}
-            <View style={[styles.bottom, review && rows.length ? styles.bottomSpaced : null]}>
-              {review ? <View style={styles.center}><ReviewBadge count={event.reviewCount} onPress={onReview} /></View> : <View />}
-              {editButton}
-            </View>
-          </>;
-        }
-        return <>
-          {rows.slice(0, -1)}
-          <View style={styles.bottom}>
-            <View style={styles.lastRow}>{rows[rows.length - 1]}</View>
-            {editButton}
-          </View>
-        </>;
-      })()}
 
       {match && selected ? (
         <View style={styles.merge}>
@@ -143,22 +139,24 @@ const styles = StyleSheet.create({
   off: { opacity: 0.6 },
   pressed: { opacity: 0.85 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  titleRowSpaced: { marginBottom: spacing.xs },
   titleCol: { flex: 1, gap: 2 },
-  lastRow: { flex: 1 },
-  bottomSpaced: { marginTop: spacing.xs },
-  bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginTop: spacing.xs },
   center: { justifyContent: 'center' },
-  check: { minHeight: 48, justifyContent: 'flex-start' },
-  box: { width: 36, height: 36, borderRadius: 10, borderWidth: 2, borderColor: colors.textSub, alignItems: 'center', justifyContent: 'center' },
-  boxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  edit: { flexDirection: 'row', alignItems: 'center', gap: 4, height: typo.body.lineHeight, paddingHorizontal: 4 },
-  editText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.text },
+  edit: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 34 },
+  editText: { fontSize: typo.small.fontSize, lineHeight: 22, fontWeight: '700', color: colors.primary },
+  time: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.primary },
+  save: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, paddingLeft: 8, paddingRight: 12, borderRadius: radius.chip, borderWidth: 1.5 },
+  saveOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  saveOff: { backgroundColor: colors.card, borderColor: colors.textSub },
+  saveText: { fontSize: typo.small.fontSize, lineHeight: 22, fontWeight: '700' },
+  saveTextOn: { color: colors.onPrimary },
+  saveTextOff: { color: colors.textSub },
+  saveBlocked: { backgroundColor: colors.cautionBg, borderColor: colors.cautionBorder },
+  saveTextBlocked: { color: colors.caution },
   headline: { fontSize: 24, lineHeight: 34, fontWeight: '700', color: colors.text },
   incomplete: { color: colors.caution },
-  title: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, color: colors.text },
+  title: { fontSize: 24, lineHeight: 34, fontWeight: '800', color: colors.text },
   titleExtra: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
-  titleGroup: { fontSize: 22, lineHeight: 31, fontWeight: '800' },
   merge: { gap: spacing.sm, marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.surface },
   compare: { flexDirection: 'row', gap: spacing.xs },
   compareCol: { flex: 1, gap: 2, padding: spacing.sm, borderRadius: radius.button, backgroundColor: colors.card },

@@ -1,6 +1,7 @@
 import { Checklist } from '../../../features/plan/Checklist';
 import { useChecklist } from '../../../features/checklist/checklistStore';
 import { AutomaticPreparationLinks } from '../../../features/plan/AutomaticPreparationLinks';
+import { OtherGuides } from '../../../features/plan/OtherGuides';
 import { SourceEvidence } from '../../../features/plan/SourceEvidence';
 import { eventSourcePages } from '../../../features/plan/sourcePages';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -80,7 +81,8 @@ export default function ScheduleScreen() {
 
   const preparationOnly = !view.events.length && view.linkableInstructions.length > 0;
   const events = withInstructionReviewCounts(view.events.filter(event => !saved || !store.selections[planId] || store.selections[planId].includes(event.id)));
-  const selected = events.filter(event => !excluded.includes(event.id));
+  // 날짜가 없는 일정은 저장할 수 없다.
+  const selected = events.filter(event => !excluded.includes(event.id) && !!event.dateKey);
   const groups = displayGroups(events);
   const reviewing = store.hydrated && !saved && events.length > 0;
   const matches = new Map(events.map(event => {
@@ -102,6 +104,8 @@ export default function ScheduleScreen() {
   const dday = ddayText(events[0]?.dateKey ?? null, new Date());
 
   const commonInstructions = view.unlinkedInstructions.filter(item => !view.linkableInstructions.some(guide => guide.id === item.id));
+  // 일정 저장 전에는 ‘준비 안내와 일정 연결’과 항목별 확인을 보여 주지 않고, 남은 안내가 있다는 것만 한 카드로 알린다.
+  const reviewGuideSection = <OtherGuides items={commonInstructions} />;
   const guideSection = view.unlinkedInstructions.length > 0 || view.linkableInstructions.length > 0 ? (
     <>
     <AutomaticPreparationLinks view={view} />
@@ -121,7 +125,7 @@ export default function ScheduleScreen() {
         <Button label="처음부터 다시 찍기" variant="link" onPress={() => { router.dismissAll(); router.push('/upload'); }} />
       </>}>
         <Stack.Screen options={{ title: '찾은 일정 확인' }} />
-        <PageTitle title={`안내문에서\n진료·검사 ${events.length}개를 찾았어요`} subtitle="항목별로 확인해 주세요. 같은 날·같은 장소의 채혈 항목은 저장 후 목록에서 묶어 보여드려요." />
+        <PageTitle title={`안내문에서\n진료·검사 ${events.length}개를 찾았어요`} subtitle="저장할 일정에 체크하고, 틀린 내용은 고쳐 주세요." />
         {plan?.document.completeness === 'missing_pages' && <Notice title="일부 장 누락 · 확인 필요" message="읽은 장에서 찾은 일정이에요. 빠진 안내는 원문에서 확인해 주세요." />}
         {view.mixed ? <Notice title="여러 종류의 안내문이 섞여 있어요" message="일정이 맞는지 원문을 꼭 확인해 주세요." /> : null}
         {groupByDay(events).map((group) => (
@@ -132,18 +136,17 @@ export default function ScheduleScreen() {
               : [...new Set([...ids, ...group.events.map(e => e.id)])])}
             cardProps={(event) => ({
               event,
-              selected: !excluded.includes(event.id),
+              selected: !excluded.includes(event.id) && !!event.dateKey,
               onToggle: () => setExcluded(ids => ids.includes(event.id) ? ids.filter(id => id !== event.id) : [...ids, event.id]),
               onEdit: () => router.push(`/result/${planId}/event/${event.id}/edit`),
               onReview: () => openConfirm(event.id),
               onOpen: () => router.push(`/result/${planId}/event/${event.id}`),
-              sources: sourcesOf(event.id),
               match: matches.get(event.id) ?? null,
               mergeChoice: mergeChoices[event.id],
               onMerge: (key) => setMergeChoices(values => ({ ...values, [event.id]: key })),
             })} />
         ))}
-        {guideSection}
+        {reviewGuideSection}
       </Screen>
     );
   }
