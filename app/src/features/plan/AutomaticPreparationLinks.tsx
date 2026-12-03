@@ -6,7 +6,7 @@ import { BottomSheet, InfoBox, SectionHeader } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { colors, radius, spacing, typo } from '../../theme';
 import { chooseInstructionTarget, chooseInstructionTargets } from './preparationLinkStore';
-import { linkReason, linkTargets, originalLink, validLink, validTargets } from './preparationLinks';
+import { excludedInstruction, linkReason, linkTargets, originalLink, validLink, validTargets } from './preparationLinks';
 import { useAutomaticPreparationLinks } from './useAutomaticPreparationLinks';
 import type { PlanView } from './viewModel';
 import { todayKey } from '../schedule/dateUtils';
@@ -20,6 +20,7 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
   const [selecting, setSelecting] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [showConnected, setShowConnected] = useState(false);
+  const [showExcluded, setShowExcluded] = useState(false);
   if (!view?.linkableInstructions.length) return null;
   const active = view.linkableInstructions.find(i => i.id === selecting);
   const legacy = candidates.find(c => c.key === schedules.guideLinks[view.planId]);
@@ -30,6 +31,7 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
       : links[id] ?? originalLink(item, candidates);
   };
   const connected = view.linkableInstructions.filter(i => validLink(effectiveLink(i.id), candidates));
+  const excluded = view.linkableInstructions.filter(i => excludedInstruction(links[i.id], candidates));
   const targets = [...new Set(connected.flatMap(i => validTargets(effectiveLink(i.id), candidates).map(t => t.key)))];
   async function choose(keys: string[]) {
     if (!view || !active) return;
@@ -54,6 +56,8 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
       <Button variant="secondary" label={incomplete ? '일정 다시 불러오기' : '자동 연결 다시 시도'}
         disabled={!canRetry} onPress={() => void retry()} />
     </> : null}
+    {status === 'idle' && !candidates.length ? <InfoBox tone="info" icon="event-note"
+      message="예약 일정이 생기면 이 안내와 자동으로 연결해 드려요. 예약이 적힌 안내문을 함께 올려 주세요." /> : null}
     {connected.length ? <>
       <InfoBox tone="info" icon="check-circle-outline" message={`준비 안내 ${connected.length}개를 일정에 연결했어요. 해당 일정의 준비사항에서 볼 수 있어요.`} />
       {targets.map(key => {
@@ -66,8 +70,17 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
       })}
       <Button variant="link" label={showConnected ? '연결된 안내 접기' : '연결된 안내 확인·변경'} onPress={() => setShowConnected(!showConnected)} />
     </> : null}
-    {view.linkableInstructions.filter(item => showConnected || !validLink(effectiveLink(item.id), candidates) ||
-      (item.review.kind === 'content' && item.review.needsReview)).map(item => {
+    {excluded.length ? <>
+      <Button variant="link" label={showExcluded ? '접기' : `이번 일정에 해당하지 않는 안내 ${excluded.length}개 보기`}
+        onPress={() => setShowExcluded(!showExcluded)} />
+      {showExcluded ? excluded.map(item => <View key={item.id} style={{ gap: spacing.xs }}>
+        <Text style={typo.body}>{item.text}</Text>
+        <SourceEvidence planId={view.planId} collapsed evidence={item.evidence} />
+      </View>) : null}
+    </> : null}
+    {view.linkableInstructions.filter(item => !excludedInstruction(links[item.id], candidates) &&
+      (showConnected || !validLink(effectiveLink(item.id), candidates) ||
+      (item.review.kind === 'content' && item.review.needsReview))).map(item => {
       const link = effectiveLink(item.id);
       const connected = validLink(link, candidates);
       const linkedTargets = candidates.filter(c => validTargets(link, candidates).some(t => t.key === c.key));
@@ -80,11 +93,13 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
         <Text style={{ ...typo.body, color: colors.textSub }}>{linkedTargets.length
           ? `${link?.mode === 'automatic' ? '자동 연결' : '연결됨'} · ${linkedTargets.map(t => `${t.date ?? ''} ${t.title}`).join(' / ')}`
           : link?.mode === 'manual' ? '아직 일정을 고르지 않았어요. 나중에 이어서 연결할 수 있어요.'
-            : status === 'loading' ? '일정을 비교하고 있어요.' : linkReason(suggestion?.reason ?? '')}</Text>
+            : status === 'loading' ? '일정을 비교하고 있어요.'
+              : status === 'error' ? '자동 연결을 마치면 해당 일정에서 볼 수 있어요.'
+                : !candidates.length ? '예약을 추가하면 자동으로 연결해 드려요.' : linkReason(suggestion?.reason ?? '')}</Text>
         {!connected && linkedTargets.length ? <Text style={typo.body}>변경되거나 삭제된 일정의 연결을 다시 확인해 주세요.</Text> : null}
-        <Button variant="secondary" label={linkedTargets.length ? '연결 바꾸기' : '일정 고르기'} onPress={() => {
+        {status === 'idle' && candidates.length > 0 ? <Button variant="secondary" label={linkedTargets.length ? '연결 바꾸기' : '일정 고르기'} onPress={() => {
           setSelected(linkTargets(link).map(t => t.key)); setSelecting(item.id);
-        }} />
+        }} /> : null}
         <SourceEvidence planId={view.planId} collapsed evidence={item.evidence} />
         <InstructionContentReview planId={view.planId} item={item} />
       </View>;

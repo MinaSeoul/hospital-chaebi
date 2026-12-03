@@ -59,7 +59,8 @@ test('수납·운영시간·생활 안내는 일정 선택을 강요하지 않�
     status: index ? 'needs_review' : 'extracted',
   }));
   const view = toPlanView(plan);
-  assert.equal(view.linkableInstructions.length, 0);
+  assert.equal(view.linkableInstructions.length, 2);
+  assert.ok(view.linkableInstructions.every(i => i.review.kind !== 'link'));
   assert.equal(view.unlinkedInstructions.length, 2);
   assert.equal(view.unlinkedInstructions[1].review.kind, 'content');
 });

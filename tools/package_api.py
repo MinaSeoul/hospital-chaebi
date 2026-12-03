@@ -28,6 +28,8 @@ RUNTIME_FILES = (
     'server/services/text_presentation.py',
     'server/services/evidence_validation.py', 'server/services/evidence_text.py',
     'server/services/event_validation.py', 'server/services/event_merge.py',
+    'server/services/reservation_date.py', 'server/services/extraction_repair.py',
+    'server/services/source_confirmation.py',
     'server/services/instruction_validation.py',
     'server/services/instruction_presentation.py',
     'server/services/table_instructions.py',

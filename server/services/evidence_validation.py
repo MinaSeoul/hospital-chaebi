@@ -177,7 +177,7 @@ def temporal_label_context(text: str, date_quotes: list[str], clock_quotes: list
         return False
     remainder = ''.join(char for i, char in enumerate(source) if not any(a <= i < b for a, b in spans))
     return re.fullmatch(
-        r'(?:(?:다음)?(?:예약|검사|진료)(?:일시|일자|일|시각|시간)?|일시|일자|시각|시간)?'
+        r'(?:(?:다음)?(?:예약|검사|진료)(?:일시|일자|일|시각|시간)?|일시|일자|시각|시간)?(?:은|는)?'
         r'[:：.,，·/\[\]]*(?:\([월화수목금토일](?:요일)?\)|[월화수목금토일]요일)?[:：.,，·/\[\]]*',
         remainder) is not None
 

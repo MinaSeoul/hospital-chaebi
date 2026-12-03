@@ -56,7 +56,8 @@ test('검사 후 관리 안내는 약·주의 분류가 있어도 일정 선택�
   p.instructions = ['medication','caution','care'].map((category, i) => ({...p.instructions[0],
     instruction_id:`i${i}`, category, status:'extracted', needs_review:false, review_reason:null, applies_to:null}));
   const before = structuredClone(p), view = toPlanView(p);
-  assert.equal(view.linkableInstructions.length, 0);
+  assert.equal(view.linkableInstructions.length, 3);
+  assert.ok(view.linkableInstructions.every(i => i.review.kind !== 'link'));
   assert.equal(view.unlinkedInstructions.length, 3);
   assert.equal(view.events.length, 0);
   assert.deepEqual(p, before);

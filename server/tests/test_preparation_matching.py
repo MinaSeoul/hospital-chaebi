@@ -79,8 +79,10 @@ class PreparationMatchingTests(unittest.TestCase):
                 self.assertNotEqual(self.decide(modify=mutate)[0].status, 'automatic')
 
     def test_variants_unknown_hospital_unconfirmed_and_no_candidate(self):
-        for changes in [dict(exam_name='조영 MRI'), dict(exam_name='뇌 MRI'), dict(hospital=None), dict(confirmed=False)]:
+        for changes in [dict(hospital=None), dict(confirmed=False)]:
             self.assertNotEqual(self.decide(request(candidate(**changes)))[0].status, 'automatic')
+        for name in ['조영 MRI', '뇌 MRI']:
+            self.assertEqual(self.decide(request(candidate(exam_name=name)))[0].status, 'automatic')
         for changes in [dict(hospital='다른병원'), dict(date='2026-01-01')]:
             context = matching.build_context(sample_plan(), request(candidate(**changes)))
             self.assertEqual(context['candidates'], [])

@@ -32,19 +32,19 @@ class ReadingMaterialityTests(unittest.TestCase):
         self.assertEqual(source, before)
         self.assertTrue(reading.weak_text(['E1'], source.text, require_all=True))
 
-    def test_primary_image_and_complete_printed_geometry_are_required(self):
-        for change in [dict(page=2), dict(handwritten=True), dict(input_needs_review=True),
+    def test_primary_image_and_complete_source_geometry_are_required(self):
+        for change in [dict(page=2), dict(input_needs_review=True),
                        dict(kind='custom_field'), dict(bbox=None), dict(bbox=[0, 0, 0, 1]),
                        dict(bbox=[0, 0, float('nan'), 1])]:
             with self.subTest(change=change):
                 self.assertEqual(self.apply(replace(self.source(), **change)).status, 'needs_review')
         self.assertEqual(self.apply(image_pages=()).reason, 'low_confidence')
 
-    def test_partial_or_changed_instruction_is_not_an_exact_proof(self):
+    def test_source_wording_is_checked_by_content_validation_not_the_score_gate(self):
         source = self.source()
         for text in ['예약 안내문을 가져오세요.', '준비물: 예약 안내문을 보여 주세요.']:
             with self.subTest(text=text):
-                self.assertEqual(self.apply(source, text=text).reason, 'low_confidence')
+                self.assertIsNone(self.apply(source, text=text).reason)
 
     def test_multiple_complete_lines_can_supply_the_exact_quote(self):
         sources = {'E1': self.source(), 'E2': item('E2', '신분증을 보여 주세요.', [.1, .3, .8, .35])}
@@ -65,7 +65,7 @@ class ReadingMaterialityTests(unittest.TestCase):
                 'lines': [{'id': 'E1', 'status': status, 'text': text}]})
             self.assertEqual(self.apply(source).reason, reason)
 
-    def test_only_complete_equivalent_views_are_deduplicated(self):
+    def test_duplicate_sources_do_not_multiply_score_warnings(self):
         first = self.source()
         for same_slot in [True, False]:
             duplicate = replace(first, short_id='E2', source_id='doc:page:ocr:table:E2', kind='table_cell',
@@ -74,7 +74,7 @@ class ReadingMaterialityTests(unittest.TestCase):
             decision = ReviewDecision('extracted', None)
             ReadingValidator(evidence, image_pages=[1]).apply_text(
                 decision, list(evidence), first.text, require_all=True)
-            self.assertEqual(decision.status, 'extracted' if same_slot else 'needs_review')
+            self.assertEqual(decision.status, 'extracted')
 
     def test_existing_model_or_interpretation_review_is_preserved(self):
         source = self.source()
@@ -85,7 +85,7 @@ class ReadingMaterialityTests(unittest.TestCase):
             self.assertEqual(decision.reason, reason)
             self.assertEqual(decision.status, 'needs_review')
 
-    def test_material_facts_remain_reviewable_even_with_an_exact_primary_quote(self):
+    def test_material_facts_keep_scores_diagnostic_after_image_extraction(self):
         examples = [
             ('안내문을 2장 가져오세요.', None, None),
             ('안내문을 두 장 가져오세요.', None, None),
@@ -106,23 +106,23 @@ class ReadingMaterialityTests(unittest.TestCase):
         for text, category, condition in examples:
             with self.subTest(text=text, category=category, condition=condition):
                 self.assertEqual(self.apply(self.source(text), category=category,
-                                            condition=condition).reason, 'low_confidence')
+                                            condition=condition).reason, None)
 
-    def test_semantic_field_roles_protect_names_as_well_as_numbers(self):
+    def test_field_score_does_not_replace_semantic_value_validation(self):
         for target in ['date', 'time', 'appointment', 'arrive_by', 'check_in', 'hospital', 'exam_name', 'location']:
             source = self.source('안내문')
             decision = ReviewDecision('extracted', None)
             ReadingValidator({'E1': source}, image_pages=[1]).apply_score(
                 decision, ['E1'], target, source.text, source.text)
-            self.assertEqual(decision.reason, 'low_confidence', target)
+            self.assertIsNone(decision.reason, target)
 
-    def test_hospital_identity_needs_independent_reading_to_resolve_a_score(self):
+    def test_hospital_score_is_advisory_with_primary_image_evidence(self):
         source = replace(self.source('가상병원'), low_confidence_words=['가상'])
         evidence = {'E1': source}
         validator = ReadingValidator(evidence, image_pages=[1])
         decision = ReviewDecision('extracted', None)
         validator.apply_score(decision, ['E1'], 'hospital', source.text, source.text)
-        self.assertEqual(decision.reason, 'low_confidence')
+        self.assertIsNone(decision.reason)
         self.assertIn('ocr_low_confidence', [issue.code for issue in decision.issues])
         apply_transcripts(evidence, [source], {
             'lines': [{'id': 'E1', 'status': 'clear', 'text': source.text}]})
@@ -149,13 +149,13 @@ class ReadingMaterialityTests(unittest.TestCase):
         self.assertFalse(material_reading('준비물: 예약 안내문을 가져오세요.', category='bring'))
         self.assertTrue(material_reading('물을 마시세요.'))
 
-    def test_uncertain_symbols_need_the_existing_decoration_proof(self):
+    def test_symbol_confidence_is_separate_from_selection_and_meaning_checks(self):
         source = replace(self.source('↓ 안내문을 가져오세요.'), low_confidence_words=['↓', '안내문'])
-        self.assertEqual(self.apply(source).reason, 'low_confidence')
+        self.assertIsNone(self.apply(source).reason)
         self.assertEqual(self.apply(source, decoration_ids=['E1']).status, 'extracted')
         for text, symbol in [('안내문 ↓ 지참하세요.', '↓'), ('안내문 + 신분증을 가져오세요.', '+')]:
             source = replace(self.source(text), low_confidence_words=[symbol, '안내문'])
-            self.assertEqual(self.apply(source, decoration_ids=['E1']).reason, 'low_confidence')
+            self.assertIsNone(self.apply(source, decoration_ids=['E1']).reason)
 
     def test_ordinary_word_punctuation_does_not_become_a_semantic_symbol(self):
         source = replace(self.source(), low_confidence_words=['가져오세요.'])

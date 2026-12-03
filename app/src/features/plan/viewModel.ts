@@ -56,6 +56,7 @@ export type InstructionGroup = 'keep' | 'prepare' | 'know';
 
 export interface InstructionView {
   id: string;
+  notApplicable?: boolean;
   originalTargetKeys?: string[];
   categoryLabel: string;
   /** 금식·복약·주의사항처럼 꼭 지켜야 하는 항목 */
@@ -334,8 +335,8 @@ function toCandidateViews(
 function buildCandidateGroups(e: VisitEvent, byId: Map<string, LinkedEvidence>, docOf: DocumentOfPage): CandidateGroup[] {
   const groups: CandidateGroup[] = [];
   // 사용자가 이미 확인하거나 고친 항목은 후보를 다시 묻지 않는다.
-  const add = (id: string, label: string, pick: CandidatePick, list: Candidate[] | null | undefined, meta?: { status?: string } | null) => {
-    if (meta?.status === 'user_confirmed') return;
+  const add = (id: string, label: string, pick: CandidatePick, list: Candidate[] | null | undefined, meta?: { status?: string; needs_review?: boolean } | null) => {
+    if (meta?.status === 'user_confirmed' || meta?.status === 'extracted' && meta.needs_review === false) return;
     const candidates = toCandidateViews(list, pick, byId, docOf);
     if (candidates.length > 0) groups.push({ id, label, pick, candidates });
   };
@@ -462,10 +463,7 @@ export function toPlanView(source: VisitPlan, edits?: DateEdits, contactEdits?: 
     .filter((i) => needsInstructionLink(i) || !i.applies_to || !i.applies_to.some((id) => eventIds.has(id)))
     .map((i) => toInstructionView(i, byId));
 
-  const linkableIds = new Set(plan.instructions.filter(i => plan.document.doc_type !== 'care_guide' && i.category !== 'care' && (
-    needsInstructionLink(i) || plan.document.doc_type === 'preparation_guide'
-    || !!i.applies_to?.length || ['fasting', 'medication', 'bring', 'arrival', 'caution'].includes(i.category)
-  )).map(i => i.instruction_id));
+  const linkableIds = new Set(plan.instructions.map(i => i.instruction_id));
   const linkableInstructions = plan.instructions.filter(i => linkableIds.has(i.instruction_id)).map(i => ({
     ...toInstructionView(i, byId),
     originalTargetKeys: needsInstructionLink(i) ? [] : (i.applies_to ?? [])
@@ -559,5 +557,5 @@ export function allInstructions(view: PlanView): InstructionView[] {
 }
 
 export function linkedGuideInstructions(view: PlanView): InstructionView[] {
-  return view.linkableInstructions.map(resolveInstructionLink);
+  return view.linkableInstructions.filter(i => !i.notApplicable).map(resolveInstructionLink);
 }

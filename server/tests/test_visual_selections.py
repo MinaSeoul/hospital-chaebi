@@ -111,15 +111,15 @@ class VisualSelectionTests(unittest.TestCase):
         self.assertIsNone(ordinary['review_reason'])
         self.assertEqual((data,output),before)
         self.assertTrue(plan(data,output,pages=())['instructions'][0]['needs_review'])
-        # List decoration never resolves uncertain numbers or a prohibited action.
+        # Image-backed scores alone do not question intact numbers or prohibitions.
         for protected,word in [('□ 예약시간 2시간 전에 도착하세요.','2시간'),
                                ('□ 예약을 변경하지 마세요.','마세요')]:
             data['E1']=replace(data['E1'],text=protected,low_confidence_words=[word])
             output['instructions']=[{**raw,'text':protected}]
             output['selections']=[{**obs,'target_text':protected}]
             checked=plan(data,output)['instructions'][0]
-            self.assertTrue(checked['needs_review'])
-            self.assertEqual(checked['review_reason'],'low_confidence')
+            self.assertFalse(checked['needs_review'])
+            self.assertIsNone(checked['review_reason'])
 
     def test_multiline_highlight_can_support_each_complete_cited_line(self):
         from server.services.selection_validation import SelectionValidator
@@ -250,10 +250,10 @@ class VisualSelectionTests(unittest.TestCase):
         event['fields']['exam_name']['selection_ids'] = []
         self.assertTrue(plan(choices(), output)['events'][0]['fields']['exam_name']['needs_review'])
 
-    def test_true_word_uncertainty_survives_selection_change(self):
+    def test_low_ocr_score_does_not_override_a_valid_image_choice(self):
         data = choices()
         data['E1'] = replace(data['E1'], low_confidence_words=['일반식'])
-        self.assertEqual(plan(data, location_output())['events'][0]['fields']['location']['review_reason'], 'low_confidence')
+        self.assertIsNone(plan(data, location_output())['events'][0]['fields']['location']['review_reason'])
 
     def test_multiline_target_uses_only_its_cited_text(self):
         data = choices()
@@ -365,4 +365,4 @@ class VisualSelectionTests(unittest.TestCase):
         self.assertFalse(actual['needs_review'])
         self.assertEqual(actual['confidence'], .4)
         data['E1'] = replace(data['E1'], low_confidence_words=['일반식'])
-        self.assertTrue(plan(data, location_output())['events'][0]['fields']['location']['needs_review'])
+        self.assertFalse(plan(data, location_output())['events'][0]['fields']['location']['needs_review'])

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyAutomaticLinks, candidate, linkTargets, pendingPreparationInstructions, validTargets, withoutTarget, validLink, withPreparationLinkReviews, type LinkResult } from '../preparationLinks';
+import { applyAutomaticLinks, candidate, eventCandidates, excludedInstruction, linkTargets, pendingPreparationInstructions, validTargets, withoutTarget, validLink, withPreparationLinkReviews, type LinkResult } from '../preparationLinks';
 import type { PlanView } from '../viewModel';
 import { candidateReadiness } from '../candidateReadiness';
 import { changeChecklist, checklistDone, checklistKey } from '../../checklist/checklistScope';
@@ -13,6 +13,54 @@ const target = candidate({ key: 'd:p:a1', title: 'MRI', hospital: '검증병원'
 const result: LinkResult = { plan_id: 'guide', fingerprint: 'input-v1', decisions: [{ instruction_id: 'i1',
   status: 'automatic', target_key: target.key, target_revision: target.revision, candidate_keys: [target.key],
   evidence_ids: ['e1'], reason: 'supported_target' }] };
+
+test('inapplicable instructions do not ask for a target and are reconsidered after schedules change', () => {
+  const excluded: LinkResult = { ...result, decisions: [{ ...result.decisions[0], status: 'not_applicable',
+    target_key: null, target_revision: null, reason: 'different_target' }] };
+  const links = applyAutomaticLinks({}, excluded, [target]);
+  assert.ok(excludedInstruction(links.i1, [target]));
+  assert.equal(excludedInstruction(links.i1, [candidate({ ...target, date: '2027-03-17' })]), false);
+  const manual = { i1: { targets: [], mode: 'manual' as const } };
+  assert.deepEqual(applyAutomaticLinks(manual, excluded, [target]), manual);
+  assert.deepEqual(applyAutomaticLinks({}, { ...excluded, decisions: [{ ...excluded.decisions[0], evidence_ids: [] }] }, [target]), {});
+});
+
+test('a named clinic without a date is still identifiable for preparation links', () => {
+  const plan = JSON.parse(readFileSync(resolve(process.cwd(), '../schema/examples/EX_NORMAL_001_v1_final_evidence_review.json'), 'utf8'));
+  const view = toPlanView(plan);
+  const event = view.events[0];
+  event.examName = null;
+  event.dateKey = null;
+  event.dateReview = { needsReview: true, kind: 'content', label: '확인', message: '날짜 없음' };
+  const candidates = eventCandidates(view);
+  assert.equal(candidates[0].identity_confirmed, true);
+  assert.equal(candidates[0].confirmed, false);
+  assert.equal(candidates[0].date, null);
+});
+
+test('inapplicable guidance remains inspectable and exclusion is idempotent with duplicate candidates', () => {
+  const view = preparationView();
+  const item = view.linkableInstructions[0];
+  const excluded: LinkResult = { ...result, decisions: [{ ...result.decisions[0], instruction_id: item.id,
+    status: 'not_applicable', target_key: null, target_revision: null }] };
+  const links = applyAutomaticLinks({}, excluded, [target]);
+  const resolved = withPreparationLinkReviews(view, links, [target, target]);
+  assert.ok(resolved.linkableInstructions.find(i => i.id === item.id)?.notApplicable);
+  assert.ok(!resolved.unlinkedInstructions.some(i => i.id === item.id));
+  assert.deepEqual(withPreparationLinkReviews(resolved, links, [target]), resolved);
+  assert.equal(pendingPreparationInstructions(resolved, links, [target]).some(i => i.id === item.id), false);
+  const restored = withPreparationLinkReviews(view, links, [candidate({ ...target, date: '2027-03-17' })]);
+  assert.ok(!restored.linkableInstructions.find(i => i.id === item.id)?.notApplicable);
+  assert.equal(view.linkableInstructions[0].notApplicable, undefined);
+});
+
+test('an uncertain exam cannot be identified from its clear department alone', () => {
+  const plan = JSON.parse(readFileSync(resolve(process.cwd(), '../schema/examples/EX_NORMAL_001_v1_final_evidence_review.json'), 'utf8'));
+  const view = toPlanView(plan);
+  view.events[0].examName = { key: 'exam_name', label: '검사명', text: 'MRI 또는 CT',
+    review: { needsReview: true, kind: 'content', label: '확인', message: null }, evidence: [] };
+  assert.equal(eventCandidates(view)[0].identity_confirmed, false);
+});
 
 function preparationView(): PlanView {
   return toPlanView(JSON.parse(readFileSync(resolve(process.cwd(), '../schema/examples/EX_PREPARATION_GUIDE_001_v1.json'), 'utf8')));
