@@ -80,6 +80,16 @@ export function originalLink(item: PlanView['linkableInstructions'][number], can
   return targets.length ? { targets, mode: 'automatic' } : undefined;
 }
 
+export function pendingPreparationInstructions(view: PlanView, links: Record<string, InstructionLink>,
+  candidates: LinkCandidate[], legacyTarget?: string) {
+  return view.linkableInstructions.filter(item => {
+    if (item.originalTargetKeys?.length && !links[item.id]) return false;
+    const link = legacyTarget && !item.originalTargetKeys?.length
+      ? { target: legacyTarget, mode: 'manual' as const } : links[item.id];
+    return !validLink(link, candidates);
+  });
+}
+
 export function withoutTarget(link: InstructionLink | undefined, key: string): InstructionLink {
   return { targets: linkTargets(link).filter(t => t.key !== key), mode: 'manual' };
 }

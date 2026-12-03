@@ -8,12 +8,11 @@ import { formatDate, formatTime, toPlanView } from '../plan/viewModel';
 import { dateLabel } from './dateUtils';
 import { scheduleCategory } from '../plan/scheduleCategory';
 import { useScheduleStore } from './scheduleStore';
-import { candidate, manualCandidate, validLink, visibleEventCandidates, withPreparationLinkReviews, type LinkCandidate } from '../plan/preparationLinks';
+import { candidate, pendingPreparationInstructions, manualCandidate, visibleEventCandidates, withPreparationLinkReviews, type LinkCandidate } from '../plan/preparationLinks';
 import { usePreparationLinks } from '../plan/preparationLinkStore';
 import { candidateReadiness } from '../plan/candidateReadiness';
 import { eventReviewKeys, eventTimeLabel } from '../plan/eventDisplay';
 import { groupSchedules } from './groupSchedules';
-import { standaloneGuide } from '../plan/standaloneGuide';
 
 /** 홈·캘린더에 보여 주는 일정 한 건. 안내문에서 온 일정과 직접 입력한 일정을 같은 모양으로 다룬다. */
 export interface ScheduleItem {
@@ -145,19 +144,15 @@ export function useSchedules() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store.planIds, store.mergedEvents, store.selections, store.manual, preparationLinks.links, cacheVersion, edits]);
 
-  const pendingGuides = store.archiveIds.filter(id => {
-    const plan = planCache.get(id);
-    return plan && plan !== 'error' && !store.guideLinks[id] && toPlanView(plan, edits).linkableInstructions.some(i =>
-      !i.originalTargetKeys?.length && preparationLinks.links[id]?.[i.id]?.mode !== 'manual' &&
-      !validLink(preparationLinks.links[id]?.[i.id], items.flatMap(item => item.linkCandidate ? [item.linkCandidate] : [])));
-  });
+  const linkCandidates = items.flatMap(item => item.linkCandidate ? [item.linkCandidate] : []);
   const readiness = candidateReadiness(store.planIds, planCache);
-  const guides = [...store.archiveIds].reverse().flatMap(id => {
+  const linksReady = store.hydrated && preparationLinks.hydrated && !readiness.loading && !readiness.incomplete;
+  const pendingGuides = linksReady ? store.archiveIds.filter(id => {
     const plan = planCache.get(id);
-    const guide = plan && plan !== 'error' && !store.hiddenGuideIds?.includes(id) ? standaloneGuide(plan) : null;
-    return guide ? [guide] : [];
-  });
-  return { items, displayItems: groupSchedules(items), guides, pendingGuides, hydrated: store.hydrated,
+    return plan && plan !== 'error' && pendingPreparationInstructions(toPlanView(plan, edits),
+      preparationLinks.links[id] ?? {}, linkCandidates, store.guideLinks[id]).length > 0;
+  }) : [];
+  return { items, displayItems: groupSchedules(items), pendingGuides, linksReady, hydrated: store.hydrated,
     retry, recoverable: store.planIds.some(id => cache.failures.get(id)?.retryable),
     loading: readiness.loading || store.planIds.some(id => cache.inflight.has(id)), incomplete: readiness.incomplete };
 }

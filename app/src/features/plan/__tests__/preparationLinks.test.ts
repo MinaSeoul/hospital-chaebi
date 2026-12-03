@@ -1,15 +1,62 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyAutomaticLinks, candidate, linkTargets, validTargets, withoutTarget, validLink, withPreparationLinkReviews, type LinkResult } from '../preparationLinks';
+import { applyAutomaticLinks, candidate, linkTargets, pendingPreparationInstructions, validTargets, withoutTarget, validLink, withPreparationLinkReviews, type LinkResult } from '../preparationLinks';
 import type { PlanView } from '../viewModel';
 import { candidateReadiness } from '../candidateReadiness';
 import { changeChecklist, checklistDone, checklistKey } from '../../checklist/checklistScope';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { toPlanView } from '../viewModel';
 
 const target = candidate({ key: 'd:p:a1', title: 'MRI', hospital: '검증병원', exam_name: 'MRI',
   date: '2026-12-10', time: '10:00', confirmed: true });
 const result: LinkResult = { plan_id: 'guide', fingerprint: 'input-v1', decisions: [{ instruction_id: 'i1',
   status: 'automatic', target_key: target.key, target_revision: target.revision, candidate_keys: [target.key],
   evidence_ids: ['e1'], reason: 'supported_target' }] };
+
+function preparationView(): PlanView {
+  return toPlanView(JSON.parse(readFileSync(resolve(process.cwd(), '../schema/examples/EX_PREPARATION_GUIDE_001_v1.json'), 'utf8')));
+}
+
+test('postponed preparations remain available for linking without creating appointments', () => {
+  const view = preparationView();
+  const before = structuredClone(view);
+  assert.ok(view.linkableInstructions.length > 0);
+  const links = Object.fromEntries(view.linkableInstructions.map(i => [i.id, { targets: [], mode: 'manual' as const }]));
+  assert.equal(pendingPreparationInstructions(view, links, []).length, view.linkableInstructions.length);
+  assert.deepEqual(view, before);
+  assert.equal(view.events.length, 0);
+});
+
+test('connected preparations are not pending and deleted or changed automatic targets need linking again', () => {
+  const view = preparationView();
+  const links = Object.fromEntries(view.linkableInstructions.map(i => [i.id,
+    { target: target.key, revision: target.revision, mode: 'automatic' as const }]));
+  assert.equal(pendingPreparationInstructions(view, links, [target]).length, 0);
+  assert.equal(pendingPreparationInstructions(view, links, []).length, view.linkableInstructions.length);
+  assert.equal(pendingPreparationInstructions(view, links, [candidate({ ...target, date: '2026-12-11' })]).length,
+    view.linkableInstructions.length);
+  delete links[view.linkableInstructions[0].id];
+  assert.deepEqual(pendingPreparationInstructions(view, links, [target]).map(i => i.id), [view.linkableInstructions[0].id]);
+});
+
+test('manual and legacy connections use existing appointments and preserve content review', () => {
+  const view = preparationView();
+  const before = structuredClone(view);
+  const links = Object.fromEntries(view.linkableInstructions.map(i => [i.id, { target: target.key, mode: 'manual' as const }]));
+  assert.equal(pendingPreparationInstructions(view, links, [candidate({ ...target, date: '2026-12-11' })]).length, 0);
+  assert.equal(pendingPreparationInstructions(view, {}, [target], target.key).length, 0);
+  assert.equal(pendingPreparationInstructions(view, {}, [], target.key).length, view.linkableInstructions.length);
+  assert.deepEqual(view, before);
+});
+
+test('original preparation links are not requested again unless explicitly removed', () => {
+  const view = preparationView();
+  view.linkableInstructions = [{ ...view.linkableInstructions[0], originalTargetKeys: [target.key] }];
+  assert.equal(pendingPreparationInstructions(view, {}, [target]).length, 0);
+  assert.equal(pendingPreparationInstructions(view, { [view.linkableInstructions[0].id]: { targets: [], mode: 'manual' } },
+    [target]).length, 1);
+});
 
 test('missing or failed saved plans cannot masquerade as an empty candidate set', () => {
   const cache = new Map<string, unknown>();

@@ -79,7 +79,7 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
           message={item.contentReview?.message ?? item.review.message ?? '안내 내용을 원문에서 확인해 주세요.'} /> : null}
         <Text style={{ ...typo.body, color: colors.textSub }}>{linkedTargets.length
           ? `${link?.mode === 'automatic' ? '자동 연결' : '연결됨'} · ${linkedTargets.map(t => `${t.date ?? ''} ${t.title}`).join(' / ')}`
-          : link?.mode === 'manual' ? '일정에 연결하지 않고 보관 중이에요.'
+          : link?.mode === 'manual' ? '아직 일정을 고르지 않았어요. 나중에 이어서 연결할 수 있어요.'
             : status === 'loading' ? '일정을 비교하고 있어요.' : linkReason(suggestion?.reason ?? '')}</Text>
         {!connected && linkedTargets.length ? <Text style={typo.body}>변경되거나 삭제된 일정의 연결을 다시 확인해 주세요.</Text> : null}
         <Button variant="secondary" label={linkedTargets.length ? '연결 바꾸기' : '일정 고르기'} onPress={() => {
@@ -91,6 +91,8 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
     })}
     <BottomSheet visible={!!active} onClose={() => setSelecting(null)} icon="event" title="어느 일정에 필요한 안내인가요?" message={active?.text ?? ''}>
       <Text style={typo.body}>공통 안내는 해당하는 일정을 여러 개 고를 수 있어요.</Text>
+      {!options.length ? <InfoBox tone="info" icon="event-busy"
+        message="연결할 예약 일정이 없어요. 알고 있는 예약을 먼저 추가해 주세요." /> : null}
       <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: spacing.sm }}>
         {options.map(c => <Pressable key={c.key} accessibilityRole="checkbox" accessibilityState={{ checked: selected.includes(c.key) }}
           style={{ minHeight: 56, padding: spacing.md, borderRadius: radius.card,
@@ -102,7 +104,8 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
       </ScrollView>
       <Button label={`선택한 ${selected.filter(k => options.some(c => c.key === k)).length}개 일정에 연결`} disabled={!selected.some(k => options.some(c => c.key === k))}
         onPress={() => void choose(selected.filter(k => options.some(c => c.key === k)))} />
-      <Button variant="link" label="연결하지 않고 보관" onPress={() => void choose([])} />
+      <Button variant="link" label={active && linkTargets(effectiveLink(active.id)).length ? '연결 풀기' : '나중에 연결하기'}
+        onPress={() => void choose([])} />
     </BottomSheet>
   </View>;
 }
