@@ -6,6 +6,7 @@ import { Button } from '../../components/Button';
 import { spacing, typo } from '../../theme';
 import { confirmInstruction } from './planStore';
 import { SourceEvidence } from './SourceEvidence';
+import { stripListMarks } from './tidyText';
 import type { InstructionView } from './viewModel';
 
 export function InstructionContentReview({ planId, item }: { planId: string; item: InstructionView }) {
@@ -27,7 +28,7 @@ export function InstructionContentReview({ planId, item }: { planId: string; ite
       message="아래 내용과 조건을 안내문에서 확인해 주세요. 다르거나 잘 모르겠으면 확인하지 않고 닫아도 돼요.">
       <View style={{ gap: spacing.sm }}>
         <ScrollView style={{ maxHeight: 280 }} contentContainerStyle={{ gap: spacing.sm }}>
-          <Text style={typo.body}>{item.text}</Text>
+          <Text style={typo.body}>{stripListMarks(item.text)}</Text>
           {item.condition ? <Text style={typo.body}>해당하는 경우: {item.condition}</Text> : null}
           <SourceEvidence planId={planId} evidence={item.evidence} />
         </ScrollView>

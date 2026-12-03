@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { tidyText } from '../tidyText';
+import { stripListMarks, tidyText } from '../tidyText';
 
 test('line breaks inside a Korean word are joined', () => {
   assert.equal(tidyText('심한 부작\n용이 유발될 수 있으며'), '심한 부작용이 유발될 수 있으며');
@@ -21,4 +21,19 @@ test('bullet marks at the start of a new line become a space', () => {
   assert.equal(tidyText('검사 전 금식\n■ 물은 드셔도 됩니다'), '검사 전 금식 물은 드셔도 됩니다');
   assert.equal(tidyText('준비물\n- 신분증'), '준비물 신분증');
   assert.equal(tidyText('-5도 이하'), '-5도 이하');
+});
+
+test('check, pointer and arrow list marks are removed from display text', () => {
+  assert.equal(tidyText('✔ 마스크 반드시 착용해주세요'), '마스크 반드시 착용해주세요');
+  assert.equal(tidyText('√ 당뇨약 수술당일 복용을 중단 하십시오.'), '당뇨약 수술당일 복용을 중단 하십시오.');
+  assert.equal(tidyText('☞ 드시던 약\n⊙ 귀중품은 가져오지 마세요.'), '드시던 약 귀중품은 가져오지 마세요.');
+});
+
+test('stripListMarks keeps line breaks and arrows inside a line', () => {
+  assert.equal(stripListMarks('☆ 금식시간 : 오전 8시\n☆ 물도 드시면 안 됩니다'), '금식시간 : 오전 8시\n물도 드시면 안 됩니다');
+  assert.equal(stripListMarks('← 모든 악세서리\n오세요.'), '모든 악세서리\n오세요.');
+  assert.equal(stripListMarks('1층 응급실 → 원무과 → 5층 501호'), '1층 응급실 → 원무과 → 5층 501호');
+  assert.equal(stripListMarks('검사 2-3일 전'), '검사 2-3일 전');
+  assert.equal(stripListMarks('-5도 이하'), '-5도 이하');
+  assert.equal(stripListMarks('준비물\n- 신분증'), '준비물\n신분증');
 });
