@@ -149,14 +149,18 @@ export default function Redact() {
   const imagesReady = pages.every(page => loaded.current.get(page.id) === page.source.uri);
   return <View style={styles.fill}>
     <Stack.Screen options={{ headerShown: true, gestureEnabled: !blacking, headerBackVisible: !blacking }}/>
-    <Screen scrollEnabled={!blacking}>
-      <Text style={styles.title}>개인정보와 코드를{'\n'}가릴게요</Text>
-      <Text style={styles.description}>분홍 점선 안에 가릴 정보가 들어갔는지 확인해 주세요.{'\n'}빠진 곳은 직접 가릴 수 있어요.</Text>
+    <Screen scrollEnabled={!blacking} footer={<>
+      {/* 가장 중요한 행동은 화면 아래에 고정해 스크롤해도 항상 보이게 한다. */}
+      <Text style={styles.footNote}>QR·바코드는 내용과 관계없이 가려요</Text>
+      <Button label="다음" size="large" disabled={blacking || !imagesReady || !canFinalizePages(pages)} onPress={() => void blackOut()}/>
+    </>}>
+      <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>개인정보와 코드를 가릴게요</Text>
+      <Text style={styles.description}>개인정보가 모두 분홍색 점선 안에{'\n'}있는지 확인해 주세요.</Text>
       <View style={styles.summary}>
-        <View style={styles.summaryIcon}><Icon name="visibility" size={28} color={colors.caution}/></View>
+        <Icon name="visibility" size={26} color={colors.caution}/>
         <View style={{ flex: 1 }}>
           <Text style={styles.summaryText}>{autoCount ? `${pages.length}장에서 ${autoCount}곳을 찾았어요` : '자동으로 찾은 곳이 없어요'}</Text>
-          <Text style={styles.summarySub}>{autoCount ? `(${kinds.slice(0, 4).join(' · ')})` : '사진을 직접 확인해 주세요.'}</Text>
+          <Text style={styles.summarySub}>{autoCount ? kinds.slice(0, 4).join(' · ') : '사진을 직접 확인해 주세요.'}</Text>
         </View>
       </View>
       {notice ? <View style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
@@ -165,8 +169,8 @@ export default function Redact() {
         const message = ocrMessage(page);
         return <View key={page.id} style={styles.pageCard}>
           <View style={styles.pageHead}>
-            <Text style={styles.pageLabel}>{index + 1}장 / {pages.length}장</Text>
-            {!message && !barcodeMessage(page) ? <Badge label={page.manualReviewConfirmed ? '직접 확인 완료' : '자동 감지 완료'} icon="verified" tone="success"/> : null}
+            <Text style={styles.pageLabel}>{pages.length > 1 ? `${index + 1}장 / ${pages.length}장` : '사진'}</Text>
+            {!message && !barcodeMessage(page) ? <Badge label={page.manualReviewConfirmed ? '직접 확인 완료' : '자동 감지 완료'} icon="check-circle" tone="solid"/> : null}
           </View>
           <View ref={node => { if (node) pageRefs.current.set(page.id, node); else pageRefs.current.delete(page.id); }}
             collapsable={false} style={{ width: cardWidth, height }}>
@@ -174,21 +178,15 @@ export default function Redact() {
               uri={page.source.uri} onReadyChange={setImageReady}/>
             <MaskLayer masks={page.masks} width={cardWidth} height={height} variant={blacking ? 'black' : 'highlight'}/>
           </View>
-          <View style={styles.checkHint}>
-            <Icon name="touch-app" size={22} color={colors.brand}/>
-            <Text style={styles.checkHintText}>가려진 위치가 맞는지 확인해 주세요</Text>
-          </View>
           {message ? <Text style={styles.noticeText}>{message}</Text> : null}
           {barcodeMessage(page) ? <Text style={styles.noticeText}>{barcodeMessage(page)}</Text> : null}
           {['failed', 'empty'].includes(page.ocrStatus) ? <Button label="글씨 다시 읽기" variant="secondary" disabled={blacking} onPress={() => retryPageOcr(page.id)}/> : null}
           {page.barcodeStatus === 'failed' ? <Button label="QR·바코드 다시 찾기" variant="secondary" disabled={blacking} onPress={() => retryPageBarcodes(page.id)}/> : null}
-          <Button label={needsManualReview(page) ? '직접 확인하고 가리기' : pages.length > 1 ? '이 장에서 가릴 곳 더 고르기' : '이 사진에서 가릴 곳 더 고르기'}
-            icon="add-box" variant="secondary" disabled={blacking}
+          <Button label={needsManualReview(page) ? '직접 확인하고 가리기' : '빠진 곳 직접 가리기'}
+            icon="add-box" variant="outline" disabled={blacking}
             onPress={() => router.push({ pathname: '/redact-edit', params: { pageId: page.id } })}/>
         </View>;
       })}
-      <Text style={styles.hint}>QR·바코드는 내용과 관계없이 가려요.{'\n'}빠진 개인정보나 코드는 직접 가려 주세요.</Text>
-      <Button label="검게 가리기" icon="shield" size="large" disabled={blacking || !imagesReady || !canFinalizePages(pages)} onPress={() => void blackOut()}/>
     </Screen>
     {blacking ? <View style={styles.overlay}>
       <StatusHero icon="shield" shape="square" title="검게 가리고 있어요"/>
@@ -210,18 +208,16 @@ const styles = StyleSheet.create({
         gap: spacing.md,
         padding: spacing.lg,
     },
-    title: { color: colors.text, fontSize: 26, lineHeight: 36, fontWeight: '800' },
+    // 제목을 한 줄에 담기 위해 24로 두고, 글자 크기 설정이 커도 줄이 나뉘지 않게 자동으로 줄인다.
+    title: { color: colors.text, fontSize: 24, lineHeight: 34, fontWeight: '800' },
     description: { color: colors.textSub, fontSize: fontSize.body, lineHeight: 24, textAlign: 'left' },
-    summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.cautionBg, borderRadius: 20, padding: spacing.md, borderWidth: 1, borderColor: colors.cautionBorder },
-    summaryIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
-    summaryText: { color: colors.text, fontSize: fontSize.heading, lineHeight: 28, fontWeight: '800' },
-    summarySub: { color: colors.caution, fontSize: fontSize.body, lineHeight: 26, fontWeight: '700' },
+    summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.cautionBg, borderRadius: radius.card, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.cautionBorder },
+    summaryText: { color: colors.text, fontSize: fontSize.body, lineHeight: 26, fontWeight: '800' },
+    summarySub: { color: colors.caution, fontSize: fontSize.caption, lineHeight: 22, fontWeight: '700' },
     pageHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs, paddingHorizontal: 4 },
-    checkHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-    checkHintText: { color: colors.textSub, fontSize: fontSize.caption, lineHeight: 22 },
     notice: { backgroundColor: colors.cautionBg, borderRadius: radius.card, padding: spacing.md },
     noticeText: { color: colors.caution, fontSize: fontSize.caption, lineHeight: 20 },
     pageCard: { backgroundColor: colors.card, borderRadius: 20, padding: spacing.sm, paddingTop: spacing.md, gap: spacing.sm },
     pageLabel: { color: colors.text, fontSize: fontSize.body, fontWeight: '800' },
-    hint: { color: colors.textSub, fontSize: fontSize.caption, textAlign: 'center' },
+    footNote: { color: colors.textSub, fontSize: fontSize.caption, lineHeight: 22, textAlign: 'center' },
 });
