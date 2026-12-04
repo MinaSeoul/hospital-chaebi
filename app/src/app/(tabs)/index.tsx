@@ -45,7 +45,7 @@ export default function Home() {
   const days = next ? daysUntil(next.dateKey, new Date()) : null;
   const title = incomplete ? '병원 일정을 확인해 주세요' : next && days !== null
     ? days === 0
-      ? <>오늘 <Text style={styles.highlight}>병원 가는 날</Text>이에요</>
+      ? <>오늘은{'\n'}<Text style={styles.highlight}>병원 가는 날</Text>이에요</>
       : <>다음 진료까지{'\n'}<Text style={styles.highlight}>{days}일</Text> 남았어요</>
     : '안녕하세요!';
 
