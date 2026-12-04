@@ -117,6 +117,8 @@ export interface EventView {
   dateReview: ReviewInfo;
   dateEvidence: EvidenceView[];
   times: TimeView[];
+  /** 일정 카드에 이미 보이거나 값이 비어서 확인을 따로 묻지 않는 시각의 순번 */
+  unaskedTimes?: number[];
   /** 진료과·장소 등 날짜·시각 외 항목. 데이터에 있는 항목만 포함한다. */
   details: FieldView[];
   /** 이 일정에 연결된 준비사항 */
@@ -331,8 +333,30 @@ function toCandidateViews(
   return out;
 }
 
+/**
+ * 서버가 날짜를 확정하지 못했어도, 형식이 올바른 날짜 후보가 하나뿐이면 그 값을 일정 날짜로 쓴다(지운 글씨 후보는 제외).
+ * 따로 묻지 않고, 틀렸다면 사용자가 일정 화면에서 직접 고친다.
+ */
+function soleDateCandidate(e: VisitEvent): Candidate | null {
+  const date = e.fields?.date;
+  if (!date || formatDate(date.value)) return null;
+  const valid = (date.candidates ?? []).filter((c) => c.mark !== 'crossed_out' && formatDate(c.value));
+  return valid.length > 0 && valid.every((c) => c.value === valid[0].value) ? valid[0] : null;
+}
+
+/** 일정 카드에 이미 보여 주는 시작 시각과, 그 밖에 값이 비어 있는 시각은 따로 묻지 않는다. */
+export function skippedTimeIndexes(e: VisitEvent): Set<number> {
+  const times = e.times ?? [];
+  const start = pickStartTime(times);
+  const skipped = new Set<number>();
+  if (!start) return skipped;
+  times.forEach((t, index) => { if (t === start || !formatTime(t.start)) skipped.add(index); });
+  return skipped;
+}
+
 function buildCandidateGroups(e: VisitEvent, byId: Map<string, LinkedEvidence>, docOf: DocumentOfPage): CandidateGroup[] {
   const groups: CandidateGroup[] = [];
+  const skippedTimes = skippedTimeIndexes(e);
   // 사용자가 이미 확인하거나 고친 항목은 후보를 다시 묻지 않는다.
   const add = (id: string, label: string, pick: CandidatePick, list: Candidate[] | null | undefined, meta?: { status?: string } | null) => {
     if (meta?.status === 'user_confirmed') return;
@@ -340,8 +364,9 @@ function buildCandidateGroups(e: VisitEvent, byId: Map<string, LinkedEvidence>, 
     if (candidates.length > 0) groups.push({ id, label, pick, candidates });
   };
   const fields = e.fields ?? {};
-  add('date', '날짜', { kind: 'date' }, fields.date?.candidates, fields.date);
+  if (!soleDateCandidate(e)) add('date', '날짜', { kind: 'date' }, fields.date?.candidates, fields.date);
   (e.times ?? []).forEach((t, index) => {
+    if (skippedTimes.has(index)) return;
     add(`time:${index}`, TIME_KIND_LABEL[t.kind] ?? '시간', { kind: 'time', index }, t.candidates, t);
   });
   add('location', FIELD_LABEL.location, { kind: 'location' }, fields.location?.candidates, fields.location);
@@ -376,8 +401,11 @@ function toEventView(
   const examName = fields.exam_name ? toFieldView('exam_name', fields.exam_name, byId) : undefined;
 
   const dateField = fields.date;
-  const formatted = dateField ? formatDate(dateField.value) : null;
-  const dateReview = formatted && dateField ? toReview(dateField) : toReview({
+  const sole = soleDateCandidate(e);
+  const formatted = dateField ? formatDate(dateField.value) ?? (sole ? formatDate(sole.value) : null) : null;
+  const dateValue = sole?.value ?? dateField?.value ?? null;
+  const dateReview = sole ? toReview({ needs_review: false, review_reason: null })
+    : formatted && dateField ? toReview(dateField) : toReview({
     needs_review: true,
     review_reason: dateField?.review_reason || (dateField?.value ? 'invalid_format' : 'incomplete'),
   });
@@ -388,6 +416,8 @@ function toEventView(
     if (f) details.push(toFieldView(key, f, byId));
   }
 
+  const skippedTimes = skippedTimeIndexes(e);
+  // 공유·달력 안내가 불확실한 시각을 알 수 있도록 각 시각의 review는 그대로 둔다. 묻지 않는 것은 확인 개수와 확인 화면에서 뺀다.
   const times = (e.times ?? []).map((t) => toTimeView(t, byId));
   const start = pickStartTime(e.times ?? []);
   const linked = instructions
@@ -398,21 +428,22 @@ function toEventView(
     (dateReview.needsReview ? 1 : 0) +
     (examName?.review.needsReview ? 1 : 0) +
     details.filter((d) => d.review.needsReview).length +
-    times.filter((t) => t.review.needsReview).length +
+    times.filter((t, index) => t.review.needsReview && !skippedTimes.has(index)).length +
     linked.filter(needsInstructionAction).length;
 
   const view: EventView = {
     id: e.event_id,
     kindLabel: EVENT_KIND_LABEL[e.kind] ?? '일정',
     title: title ?? eventTitle(e, examName),
-    dateKey: formatted ? (dateField?.value ?? null) : null,
+    dateKey: formatted ? dateValue : null,
     startTime: start?.start ?? null,
     endTime: start && formatTime(start.end) ? start.end : null,
     dateText: formatted?.dateText ?? null,
     yearText: formatted?.yearText ?? null,
     dateReview,
-    dateEvidence: dateField ? toEvidence(dateField.evidence_ids, byId) : [],
+    dateEvidence: sole ? toEvidence(sole.evidence_ids ?? [], byId) : dateField ? toEvidence(dateField.evidence_ids, byId) : [],
     times,
+    unaskedTimes: [...skippedTimes],
     details,
     examName: examName ?? null,
     instructions: linked,
@@ -435,7 +466,7 @@ function toContactView(c: Contact, index: number, byId: Map<string, LinkedEviden
 
 /** 날짜 → 시각 순. 날짜가 없는 일정은 뒤로 보낸다. */
 function sortKey(e: VisitEvent): string {
-  const date = e.fields?.date?.value ?? '9999-99-99';
+  const date = soleDateCandidate(e)?.value ?? e.fields?.date?.value ?? '9999-99-99';
   const time = pickStartTime(e.times ?? [])?.start ?? '99:99';
   return `${date} ${time}`;
 }

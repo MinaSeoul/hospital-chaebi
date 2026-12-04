@@ -11,7 +11,7 @@ import { Button } from '../../../../../components/Button';
 import { TextField } from '../../../../../components/TextField';
 import { Screen } from '../../../../../components/Screen';
 import type { VisitEvent } from '../../../../../types/visitPlan';
-import type { ContactView, EvidenceView, ReviewInfo } from '../../../../../features/plan/viewModel';
+import { skippedTimeIndexes, type ContactView, type EvidenceView, type ReviewInfo } from '../../../../../features/plan/viewModel';
 import { SourceEvidence } from '../../../../../features/plan/SourceEvidence';
 import { needsInstructionAction } from '../../../../../features/plan/instructionAttention';
 import { CandidatePicker } from '../../../../../features/plan/CandidatePicker';
@@ -33,10 +33,13 @@ export default function ConfirmFields() {
   const raw = applyDateEdits(plan, edits).events.find(item => item.event_id === eventId);
   if (!event || !raw) return <Screen><InfoBox tone="neutral" icon="event-busy" title="일정을 찾을 수 없어요" /></Screen>;
 
+  const skippedTimes = skippedTimeIndexes(raw);
   const scheduleFields = ([
     { id: 'date', kind: 'date', label: '날짜', text: event.dateText, review: event.dateReview, evidence: event.dateEvidence },
     ...(event.examName ? [{ ...event.examName, id: 'exam_name', kind: 'detail' as const }] : []),
-    ...event.times.map((t, index): ReviewField => ({ ...t, id: `time:${index}`, kind: 'time', index })),
+    // 일정 카드에 이미 보이는 시작 시각과, 값이 빈 다른 시각은 묻지 않는다.
+    ...event.times.map((t, index): ReviewField => ({ ...t, id: `time:${index}`, kind: 'time', index }))
+      .filter(t => !skippedTimes.has(t.index ?? -1)),
     ...event.details.map((d): ReviewField => ({ ...d, id: d.key, kind: d.key === 'location' ? 'location' : 'detail' })),
   ] as ReviewField[]).filter(field => field.review.needsReview || !field.text)
     // 후보 고르기로 묻는 항목은 아래 후보 카드에서 한 번만 보여 준다.

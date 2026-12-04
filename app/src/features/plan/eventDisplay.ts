@@ -41,7 +41,7 @@ export function eventReviewKeys(event: EventView): string[] {
     ...(event.dateReview.needsReview ? [`${event.id}:date`] : []),
     ...(event.examName?.review.needsReview ? [`${event.id}:exam_name`] : []),
     ...event.details.filter(field => field.review.needsReview).map(field => `${event.id}:${field.key}`),
-    ...event.times.flatMap((time, index) => time.review.needsReview ? [`${event.id}:time:${index}`] : []),
+    ...event.times.flatMap((time, index) => time.review.needsReview && !event.unaskedTimes?.includes(index) ? [`${event.id}:time:${index}`] : []),
     ...event.instructions.filter(needsInstructionAction).map(item => `instruction:${item.id}`),
   ];
 }

@@ -85,10 +85,37 @@ test('날짜 후보는 읽기 쉬운 날짜로 보이고 날짜 수정값이 된
   const p = plan();
   p.events[0].fields.date = { ...meta, value: null, candidates: [
     { value: '2026-12-10', raw_text: '12월 10일', mark: 'handwritten', evidence_ids: [] },
+    { value: '2026-12-17', raw_text: '12월 17일', mark: 'handwritten', evidence_ids: [] },
   ] } as never;
   const group = toPlanView(p).events[0].candidateGroups.find((g) => g.id === 'date')!;
   assert.equal(group.candidates[0].text, '2026년 12월 10일 (목)');
   assert.deepEqual(patchFromCandidate(group.pick, group.candidates[0]), { dateKey: '2026-12-10' });
+});
+
+test('올바른 날짜 후보가 하나뿐이면 그 날짜를 일정 날짜로 쓰고 따로 묻지 않는다', () => {
+  const p = plan();
+  p.events[0].fields.date = { ...meta, value: null, candidates: [
+    { value: '2026-12-10', raw_text: '12월 10일', mark: 'handwritten', evidence_ids: [] },
+    { value: '2026-12-01', raw_text: '12월 1일', mark: 'crossed_out', evidence_ids: [] },
+  ] } as never;
+  const event = toPlanView(p).events[0];
+  assert.equal(event.dateKey, '2026-12-10');
+  assert.equal(event.dateReview.needsReview, false);
+  assert.equal(event.candidateGroups.some((g) => g.id === 'date'), false);
+});
+
+test('일정 카드에 보이는 시작 시각과 값이 빈 다른 시각은 확인 개수와 후보에서 뺀다', () => {
+  const p = plan();
+  p.events[0].times = [
+    { ...meta, kind: 'appointment', start: '09:30', end: null, needs_review: true, review_reason: 'handwritten' },
+    { ...meta, kind: 'arrival', start: null, end: null, candidates: [
+      { value: '09:00', raw_text: '9시', mark: 'handwritten', evidence_ids: [] },
+    ] },
+  ] as never;
+  const event = toPlanView(p).events[0];
+  assert.equal(event.startTime, '09:30');
+  assert.equal(event.reviewCount, 2);
+  assert.equal(event.candidateGroups.some((g) => g.id.startsWith('time:')), false);
 });
 
 test('후보가 없으면 후보 목록이 비어 있다 (v1.0 결과와 같은 동작)', () => {
