@@ -25,6 +25,13 @@ from .evidence_text import (
     _box, name_supported, same_image, selection_links, selection_supported,
 )
 
+# A date-only visit heading: optional list mark, a visit-date label, then date characters only.
+# Digits may be misread ('/2월'), so the value itself stays under review on the event.
+_DATE_HEADING = re.compile(
+    r'[^\w\s]?\s*(?:(?:수술|시술|검사|진료|예약|입원|내원|방문)\s*(?:일시|일자|일|날짜)|일시|날짜)?\s*[:：]?\s*'
+    r'(?=[^가-힣]*\d)[\d/.\-\s]*(?:년[\d/.\-\s]*)?월?[\d/.\-\s]*일?\s*(?:\(\s*[월화수목금토일](?:요일)?\s*\))?')
+
+
 def _valid_date(value: str) -> bool:
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
         return False
@@ -249,6 +256,8 @@ class EvidenceContext:
                                          for c in common) for ref in refs)):
                 common_targets.add(key)
             proven = self._event_context_groups(event, 'body_evidence_ids' in raw)
+            if explicit:
+                proven = proven + [{ref} for ref in self._event_date_heading_ids(event) if ref in declared]
             targets[key] = ([projected for group in proven
                              if (projected := self.selections.structure.project(group, declared))
                              and not projected <= neutral]
@@ -284,10 +293,38 @@ class EvidenceContext:
                   if (projected := self.selections.structure.project(group, context))]
         headings = preparation_heading_ids(self.evidence, context, [key for key in ids if key not in context])
         headings |= self._neutral_instruction_heading_ids(raw, context)
-        covered = headings | set().union(*(group for group in groups if group <= context))
+        covered = (headings | set().union(*(group for group in groups if group <= context))
+                   | (context & self._linked_date_heading_ids(raw, events)))
         valid = (bool(body) and covered == context
                  and all(any(same_image(self.evidence[key], item) for item in body) for key in context))
         return (context, True) if valid else (set(), False)
+
+    def _event_date_heading_ids(self, event):
+        """Printed lines that hold only this event's date, such as '☆ 수술일 12월 8일'.
+
+        Such a line tells which visit a guide belongs to even when the date itself still needs
+        review (no year, a misread digit). The date warning stays on the event; it must not
+        become a content or link warning on every guide printed under that line.
+        Lines that mix the date with prose are left to the regular checks.
+        """
+        field = (event.get('fields') or {}).get('date') or {}
+        # Only when no date value was settled: a line that disagrees with a read date, or a date
+        # under conflict or with several candidates, is not a proven heading.
+        if (field.get('value') or field.get('review_reason') in {'conflict', 'ambiguous'}
+                or len(field.get('candidates') or []) > 1):
+            return set()
+        result = set()
+        for key in self.ids(field.get('evidence_ids')):
+            item = self.evidence[key]
+            if (item.kind in {'line', 'table_cell'} and not item.input_needs_review and not item.handwritten
+                    and _DATE_HEADING.fullmatch(item.text.strip())):
+                result.add(key)
+        return result
+
+    def _linked_date_heading_ids(self, raw, events):
+        scope = raw.get('applies_to') or []
+        return set().union(*(self._event_date_heading_ids(event) for event in events
+                             if event.get('event_id') in scope))
 
     def _instruction_quotes(self, instructions: list[dict], events: list[dict]):
         order = {key: index for index, key in enumerate(self.evidence)}
