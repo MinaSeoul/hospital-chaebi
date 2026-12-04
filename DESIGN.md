@@ -102,7 +102,7 @@ components:
 
 ## Typography
 
-제목, 본문, 날짜, 입력값과 버튼 라벨에는 프리텐다드(Pretendard)를 사용한다. 웹 시안은 [Pretendard 웹폰트 스타일시트](https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css)를 로드하고, 한글 텍스트에는 `Pretendard, "Noto Sans KR", sans-serif` 순서로 적용한다. 아이콘은 기존 아이콘 폰트를 유지한다. 화면 제목은 30, 섹션 제목은 24, 날짜·시간과 카드 제목은 22, 본문과 입력값은 18, 버튼은 20, 보조 라벨은 16을 기본으로 한다. Stitch 토큰은 px로 표기하고 네이티브 앱에서는 시스템 글자 크기 설정에 따라 확대한다.
+제목, 본문, 날짜, 입력값과 버튼 라벨에는 프리텐다드(Pretendard)를 사용한다. 웹 시안은 [Pretendard 웹폰트 스타일시트](https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css)를 로드하고, 한글 텍스트에는 `Pretendard, "Noto Sans KR", sans-serif` 순서로 적용한다. 아이콘은 기존 아이콘 폰트를 유지한다. 화면 제목은 30, 섹션 제목은 24, 날짜·시간과 카드 제목은 22, 본문과 입력값은 18, 버튼은 20, 보조 라벨은 16을 기본으로 한다. 코드에서는 `app/src/theme/index.ts`의 `typo`(display 30·headline 24·title 22·heading 20·body 18·small 16)를 가져다 쓰고, 화면마다 글자 크기 숫자를 직접 쓰지 않는다. 화면 제목은 `PageTitle`(display), 섹션 제목은 `SectionTitle`(headline)을 사용한다. Stitch 토큰은 px로 표기하고 네이티브 앱에서는 시스템 글자 크기 설정에 따라 확대한다.
 
 한국어 본문은 왼쪽으로 정렬한다. 날짜, 시간, 장소와 버튼 문구는 줄바꿈을 허용하고 텍스트에 맞춰 카드와 버튼의 높이를 늘린다. 좁은 화면에서는 날짜·시간·장소를 세로로 배치한다.
 

@@ -35,7 +35,7 @@ export function EventCard({
   inGroup?: boolean;
 }) {
   const { isDone } = useChecklist(planId, `d:${planId}:${event.id}`, event.instructions.filter(i => i.originalTargetKeys?.length === 1 && i.originalTargetKeys[0] === `d:${planId}:${event.id}`).map(i => i.id));
-  const tasks = event.instructions.filter(isChecklistTask);
+  const tasks = event.instructions.filter(i => isChecklistTask(i) && i.group !== 'know');
   const total = tasks.length;
   const done = tasks.filter((i) => isDone(i.id)).length;
 
@@ -112,12 +112,12 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.92 },
   top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs },
   hospital: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.success },
-  headline: { fontSize: 24, lineHeight: 34, fontWeight: '700', color: colors.text },
+  headline: { ...typo.title, fontWeight: '700', color: colors.text },
   incomplete: { color: colors.caution },
   title: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '600', color: colors.text },
   titleBox: { gap: 2 },
   titleExtra: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
-  titleGroup: { fontSize: 22, lineHeight: 31, fontWeight: '800' },
+  titleGroup: { ...typo.title, fontWeight: '800' },
   headlineGroup: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.primary },
   rows: { gap: 4 },
   important: {

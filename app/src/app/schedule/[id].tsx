@@ -17,7 +17,7 @@ import { Screen } from '../../components/Screen';
 import { ddayText, formatDate, formatTime } from '../../features/plan/viewModel';
 import { DeleteScheduleButton } from '../../features/schedule/DeleteScheduleButton';
 import { removeManual, useScheduleStore } from '../../features/schedule/scheduleStore';
-import { colors, shadow, spacing } from '../../theme';
+import { colors, shadow, spacing, typo } from '../../theme';
 
 /**
  * 직접 입력한 일정 보기 (시안 ui_06_5 기준).
@@ -79,5 +79,5 @@ export default function ScheduleDetailScreen() {
 const styles = StyleSheet.create({
   card: { gap: spacing.sm, padding: 20, borderRadius: 20, backgroundColor: colors.card, ...shadow.card },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.xs },
-  title: { fontSize: 28, lineHeight: 38, fontWeight: '700', color: colors.text },
+  title: { ...typo.display, color: colors.text },
 });

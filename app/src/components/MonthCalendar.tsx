@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
   headTitleButton: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 48, paddingHorizontal: 4, borderRadius: radius.button },
   titleButtonOn: { backgroundColor: colors.primarySoft },
   title: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight, fontWeight: '700', color: colors.text },
-  caret: { fontSize: 16, color: colors.primary },
+  caret: { fontSize: typo.small.fontSize, color: colors.primary },
   // ‹ 오늘 ›은 같은 줄 오른쪽 끝(아래 날짜 칸이 끝나는 선)에 붙인다
   arrows: { flexDirection: 'row', gap: 4, marginLeft: 'auto' },
   arrow: { width: 40, height: 48, borderRadius: radius.button, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },

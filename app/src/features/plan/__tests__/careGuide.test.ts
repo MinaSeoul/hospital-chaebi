@@ -24,7 +24,7 @@ test('생활 안내의 원문 불확실성과 선택 표시 근거를 유지한�
   const plan = structuredClone(example);
   plan.instructions[0].needs_review = true;
   plan.instructions[0].status = 'needs_review';
-  plan.instructions[0].review_reason = 'insufficient_evidence';
+  plan.instructions[0].review_reason = 'low_confidence';
   const view = toPlanView(plan);
   assert.equal(view.reviewCount, 1);
   assert.ok(view.unlinkedInstructions[0].review.needsReview);

@@ -158,3 +158,5 @@ TC-FN-004-L을 추가했다. 같은 원문·대상의 분할 안내는 내용 �
 | 요구사항 | 유스케이스·설계 | 코드 | 테스트 | 상태 |
 | --- | --- | --- | --- | --- |
 | FR-003·004·010 | UC-002·005 · UI-06·10·13 · 준비 안내 비교 API | `reservation_date.py`, `extraction_repair.py`, `source_confirmation.py`, `reading_selection.py`, `preparation_matching.py`, `preparationLinks.ts`, `viewModel.ts` | TC-FN-004-AM·TC-FN-010-L | 로컬 구현·자동 검사·DEV 검증. 새 첨부 2장과 다른 DEV 5장의 원문·화면 변환 비교는 인계서 9절 참조. 실기기 수용·배포 대기 |
+
+| FR-010 | UC-002·005 · UI-06·10·12 | `viewModel.ts`, `preparationLinks.ts` | TC-FN-010-M | 2026-12-04 main UI와 자동 연결 통합. 참고 안내 분리·확인 개수·날짜 미정 일정의 복수 연결·원문 보존 자동 검사 통과. 인계서 10절 참조 |

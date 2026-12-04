@@ -27,8 +27,11 @@ export function withoutLeadingCondition(text: string, condition: string | null |
   return rest || text;
 }
 
+// ‘…가입자로’, ‘…하고’처럼 문장이 이어지다 잘린 조각은 조건이 아니라 본문의 앞부분이라 칩으로 따로 떼지 않는다.
+const DANGLING_END = /(?:으?로|이?며|하고|이고|해서|하여|이라|인데|지만|거나)$/;
+
 export function instructionPresentation(text: string, condition: string | null | undefined) {
-  if (!condition) return { text: tidyText(text), condition: null };
+  if (!condition || DANGLING_END.test(base(condition.replace(/\n+/g, ' ')))) return { text: tidyText(text), condition: null };
   const clean = tidyText(text.replace(/\n+/g, ' ')), label = base(condition.replace(/\n+/g, ' '));
   const stripped = withoutLeadingCondition(clean, label);
   if (stripped !== clean) return { text: stripped, condition: label };

@@ -4,7 +4,7 @@ import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, View, us
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText as Text } from '../components/AppText';
 import { Button } from '../components/Button';
-import { StatusHero } from '../components/Blocks';
+import { BottomSheet, StatusHero } from '../components/Blocks';
 import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { deleteWorkingCopy } from '../features/redaction/fileCleanup';
@@ -14,11 +14,12 @@ import { getImageSession, getSessionGeneration, MAX_PAGES, addImages, setPending
 import { PageGroupCard } from '../features/redaction/PageGroupCard';
 import { pickDocumentImage } from '../features/redaction/pickImage';
 import { discardPendingImage, discardPage, sweepInactiveFiles } from '../features/redaction/sessionFiles';
-import { colors, fontSize, lineHeight, radius, spacing } from '../theme';
+import { colors, fontSize, lineHeight, radius, spacing, typo } from '../theme';
 export default function Upload() {
     const { pages } = useImageSession();
     const [preparing, setPreparing] = useState<'camera' | 'photo' | null>(null);
     const [previewId, setPreviewId] = useState<string | null>(null);
+    const [choosing, setChoosing] = useState(false);
     const { height } = useWindowDimensions();
     const preview = pages.find(page => page.id === previewId);
     const busy = useRef(false);
@@ -84,7 +85,8 @@ export default function Upload() {
     if (!pages.length)
         return (<Screen>
       <Text accessibilityRole="header" style={styles.guideTitle}>안내문 전체가 화면에{'\n'}들어오게 찍어 주세요</Text>
-      <View style={styles.frame} accessible accessibilityLabel="안내문 모서리를 초록 모서리 안에 맞춰 주세요">
+      {/* 화면 높이에 맞춰 안내 상자 높이를 줄여, 제목·버튼·안내문이 스크롤 없이 한 화면에 들어오게 한다. */}
+      <View style={[styles.frame, { minHeight: Math.min(360, Math.max(220, height * 0.34)) }]} accessible accessibilityLabel="안내문 모서리를 초록 모서리 안에 맞춰 주세요">
         <View style={[styles.corner, styles.cornerTL]}/>
         <View style={[styles.corner, styles.cornerTR]}/>
         <View style={[styles.corner, styles.cornerBL]}/>
@@ -92,11 +94,14 @@ export default function Upload() {
         <View style={styles.frameIcon}><Icon name="description" size={44}/></View>
         <Text style={styles.frameText}>안내문 모서리를{'\n'}<Text style={styles.frameStrong}>초록 모서리 안</Text>에 맞춰 주세요</Text>
       </View>
-      <View style={styles.buttonGroup}>
+      <View style={[styles.buttonGroup, { marginTop: 0 }]}>
         <Button label="촬영하기" icon="photo-camera" size="large" onPress={() => void take('camera')}/>
         <Button label="앨범에서 선택하기" icon="photo-library" size="large" variant="secondary" onPress={() => void take('library')}/>
       </View>
-      <Text style={styles.hint}>여러 장을 이어서 찍을 수 있어요. 가리기 전 사진은 휴대폰 밖으로 나가지 않아요.</Text>
+      <View style={styles.hintGroup}>
+        <Text style={styles.hint}>여러 장을 이어서 찍을 수 있어요.</Text>
+        <Text style={styles.hint}>가리기 전 사진은 휴대폰 안에만 있어요.</Text>
+      </View>
     </Screen>);
     return (<Screen footer={<Button label={`개인정보 가리기 (${pages.length}장)`} icon="shield" size="large" onPress={() => router.push('/redact')}/>}>
       <View style={styles.countRow}>
@@ -114,7 +119,7 @@ export default function Upload() {
             <Text style={styles.linkText}>사진 빼기</Text>
           </Pressable>
         </View>))}
-        {canAddMore ? (<Pressable accessibilityRole="button" accessibilityLabel="한 장 더 찍기" onPress={() => void take('camera')} style={[styles.thumb, styles.addThumb]}>
+        {canAddMore ? (<Pressable accessibilityRole="button" accessibilityLabel="사진 더 추가하기" accessibilityHint="촬영하거나 앨범에서 고르는 선택창이 열려요" onPress={() => setChoosing(true)} style={[styles.thumb, styles.addThumb]}>
             <Icon name="add" size={40} color={colors.textSub}/>
           </Pressable>) : null}
       </View>
@@ -127,7 +132,12 @@ export default function Upload() {
         {canAddMore ? <Button label="사진 더 찍기" icon="photo-camera" size="large" variant="secondary" onPress={() => void take('camera')}/> : null}
         {canAddMore ? <Button label="앨범에서 더 고르기" icon="photo-library" variant="secondary" onPress={() => void take('library')}/> : null}
       </View>
-      <Text style={styles.hint}>사진을 누르면 크게 볼 수 있어요. 모두 준비됐으면 아래의 개인정보 가리기를 눌러 주세요.</Text>
+      <Text style={styles.hint}>사진을 누르면 크게 볼 수 있어요</Text>
+      <BottomSheet visible={choosing} onClose={() => setChoosing(false)} icon="add-a-photo" title="사진을 어떻게 추가할까요?">
+        <Button label="촬영하기" icon="photo-camera" size="large" onPress={() => { setChoosing(false); void take('camera'); }}/>
+        <Button label="앨범에서 선택하기" icon="photo-library" size="large" variant="secondary" onPress={() => { setChoosing(false); void take('library'); }}/>
+        <Button label="취소" variant="link" onPress={() => setChoosing(false)}/>
+      </BottomSheet>
       {preview ? <Modal visible animationType="slide" onRequestClose={() => setPreviewId(null)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
           <Screen footer={<Button label="사진 확인 완료" onPress={() => setPreviewId(null)} />}>
@@ -139,17 +149,18 @@ export default function Upload() {
     </Screen>);
 }
 const styles = StyleSheet.create({
-    guideTitle: { color: colors.text, fontSize: 26, lineHeight: 36, fontWeight: '800', textAlign: 'center', paddingTop: spacing.md },
-    frame: { minHeight: 360, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
+    guideTitle: { color: colors.text, ...typo.headline, textAlign: 'center', paddingTop: spacing.md },
+    frame: { minHeight: 360, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.lg },
     corner: { position: 'absolute', width: 44, height: 44, borderColor: colors.brand },
-    cornerTL: { top: 32, left: 32, borderTopWidth: 5, borderLeftWidth: 5, borderTopLeftRadius: 10 },
-    cornerTR: { top: 32, right: 32, borderTopWidth: 5, borderRightWidth: 5, borderTopRightRadius: 10 },
-    cornerBL: { bottom: 32, left: 32, borderBottomWidth: 5, borderLeftWidth: 5, borderBottomLeftRadius: 10 },
-    cornerBR: { bottom: 32, right: 32, borderBottomWidth: 5, borderRightWidth: 5, borderBottomRightRadius: 10 },
+    cornerTL: { top: 24, left: 24, borderTopWidth: 5, borderLeftWidth: 5, borderTopLeftRadius: 10 },
+    cornerTR: { top: 24, right: 24, borderTopWidth: 5, borderRightWidth: 5, borderTopRightRadius: 10 },
+    cornerBL: { bottom: 24, left: 24, borderBottomWidth: 5, borderLeftWidth: 5, borderBottomLeftRadius: 10 },
+    cornerBR: { bottom: 24, right: 24, borderBottomWidth: 5, borderRightWidth: 5, borderBottomRightRadius: 10 },
     frameIcon: { width: 88, height: 88, borderRadius: 20, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
     frameText: { color: colors.text, fontSize: fontSize.bodyLarge, lineHeight: 28, fontWeight: '700', textAlign: 'center' },
-    frameStrong: { color: colors.success },
-    title: { color: colors.text, fontSize: 28, lineHeight: 38, fontWeight: '800' },
+    // 안쪽 글자는 부모의 굵기를 물려받지 않아(앱 글꼴이 굵기별로 나뉘어 있음) 굵기를 직접 지정해야 다른 글자와 같아진다.
+    frameStrong: { color: colors.success, fontWeight: '700' },
+    title: { color: colors.text, ...typo.display },
     buttonGroup: { gap: spacing.sm, marginTop: spacing.md },
     securityText: { color: colors.textSub, fontSize: fontSize.caption, lineHeight: 20 },
     loading: { minHeight: 520, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
@@ -184,9 +195,10 @@ const styles = StyleSheet.create({
     thumbBadgeText: { color: colors.onPrimary, fontSize: fontSize.caption, fontWeight: '800' },
     addThumb: { borderStyle: 'dashed', borderWidth: 2, borderColor: colors.textSub, alignItems: 'center', justifyContent: 'center' },
     addText: { color: colors.textSub, fontSize: 32, fontWeight: '600' },
-    question: { color: colors.text, fontSize: 24, lineHeight: 34, fontWeight: '800', textAlign: 'center', marginTop: spacing.md },
+    question: { color: colors.text, ...typo.headline, textAlign: 'center', marginTop: spacing.md },
     limit: { color: colors.textSub, fontSize: fontSize.body, textAlign: 'center' },
     linkButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
     linkText: { color: colors.primary, fontSize: fontSize.body, fontWeight: '700' },
+    hintGroup: { gap: 2 },
     hint: { color: colors.textSub, fontSize: fontSize.caption, lineHeight: 22, textAlign: 'center' },
 });

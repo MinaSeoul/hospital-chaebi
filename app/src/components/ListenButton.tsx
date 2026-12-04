@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet } from 'react-native';
+import { Platform, Pressable, StyleSheet } from 'react-native';
 import { AppText as Text } from './AppText';
 
 import { colors, radius, typo } from '../theme';
@@ -24,10 +24,11 @@ export function ListenButton({ onPress }: { onPress: () => void }) {
 const styles = StyleSheet.create({
   base: {
     minHeight: 44,
-    marginRight: 8,
+    marginRight: Platform.OS === 'ios' ? 0 : 8,
     paddingHorizontal: 14,
     borderRadius: radius.chip,
-    backgroundColor: colors.primarySoft,
+    // iOS는 헤더 오른쪽 버튼을 시스템이 둥근 판으로 감싸 주므로, 안쪽에 또 배경을 깔면 2겹으로 보인다.
+    backgroundColor: Platform.OS === 'ios' ? 'transparent' : colors.primarySoft,
     flexDirection: 'row',
     gap: 4,
     alignItems: 'center',

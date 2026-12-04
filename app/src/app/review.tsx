@@ -14,7 +14,10 @@ import { acceptPreparedImage, getImageSession, getSessionGeneration, setPendingI
 import { pickDocumentImage } from '../features/redaction/pickImage';
 import { deleteWorkingCopy } from '../features/redaction/fileCleanup';
 import type { LocalImage } from '../features/redaction/types';
-import { colors, contentMaxWidth, fontSize, radius, spacing } from '../theme';
+import { colors, contentMaxWidth, fontSize, radius, spacing, typo } from '../theme';
+
+// 안내 문구는 휴대폰 폭에서 한 줄이 어색하게 끊기지 않도록 줄바꿈 위치를 직접 정한다.
+const CROP_HINT = '안내문이 잘렸다면 ‘범위 수정’을 눌러 주세요.';
 
 function reportCleanup() { Alert.alert('사진 정리 확인', '임시 사진 일부를 삭제하지 못했어요.'); }
 
@@ -119,14 +122,14 @@ function AlbumReview({ image, pageNumber }: { image: LocalImage; pageNumber: num
   };
   const display = editing || showOriginal ? image : preview?.image ?? image;
   const isOriginal = display.uri === image.uri;
-  const message = editing ? '번호가 있는 점을 종이 모서리로 옮겨 주세요. 메모도 모두 들어가야 해요.'
+  const message = editing ? '네 모서리의 점을 안내문 테두리에 맞춰 주세요.'
     : !preview ? '문서 테두리·밝기·글자 방향을 확인하고 있어요.'
     : preview.status === 'no_boundary' || preview.status === 'uncertain_boundary'
-      ? '문서 가장자리를 모두 확인하지 못해 사진 전체를 사용했어요. 날짜와 준비사항이 끝까지 보이는지 확인해 주세요.'
-    : preview.image.orientation?.status === 'uncertain' ? '글자가 읽히는 방향인지 확인해 주세요. 옆으로 누워 있다면 사진을 돌릴 수 있어요.'
-    : preview.image.orientation?.status === 'manual' ? '글자가 읽히는 방향인지 확인해 주세요. 한 번 누를 때마다 오른쪽으로 돌려요.'
-    : preview.status === 'corrected' ? '손글씨·형광펜·체크표시가 남아 있는지 확인해 주세요.'
-    : preview.status === 'failed' ? '자동 보정을 완료하지 못해 원본을 보여드려요. 필요한 경우 범위를 수정해 주세요.'
+      ? CROP_HINT
+    : preview.image.orientation?.status === 'uncertain' ? '글자가 옆으로 누워 있다면\n‘오른쪽으로 돌리기’를 눌러 주세요.'
+    : preview.image.orientation?.status === 'manual' ? '글자가 바로 읽힐 때까지\n‘오른쪽으로 돌리기’를 눌러 주세요.'
+    : preview.status === 'corrected' ? CROP_HINT
+    : preview.status === 'failed' ? '원본을 그대로 보여 드려요.\n필요하면 ‘범위 수정’으로 조정해 주세요.'
     : '사진 내용을 확인해 주세요.';
   const width = Math.min(Math.min(windowWidth, contentMaxWidth) - spacing.md * 2 - 48,
     windowHeight * 0.46 * display.width / display.height);
@@ -146,8 +149,18 @@ function AlbumReview({ image, pageNumber }: { image: LocalImage; pageNumber: num
   return <Screen scrollEnabled={!dragging && !busy} footer={footer}>
     <Stack.Screen options={{ title: String(pageNumber) + '장째 확인', gestureEnabled: !busy, headerBackVisible: !busy }}/>
     <Text accessibilityRole="header" style={styles.title}>{editing ? '문서 범위를 맞춰 주세요'
-      : !preview ? '사진을 보정하고 있어요' : isOriginal ? '원본 사진을 확인해 주세요' : '보정한 사진을 확인해 주세요'}</Text>
-    <Text style={styles.description}>{message}</Text>
+      : !preview ? '사진을 보정하고 있어요' : isOriginal ? '원본 사진을 확인해 주세요' : '안내문 전체가 잘 보이나요?'}</Text>
+    {/* 안내 문구는 제목 바로 아래에 둔다. 도구 버튼은 그 아래, 사진 위에 두어 사진 높이가 바뀌어도 버튼은 제자리에 있다.
+        문구는 모두 두 줄 이내이고, 줄 수가 바뀌어도 버튼이 움직이지 않도록 보기 화면에서는 문구 칸의 높이를 두 줄로 고정한다. */}
+    {/* 범위 안내는 줄바꿈 없이 한 줄로 보여 주고, 좁은 화면에서는 16 아래로 내려가지 않는 선에서 글자를 줄여 맞춘다. */}
+    <Text style={[styles.description, !editing && styles.descriptionFixed]}
+      {...(message === CROP_HINT ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.89 } : {})}>{message}</Text>
+    {!editing ? <View style={styles.tools}>
+      <Tool icon="crop" label="범위 수정" disabled={busy} onPress={() => { setEditorReady(false); setEditing(true); }}/>
+      <Tool icon="rotate-right" label="오른쪽으로 돌리기" disabled={busy || !preview || loadedUri !== display.uri} onPress={() => void rotate()}/>
+      {preview && preview.image.uri !== image.uri ? <Tool icon="photo-library" label={showOriginal ? '보정본 보기' : '원본 보기'} disabled={busy}
+        onPress={() => { setLoadedUri(null); setShowOriginal(!showOriginal); }}/> : null}
+    </View> : null}
     {editing ? <DocumentCorners image={image} quad={quad} width={width} height={height} disabled={busy}
       onChange={setQuad} onDragging={setDragging}
       onLoad={() => setEditorReady(true)} onError={() => { setEditorReady(false); Alert.alert('사진을 열지 못했어요', '다른 사진을 골라 주세요.'); }}/>
@@ -162,12 +175,7 @@ function AlbumReview({ image, pageNumber }: { image: LocalImage; pageNumber: num
         <View style={styles.overlayRight}><Badge label={`${pageNumber}장째`} tone="neutral"/></View>
         {busy ? <View style={styles.busy}><ActivityIndicator size="large" color={colors.primary}/></View> : null}
       </View>}
-    {!editing ? <View style={styles.tools}>
-      <Tool icon="crop" label="범위 수정" disabled={busy} onPress={() => { setEditorReady(false); setEditing(true); }}/>
-      <Tool icon="rotate-right" label="오른쪽으로 돌리기" disabled={busy || !preview || loadedUri !== display.uri} onPress={() => void rotate()}/>
-      {preview && preview.image.uri !== image.uri ? <Tool icon="photo-library" label={showOriginal ? '보정본 보기' : '원본 보기'} disabled={busy}
-        onPress={() => { setLoadedUri(null); setShowOriginal(!showOriginal); }}/> : null}
-    </View> : busy ? <ActivityIndicator color={colors.primary}/> : null}
+    {editing && busy ? <ActivityIndicator color={colors.primary}/> : null}
   </Screen>;
 }
 
@@ -187,8 +195,9 @@ export default function Review() {
 }
 
 const styles = StyleSheet.create({
-  title: { color: colors.text, fontSize: 26, lineHeight: 36, fontWeight: '800' },
+  title: { color: colors.text, ...typo.headline },
   description: { color: colors.textSub, fontSize: fontSize.body, lineHeight: 26 },
+  descriptionFixed: { minHeight: 26 * 2 },
   photo: { alignItems: 'center', padding: spacing.lg, paddingTop: 64, borderRadius: 20, backgroundColor: colors.surface },
   overlayLeft: { position: 'absolute', top: spacing.sm, left: spacing.sm },
   overlayRight: { position: 'absolute', top: spacing.sm, right: spacing.sm },

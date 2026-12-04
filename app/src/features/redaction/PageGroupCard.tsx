@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icon';
 import { colors, minTouchSize, radius, spacing, typo } from '../../theme';
 import { documentPageGroups, setContinuation, type CapturedPage } from './sessionStore';
 
+/** 두 번째 사진부터, 앞 사진에 이어지는 장인지 새 안내문인지 고른다. */
 export function PageGroupCard({ pages }: { pages: readonly CapturedPage[] }) {
   if (pages.length < 2) return null;
   const groups = documentPageGroups(pages);
@@ -12,7 +13,7 @@ export function PageGroupCard({ pages }: { pages: readonly CapturedPage[] }) {
     <View style={styles.card}>
       <View style={styles.head}>
         <Icon name="collections-bookmark" size={26} color={colors.primary} />
-        <Text accessibilityRole="header" style={styles.title}>같은 안내문끼리 묶어 주세요</Text>
+        <Text accessibilityRole="header" style={styles.title}>같은 안내문인가요?</Text>
       </View>
       <Text style={styles.sub}>이어지는 장이면 ‘다음 장’을 눌러 주세요.</Text>
 
@@ -23,8 +24,6 @@ export function PageGroupCard({ pages }: { pages: readonly CapturedPage[] }) {
         return (
           <View key={page.id} style={styles.row}>
             <View style={styles.rowHead}>
-              <Image source={{ uri: pages[i].source.uri }} style={styles.mini} />
-              <Icon name="arrow-forward" size={20} color={colors.textSub} />
               <Image source={{ uri: page.source.uri }} style={styles.mini} />
               <Text style={styles.rowTitle}>{n}번 사진은</Text>
             </View>
@@ -35,18 +34,6 @@ export function PageGroupCard({ pages }: { pages: readonly CapturedPage[] }) {
           </View>
         );
       })}
-
-      <View style={styles.summary} accessibilityLiveRegion="polite">
-        <Text style={styles.summaryTitle}>이렇게 보낼게요</Text>
-        {groups.map((group, i) => (
-          <View key={i} style={styles.summaryRow}>
-            <Icon name="description" size={22} color={colors.primary} />
-            <Text style={styles.summaryText}>
-              안내문 {i + 1}  <Text style={styles.summaryPages}>{group.length > 1 ? `${group[0] + 1}~${group[group.length - 1] + 1}번 사진 (${group.length}장)` : `${group[0] + 1}번 사진`}</Text>
-            </Text>
-          </View>
-        ))}
-      </View>
     </View>
   );
 }
@@ -78,9 +65,4 @@ const styles = StyleSheet.create({
   choiceOn: { backgroundColor: colors.primary },
   choiceText: { flexShrink: 1, fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.primary },
   choiceTextOn: { color: colors.onPrimary },
-  summary: { gap: 4, padding: spacing.sm, borderRadius: radius.button, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
-  summaryTitle: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.textSub },
-  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  summaryText: { flex: 1, fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.text },
-  summaryPages: { fontWeight: '500', color: colors.textSub },
 });

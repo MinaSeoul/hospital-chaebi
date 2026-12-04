@@ -11,7 +11,7 @@ import { Button } from '../../../../../components/Button';
 import { TextField } from '../../../../../components/TextField';
 import { Screen } from '../../../../../components/Screen';
 import type { VisitEvent } from '../../../../../types/visitPlan';
-import type { ContactView, EvidenceView, ReviewInfo } from '../../../../../features/plan/viewModel';
+import { skippedTimeIndexes, type ContactView, type EvidenceView, type ReviewInfo } from '../../../../../features/plan/viewModel';
 import { SourceEvidence } from '../../../../../features/plan/SourceEvidence';
 import { needsInstructionAction } from '../../../../../features/plan/instructionAttention';
 import { CandidatePicker } from '../../../../../features/plan/CandidatePicker';
@@ -33,10 +33,13 @@ export default function ConfirmFields() {
   const raw = applyDateEdits(plan, edits).events.find(item => item.event_id === eventId);
   if (!event || !raw) return <Screen><InfoBox tone="neutral" icon="event-busy" title="일정을 찾을 수 없어요" /></Screen>;
 
+  const skippedTimes = skippedTimeIndexes(raw);
   const scheduleFields = ([
     { id: 'date', kind: 'date', label: '날짜', text: event.dateText, review: event.dateReview, evidence: event.dateEvidence },
     ...(event.examName ? [{ ...event.examName, id: 'exam_name', kind: 'detail' as const }] : []),
-    ...event.times.map((t, index): ReviewField => ({ ...t, id: `time:${index}`, kind: 'time', index })),
+    // 일정 카드에 이미 보이는 시작 시각과, 값이 빈 다른 시각은 묻지 않는다.
+    ...event.times.map((t, index): ReviewField => ({ ...t, id: `time:${index}`, kind: 'time', index }))
+      .filter(t => !skippedTimes.has(t.index ?? -1)),
     ...event.details.map((d): ReviewField => ({ ...d, id: d.key, kind: d.key === 'location' ? 'location' : 'detail' })),
   ] as ReviewField[]).filter(field => field.review.needsReview || !field.text)
     // 후보 고르기로 묻는 항목은 아래 후보 카드에서 한 번만 보여 준다.
@@ -200,10 +203,10 @@ const styles = StyleSheet.create({
   field: { gap: spacing.sm },
   eyebrow: { paddingHorizontal: 4, fontSize: typo.body.fontSize, fontWeight: '600', color: colors.textSub },
   valueRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 4 },
-  value: { flexShrink: 1, fontSize: 30, lineHeight: 40, fontWeight: '700', color: colors.text },
+  value: { flexShrink: 1, ...typo.display, color: colors.text },
   valueExtra: { marginTop: -spacing.xs, paddingHorizontal: 4, fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
   valueSentence: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight },
-  valueMissing: { color: colors.caution, fontSize: 24, lineHeight: 34 },
+  valueMissing: { color: colors.caution, ...typo.headline },
   photoNote: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.textSub },
   actions: { gap: spacing.xs },
 });
