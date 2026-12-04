@@ -81,6 +81,9 @@ export default function EventDetailScreen() {
   const important = event.instructions.filter((i) => i.important);
   const openEdit = () => router.push(`/result/${planId}/event/${event.id}/edit`);
   const reviewCount = event.reviewCount + event.sharedReviewCount + view.contacts.filter(contact => contact.review.needsReview).length;
+  // 날짜는 아래 ‘날짜 고르기’ 카드에서 바로 정하므로, 날짜 때문에 생긴 확인 필요는 위 ‘내용을 확인할 항목’ 개수에서 뺀다. (같은 일을 두 카드가 묻지 않게)
+  const dateCardShown = !event.dateKey || event.dateReview.needsReview || edits[editKey(view.planId, event.id)]?.dateKey !== undefined;
+  const boxCount = reviewCount - (dateCardShown && event.dateReview.needsReview ? 1 : 0);
   const openConfirm = () => router.push(`/result/${planId}/event/${eventId}/confirm`);
   const firstTime = event.times.find(t => t.text)?.text;
 
@@ -106,14 +109,14 @@ export default function EventDetailScreen() {
           : <PlanReader view={view} scope={`event:${event.id}`} inline linked={linkedInstructions.instructions} />}
       </EventHero>
 
-      {reviewCount > 0 ? (
-        <InfoBox tone="caution" icon="priority-high" title={`내용을 확인할 항목이 ${reviewCount}개 있어요`}
+      {boxCount > 0 ? (
+        <InfoBox tone="caution" icon="priority-high" title={`내용을 확인할 항목이 ${boxCount}개 있어요`}
           message={'읽은 내용이 정확하지 않을 수 있어요.\n안내문과 비교해 확인해 주세요.'}>
           <Button label="안내문에서 확인하기" icon="fact-check" variant="outline" onPress={openConfirm} />
         </InfoBox>
       ) : null}
 
-      {!event.dateKey || event.dateReview.needsReview || edits[editKey(view.planId, event.id)]?.dateKey !== undefined ? (
+      {dateCardShown ? (
         <DateConfirm
           planId={view.planId}
           eventId={event.id}

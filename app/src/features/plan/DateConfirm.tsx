@@ -4,6 +4,7 @@ import { AppText as Text } from '../../components/AppText';
 
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { InfoBox } from '../../components/Blocks';
 import { Icon } from '../../components/Icon';
 import { MonthCalendar } from '../../components/MonthCalendar';
 import { parseDateKey, todayKey } from '../schedule/dateUtils';
@@ -46,32 +47,33 @@ export function DateConfirm({
 
   const selectedText = selected ? formatDate(selected) : null;
 
+  const openPicker = () => {
+    const next = currentKey ?? guessDateFromText(evidenceText, new Date());
+    const date = parseDateKey(next ?? today)!;
+    setSelected(next);
+    setMonth({ year: date.year, month: date.month });
+    setOpen(true);
+  };
+
+  // 날짜를 정해야 할 때는 ‘내용을 확인할 항목’ 박스와 같은 분홍 박스로 눈에 띄게 보여 준다.
+  if (!open && !confirmed) {
+    return (
+      <InfoBox tone="caution" icon="priority-high" title={needsDate ? '날짜를 알 수 없어요' : '날짜를 확인해 주세요'}
+        message={'원문을 보고 날짜를 직접 골라 주세요.\n고른 날짜는 이 휴대폰에만 저장돼요.'}>
+        <Button label={needsDate ? '날짜 고르기' : '날짜 바꾸기'} icon="calendar-month" variant="outline" onPress={openPicker} />
+      </InfoBox>
+    );
+  }
+
   if (!open) {
     return (
       <Card style={styles.card}>
         <View style={styles.head}>
-          <Icon name={confirmed ? 'event-available' : 'event-busy'} size={26} color={confirmed ? colors.primary : colors.caution} />
-          <Text style={[styles.title, !confirmed && styles.titleCaution]}>
-            {confirmed ? '직접 확인한 날짜예요' : needsDate ? '날짜를 알 수 없어요' : '날짜를 확인해 주세요'}
-          </Text>
+          <Icon name="event-available" size={26} color={colors.primary} />
+          <Text style={styles.title}>직접 확인한 날짜예요</Text>
         </View>
-        <Text style={styles.body}>
-          {confirmed
-            ? '날짜가 틀렸다면 다시 고를 수 있어요. 설정한 알림도 새 날짜에 맞춰 바뀌어요.'
-            : '원문을 보고 날짜를 직접 골라 주세요. 고른 날짜는 이 휴대폰에만 저장돼요.'}
-        </Text>
-        <Button
-          label={needsDate ? '날짜 고르기' : '날짜 바꾸기'}
-          icon="calendar-month"
-          variant={confirmed ? 'secondary' : 'primary'}
-          onPress={() => {
-            const next = currentKey ?? guessDateFromText(evidenceText, new Date());
-            const date = parseDateKey(next ?? today)!;
-            setSelected(next);
-            setMonth({ year: date.year, month: date.month });
-            setOpen(true);
-          }}
-        />
+        <Text style={styles.body}>날짜가 틀렸다면 다시 고를 수 있어요. 설정한 알림도 새 날짜에 맞춰 바뀌어요.</Text>
+        <Button label="날짜 바꾸기" icon="calendar-month" variant="secondary" onPress={openPicker} />
       </Card>
     );
   }
@@ -115,6 +117,5 @@ const styles = StyleSheet.create({
   card: { gap: 12 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flex: 1, fontSize: fontSize.heading, lineHeight: lineHeight.heading, fontWeight: '700', color: colors.text },
-  titleCaution: { color: colors.caution },
   body: { fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.text },
 });
