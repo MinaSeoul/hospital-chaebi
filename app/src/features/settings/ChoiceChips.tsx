@@ -39,7 +39,8 @@ export function ChoiceChips<T extends string>({ options, selected, onToggle, sin
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   chip: {
-    flexBasis: '30%',
+    // 글자가 커지면 한 줄에 다 못 들어가 자연스럽게 다음 줄로 넘어간다.
+    flexBasis: 104,
     flexGrow: 1,
     minHeight: 56,
     paddingHorizontal: 8,

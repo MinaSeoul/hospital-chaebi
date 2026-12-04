@@ -5,7 +5,7 @@ import { AppText as Text } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { ScheduleDateField } from '../../components/ScheduleDateField';
 import { TimePicker } from '../../components/TimePicker';
-import { colors, radius, spacing, typo } from '../../theme';
+import { colors, MAX_FONT_SCALE, radius, spacing, typo } from '../../theme';
 import { MAX_INSTRUCTION_TEXT, type EventEdit } from './planEdits';
 
 /** 고칠 항목. 저장할 곳에 따라 고른다 */
@@ -48,7 +48,7 @@ export function FieldEditor({ target, label, initial, busy, onSubmit, onCancel }
       ) : target.kind === 'time' ? (
         <TimePicker value={draft} onChange={setDraft} />
       ) : (
-        <TextInput accessibilityLabel={`${label} 입력`} value={draft ?? ''} onChangeText={setDraft} autoFocus
+        <TextInput maxFontSizeMultiplier={MAX_FONT_SCALE} accessibilityLabel={`${label} 입력`} value={draft ?? ''} onChangeText={setDraft} autoFocus
           placeholder={target.kind === 'location' ? '예: 본관 2층 검사실' : `${label}을(를) 입력해 주세요`}
           placeholderTextColor={colors.textSub} style={[styles.input, target.kind === 'instruction' && styles.inputLong]}
           maxLength={target.kind === 'instruction' ? MAX_INSTRUCTION_TEXT : 100}

@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text } from '../../components/AppText';
 import { TabHeader } from '../../components/TabHeader';
-import { colors, typo } from '../../theme';
+import { colors, TAB_LABEL_MAX_FONT_SCALE, typo } from '../../theme';
 
 type TabIcon = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -43,7 +43,7 @@ export default function TabsLayout() {
             <View style={styles.fab}>
               <MaterialCommunityIcons name={icon} size={28} color={colors.onPrimary} accessible={false} importantForAccessibility="no" />
             </View>
-            <Text style={[styles.label, styles.captureLabel]}>{label}</Text>
+            <Text maxFontSizeMultiplier={TAB_LABEL_MAX_FONT_SCALE} numberOfLines={1} style={[styles.label, styles.captureLabel]}>{label}</Text>
           </Pressable>;
         }
         return <Pressable key={name} onPress={open} accessibilityRole="tab"
@@ -52,7 +52,7 @@ export default function TabsLayout() {
           <View style={styles.tabInner}>
             <MaterialCommunityIcons name={selected ? activeIcon : icon} size={24}
               color={selected ? colors.primary : colors.textSub} accessible={false} importantForAccessibility="no" />
-            <Text style={[styles.label, selected ? styles.labelOn : styles.labelOff]}>{label}</Text>
+            <Text maxFontSizeMultiplier={TAB_LABEL_MAX_FONT_SCALE} numberOfLines={1} style={[styles.label, selected ? styles.labelOn : styles.labelOff]}>{label}</Text>
           </View>
         </Pressable>;
       })}

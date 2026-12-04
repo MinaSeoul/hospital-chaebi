@@ -58,6 +58,14 @@ export const typo = {
   small: { fontSize: 14, lineHeight: 21 },
 } as const;
 
+/**
+ * 휴대폰 글자 크기 설정을 따르되, 레이아웃이 무너지지 않도록 이 배율까지만 키운다.
+ * 갤럭시 ‘가장 크게’(1.3배)와 iOS 텍스트 크기 큰 쪽(약 1.35배)까지는 그대로 따라가고, 그보다 큰 접근성 크기에서는 이 배율에서 멈춘다.
+ * 탭 이름처럼 칸이 좁은 글자는 TAB_LABEL_MAX_FONT_SCALE을 쓴다.
+ */
+export const MAX_FONT_SCALE = 1.5;
+export const TAB_LABEL_MAX_FONT_SCALE = 1.2;
+
 /** 옛 이름(fontSize·lineHeight). 값은 typo에서 가져오며, 새 코드는 typo를 쓴다. */
 export const fontSize = {
   caption: typo.small.fontSize,

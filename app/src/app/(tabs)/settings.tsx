@@ -139,9 +139,6 @@ export default function Settings() {
 
     <SectionTitle>자주 묻는 질문</SectionTitle>
     <FaqList items={FAQ} visibleCount={FAQ_VISIBLE_COUNT} />
-
-    <SectionTitle>앱 사용 문의</SectionTitle>
-    <Text style={typo.body}>문의 채널을 준비하고 있어요.</Text>
   </Screen>;
 }
 
