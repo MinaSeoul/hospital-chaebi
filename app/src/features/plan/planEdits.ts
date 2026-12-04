@@ -150,20 +150,31 @@ function isRealDate(year: number, month: number, day: number): boolean {
   return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
 }
 
+const WEEKDAYS = '일월화수목금토';
+
 /**
  * 안내문 원문에 "11월 25일"처럼 연도 없이 적힌 날짜가 있으면, 달력에서 미리 골라 둘 날짜를 짐작한다.
- * 연도는 오늘 기준으로 가장 가까운 앞날로 잡는다. (이미 지난 날짜면 다음 해) 어디까지나 처음 선택값일 뿐이고,
- * 사용자가 확인해야 확정된다. 찾지 못하면 null.
+ * 뒤에 "(화)"·"화요일"처럼 요일이 함께 적혀 있으면, 그 요일과 맞는 연도 중 오늘에 가장 가까운 해를 고른다.
+ * (이미 지난 날짜여도 요일이 맞는 해를 우선한다. 요일이 없거나 맞는 해가 없으면 오늘 기준으로 가장 가까운 앞날로 잡고,
+ * 이미 지났으면 다음 해로 한다.) 어디까지나 처음 선택값일 뿐이고, 사용자가 확인해야 확정된다. 찾지 못하면 null.
  */
 export function guessDateFromText(text: string, today: Date): string | null {
-  const m = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(text);
+  const m = /(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(?:\(\s*([일월화수목금토])\s*\)|([일월화수목금토])\s*요일)?/.exec(text);
   if (!m) return null;
   const month = Number(m[1]);
   const day = Number(m[2]);
+  const weekday = m[3] ?? m[4];
+  const key = (year: number) => `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  if (weekday) {
+    const matching = [-1, 0, 1, 2].map(offset => today.getFullYear() + offset)
+      .filter(year => isRealDate(year, month, day) && WEEKDAYS[new Date(year, month - 1, day).getDay()] === weekday)
+      .sort((a, b) => Math.abs(new Date(a, month - 1, day).getTime() - todayStart) - Math.abs(new Date(b, month - 1, day).getTime() - todayStart));
+    if (matching.length) return key(matching[0]);
+  }
   let year = today.getFullYear();
   if (!isRealDate(year, month, day)) return null;
-  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   if (new Date(year, month - 1, day).getTime() < todayStart) year += 1;
   if (!isRealDate(year, month, day)) return null;
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return key(year);
 }

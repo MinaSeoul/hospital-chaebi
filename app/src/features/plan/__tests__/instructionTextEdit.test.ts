@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import type { VisitPlan } from '../../../types/visitPlan';
-import { applyDateEdits, canEditInstructionText, instructionEditKey, mergeEventEdit, validateEventEdit } from '../planEdits';
+import { applyDateEdits, canEditInstructionText, guessDateFromText, instructionEditKey, mergeEventEdit, validateEventEdit } from '../planEdits';
 import { toPlanView } from '../viewModel';
 
 function guide(): VisitPlan {
@@ -46,4 +46,18 @@ test('고친 문구는 비어 있거나 너무 길면 저장할 수 없다', () 
 test('여러 번 고친 준비사항은 안내마다 합쳐 보관한다', () => {
   const merged = mergeEventEdit({ instructionTexts: { a: '하나' } }, { instructionTexts: { b: '둘' } });
   assert.deepEqual(merged.instructionTexts, { a: '하나', b: '둘' });
+});
+
+test('원문에 요일이 있으면 그 요일과 맞는 해의 날짜를 미리 고른다', () => {
+  const today = new Date(2026, 11, 4); // 2026-12-04
+  assert.equal(guessDateFromText('검사일 11월 24일(화) 오전 9시', today), '2026-11-24');
+  assert.equal(guessDateFromText('11월 24일 화요일', today), '2026-11-24');
+  assert.equal(guessDateFromText('11월 24일 (수)', today), '2027-11-24');
+});
+
+test('요일이 없거나 맞는 해가 없으면 지난 날짜는 다음 해로 짐작한다', () => {
+  const today = new Date(2026, 11, 4);
+  assert.equal(guessDateFromText('11월 24일 오전 9시', today), '2027-11-24');
+  assert.equal(guessDateFromText('12월 20일', today), '2026-12-20');
+  assert.equal(guessDateFromText('날짜 없음', today), null);
 });
