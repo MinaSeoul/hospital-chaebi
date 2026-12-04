@@ -17,6 +17,7 @@ export function PlainInstructions({
   onToggle,
   onReview,
   sourcePlanId,
+  commonItems = [],
 }: {
   plan: VisitPlan | null | undefined;
   items: InstructionView[];
@@ -24,12 +25,18 @@ export function PlainInstructions({
   onToggle: (id: string) => void;
   onReview?: () => void;
   sourcePlanId?: string;
+  /** 안내문 전체에 해당하는 공통 안내(병원 이용 안내 등). 참고 안내에 함께 보여 준다. */
+  commonItems?: InstructionView[];
 }) {
   const plain = usePlainGuides(plan, items.filter(isChecklistTask).map((i) => i.id));
   const easyOn = plain.status === 'on' || plain.status === 'loading';
 
   if (items.length === 0) {
-    return <InfoBox tone="neutral" icon="checklist" title="이 일정에 연결된 준비사항이 없어요" />;
+    return <View style={styles.wrap}>
+      <InfoBox tone="neutral" icon="checklist" title="이 일정에 연결된 준비사항이 없어요" />
+      {commonItems.length ? <Checklist items={[]} isDone={isDone} onToggle={onToggle} grouped referenceItems={commonItems}
+        onReview={onReview} sourcePlanId={sourcePlanId} /> : null}
+    </View>;
   }
 
   return (
@@ -52,7 +59,7 @@ export function PlainInstructions({
           message="원문을 그대로 보여 드려요. 잠시 후 다시 눌러 주세요." />
       ) : null}
       <Checklist items={items} isDone={isDone} onToggle={onToggle} plain={plain.guides} grouped
-        onReview={onReview} sourcePlanId={sourcePlanId} />
+        onReview={onReview} sourcePlanId={sourcePlanId} referenceItems={commonItems} />
     </View>
   );
 }

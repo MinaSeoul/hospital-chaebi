@@ -28,6 +28,7 @@ export function Checklist({
   grouped = false,
   onReview,
   sourcePlanId,
+  referenceItems = [],
 }: {
   items: InstructionView[];
   isDone: (id: string) => boolean;
@@ -37,11 +38,13 @@ export function Checklist({
   grouped?: boolean;
   onReview?: () => void;
   sourcePlanId?: string;
+  /** 안내문 전체에 해당하는 공통 안내. 일정 안내와 함께 ‘참고 안내’에 읽기만 하게 보여 준다. */
+  referenceItems?: InstructionView[];
 }) {
   const tasks = items.filter(isChecklistTask);
   // 묶어서 보여 줄 때는 ‘찾은 일정 확인’처럼 일정 전에 챙길 안내만 체크하고, 참고 안내는 읽기만 한다.
   const checkable = grouped ? tasks.filter((i) => i.group !== 'know') : tasks;
-  const reference = grouped ? tasks.filter((i) => i.group === 'know') : [];
+  const reference = grouped ? [...tasks.filter((i) => i.group === 'know'), ...referenceItems.filter(isChecklistTask)] : [];
   const done = checkable.filter((i) => isDone(i.id)).length;
   const original = useOpenSet();
 
@@ -91,7 +94,7 @@ export function Checklist({
 
   return (
     <View style={styles.wrap}>
-      <ReferenceInstructions items={items} />
+      <ReferenceInstructions items={[...items, ...referenceItems]} />
       {grouped && checkable.length > 0 ? (
         <SectionHeader title="일정 전에 챙길 안내" right={<Badge label={`${done}/${checkable.length} 완료`} tone="success" />}
           sub="챙겼거나 읽고 확인했으면 눌러 주세요" />
@@ -100,7 +103,7 @@ export function Checklist({
           sub="터치해서 챙긴 항목을 체크해 보세요" />
       ) : null}
       {checkable.map(renderItem)}
-      {reference.length ? <GuideCard title="참고 안내" sub="알아 두면 좋은 안내예요. 따로 확인하지 않아도 돼요" items={reference} /> : null}
+      {reference.length ? <GuideCard title="참고 안내" sub="알아 두면 좋은 안내예요. 따로 확인하지 않아도 돼요" items={reference} planId={sourcePlanId} /> : null}
     </View>
   );
 }

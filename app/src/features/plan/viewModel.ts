@@ -487,13 +487,19 @@ export function toPlanView(source: VisitPlan, edits?: DateEdits, contactEdits?: 
     }
   }
 
-  // 연결 정보가 없거나, 연결된 일정이 모두 문서에 없는 안내도 빠뜨리지 않고 보여 준다.
   const eventIds = new Set(plan.events.map((e) => e.event_id));
+  // 접수·도착·기타 안내(예: QR로 접수할 수 있어요)는 특정 검사 준비가 아니라 병원 이용 안내라서
+  // 일정에 연결하라고 하지 않고 ‘참고 안내’로 보여 준다. 서버가 실제 일정을 지정했거나 ‘검사 30분 전’처럼 시점이 있는 안내만 그 일정에 연결한다. ‘가입자라면’ 같은 조건은 일정과 무관하다.
+  const isHospitalGuide = (i: Instruction) => ['arrival', 'other'].includes(i.category)
+    && !i.applies_to?.some(id => eventIds.has(id))
+    && !i.timing && !/\d\s*(?:분|시간|일)\s*전/.test(i.text);
+  // 연결 정보가 없거나, 연결된 일정이 모두 문서에 없는 안내도 빠뜨리지 않고 보여 준다.
   const unlinkedInstructions = plan.instructions
     .filter((i) => needsInstructionLink(i) || !i.applies_to || !i.applies_to.some((id) => eventIds.has(id)))
-    .map((i) => toInstructionView(i, byId));
+    // 병원 전체 안내는 체크·준비 항목이 아니라 ‘참고 안내’로 보여 준다.
+    .map((i) => ({ ...toInstructionView(i, byId), ...(isHospitalGuide(i) ? { group: 'know' as const } : {}) }));
 
-  const linkableIds = new Set(plan.instructions.filter(i => plan.document.doc_type !== 'care_guide' && i.category !== 'care' && (
+  const linkableIds = new Set(plan.instructions.filter(i => plan.document.doc_type !== 'care_guide' && i.category !== 'care' && !isHospitalGuide(i) && (
     needsInstructionLink(i) || plan.document.doc_type === 'preparation_guide'
     || !!i.applies_to?.length || ['fasting', 'medication', 'bring', 'arrival', 'caution'].includes(i.category)
   )).map(i => i.instruction_id));

@@ -111,7 +111,8 @@ export default function EventDetailScreen() {
       ) : null}
 
       <PlainInstructions plan={plan} items={event.instructions} isDone={isDone} onToggle={toggleDone}
-        onReview={openConfirm} sourcePlanId={view.planId} />
+        onReview={openConfirm} sourcePlanId={view.planId}
+        commonItems={view.unlinkedInstructions.filter(item => !view.linkableInstructions.some(guide => guide.id === item.id))} />
 
       <PendingEventGuides view={view} eventId={event.id} />
 

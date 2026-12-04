@@ -1,10 +1,12 @@
 import { StyleSheet, View } from 'react-native';
 
 import { AppText as Text } from '../../components/AppText';
+import { Badge } from '../../components/Badge';
 import { SectionHeader } from '../../components/Blocks';
 import { cardPadding, colors, radius, spacing, typo } from '../../theme';
 import { ConditionLine } from './ConditionLine';
 import { instructionPresentation } from './conditionText';
+import { InstructionContentReview } from './InstructionContentReview';
 import type { InstructionView } from './viewModel';
 
 /**
@@ -24,7 +26,8 @@ export function OtherGuides({ items }: { items: InstructionView[] }) {
   );
 }
 
-export function GuideCard({ title, sub, items, emphasize = false }: { title: string; sub: string; items: InstructionView[]; emphasize?: boolean }) {
+/** planId를 주면 내용 확인이 붙은 안내에 ‘내용 확인’ 칩과 ‘안내 내용 확인하기’ 버튼을 함께 보여 준다(저장한 일정 상세). */
+export function GuideCard({ title, sub, items, emphasize = false, planId }: { title: string; sub: string; items: InstructionView[]; emphasize?: boolean; planId?: string }) {
   return (
     <View style={styles.wrap}>
       <SectionHeader title={title} right={`${items.length}가지`} sub={sub} />
@@ -33,9 +36,13 @@ export function GuideCard({ title, sub, items, emphasize = false }: { title: str
           const presentation = instructionPresentation(item.text, item.condition);
           return (
             <View key={item.id} style={[styles.row, index > 0 && styles.line]}>
-              <Text style={[styles.category, emphasize && item.important && styles.important]}>{item.categoryLabel}</Text>
+              <View style={styles.head}>
+                <Text style={[styles.category, emphasize && item.important && styles.important]}>{item.categoryLabel}</Text>
+                {planId && item.review.needsReview && item.review.kind === 'content' ? <Badge label={item.review.label ?? '내용 확인'} tone="caution" /> : null}
+              </View>
               {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
               <Text style={styles.text}>{presentation.text}</Text>
+              {planId ? <InstructionContentReview planId={planId} item={item} /> : null}
             </View>
           );
         })}
@@ -48,6 +55,7 @@ const styles = StyleSheet.create({
   wrap: { gap: spacing.sm },
   card: { borderRadius: radius.card, backgroundColor: colors.card, overflow: 'hidden' },
   row: { gap: 4, padding: cardPadding },
+  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   category: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.primary },
   important: { color: colors.caution },
