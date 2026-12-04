@@ -19,16 +19,13 @@ import { useSchedules } from '../../features/schedule/useSchedules';
 import { colors, radius, shadow, spacing, typo } from '../../theme';
 import type { IconName } from '../../components/Icon';
 
-/** 안내문 하나의 상태. 할 일이 남은 것(연결 필요, 저장 전)을 먼저 보여 준다. */
-type ArchiveStatus = 'link' | 'unsaved' | 'saved' | 'linked' | 'guide' | 'checking';
+/** 안내문 하나의 상태. 할 일이 남은 것(저장 전)을 먼저 보여 준다. */
+type ArchiveStatus = 'unsaved' | 'saved' | 'guide';
 
 const STATUS: Record<ArchiveStatus, { chip: string; tone: BadgeTone; icon: IconName; action: string; todo: boolean }> = {
-  link: { chip: '일정 선택', tone: 'caution', icon: 'link', action: '연결할 일정 고르기', todo: true },
   unsaved: { chip: '저장 전', tone: 'caution', icon: 'edit-calendar', action: '일정 저장 이어서 하기', todo: true },
   saved: { chip: '일정에 저장됨', tone: 'success', icon: 'event-available', action: '저장한 일정 보기', todo: false },
-  linked: { chip: '일정에 연결됨', tone: 'success', icon: 'link', action: '연결한 준비사항 보기', todo: false },
-  guide: { chip: '안내 보관됨', tone: 'neutral', icon: 'description', action: '안내 내용 보기', todo: false },
-  checking: { chip: '연결 상태 확인', tone: 'neutral', icon: 'sync', action: '연결 상태 확인하기', todo: true },
+  guide: { chip: '준비 안내', tone: 'primary', icon: 'assignment', action: '안내 보기', todo: false },
 };
 
 /** 저장 전 일정과 연결할 준비 안내를 보관함에서 이어서 처리한다. 안내문은 여기서 지울 수 있다. */
@@ -99,9 +96,8 @@ function ArchivedResult({ pass, id, saved, links, legacyTarget, candidates, link
   const guideOnly = !!view && view.events.length === 0;
   const pending = view && linksReady ? pendingPreparationInstructions(view, links, candidates, legacyTarget) : [];
   const needsLink = pending.length > 0;
-  const linked = !!view?.linkableInstructions.length && linksReady && !needsLink;
-  const state: ArchiveStatus = guideOnly ? (view.linkableInstructions.length && !linksReady ? 'checking'
-    : needsLink ? 'link' : linked ? 'linked' : 'guide') : saved ? 'saved' : 'unsaved';
+  // 일정이 없는 준비 안내문은 연결을 재촉하지 않고, 안내를 읽는 별도 카드로 보여 준다. 일정에 연결하는 것은 안내 화면에서 선택으로 한다.
+  const state: ArchiveStatus = guideOnly ? 'guide' : saved ? 'saved' : 'unsaved';
   const s = STATUS[state];
   const first = view?.events[0];
   const pageCount = plan?.document.pages.length ?? 0;
@@ -110,10 +106,7 @@ function ArchivedResult({ pass, id, saved, links, legacyTarget, candidates, link
   // 불러오는 중이거나 실패한 카드는 ‘할 일’ 쪽에 한 번만 보여 준다.
   if ((view ? s.todo : true) !== (pass === 'todo')) return null;
 
-  const open = () => {
-    if (state === 'link' || state === 'linked' || state === 'checking') router.push({ pathname: '/guide-link', params: { planId: id } });
-    else router.push(`/result/${id}`);
-  };
+  const open = () => router.push(`/result/${id}`);
 
   // 일정 앱이므로 ‘언제, 무슨 일정인지’를 맨 위에 크게, 병원과 사진 수는 아래에 작게 보여 준다.
   const when = first ? whenText(first.dateText, first.yearText, first.times[0]?.text) : null;
@@ -133,8 +126,8 @@ function ArchivedResult({ pass, id, saved, links, legacyTarget, candidates, link
           </>
         ) : (
           <>
-            <Text style={styles.when}>날짜 없는 안내</Text>
-            <Text style={styles.what}>{view.unlinkedInstructions.length ? `준비사항 ${view.unlinkedInstructions.length}개` : '일정과 별도로 보관한 안내'}</Text>
+            <Text style={styles.when}>{view.linkableInstructions.length ? '검사 준비 안내' : '병원 안내'}</Text>
+            <Text style={styles.what}>{view.linkableInstructions.length ? `준비사항 ${view.linkableInstructions.length}개` : '일정과 별도로 보관한 안내'}</Text>
           </>
         )
       ) : (
