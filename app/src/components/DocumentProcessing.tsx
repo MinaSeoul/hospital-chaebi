@@ -93,7 +93,7 @@ export function SendingProgress({ title, progress }: { title: string; progress?:
     <ScrollView contentContainerStyle={s.sendPage}>
       <View style={s.sendHeader}><Icon name="local-hospital" color={scanGreen}/><Text style={s.sendLabel}>병원 일정 분석</Text></View>
       <View style={s.sendPaper} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Corners/><ScanLine privacy={false} travel={212}/>
+        <Corners/><ScanLine privacy={false} travel={281}/>
         <View style={s.scanIcon}><Icon name="document-scanner" color={scanGreen}/></View>
         {[80, 56, 40].map(width => <View key={width} style={[s.rule, { width, height: 6, backgroundColor: '#E0F2EA' }]}/>)}
       </View>
