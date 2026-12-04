@@ -1,4 +1,4 @@
-import type { BrushPoint, BrushStroke, RedactionMask } from './types';
+import type { BrushPoint, BrushStroke, NormalizedRect, RedactionMask } from './types';
 
 export function brushPoints(stroke: BrushStroke): BrushPoint[] {
     return [{ x: stroke.x1, y: stroke.y1 }, ...(stroke.via ?? []), { x: stroke.x2, y: stroke.y2 }];
@@ -26,4 +26,12 @@ export function hitsMask(mask: RedactionMask, point: BrushPoint, width: number, 
         const fraction = lengthSquared ? Math.max(0, Math.min(1, (px * dx + py * dy) / lengthSquared)) : 0;
         return Math.hypot(px - fraction * dx, py - fraction * dy) <= mask.thickness * width / 2 + 4;
     });
+}
+
+/** 두 모서리 점으로 직접 가린 네모 상자를 만든다. 너비나 높이가 최소값보다 작으면 실수로 보고 null. */
+export function rectFromPoints(a: BrushPoint, b: BrushPoint, id: string, minWidth = 0, minHeight = 0): NormalizedRect | null {
+    const width = Math.abs(a.x - b.x);
+    const height = Math.abs(a.y - b.y);
+    if (width < minWidth || height < minHeight) return null;
+    return { kind: 'rect', id, x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width, height, source: 'manual' };
 }
