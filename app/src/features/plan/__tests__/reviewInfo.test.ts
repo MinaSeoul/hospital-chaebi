@@ -22,12 +22,17 @@ test('일정 선택과 내용 확인은 원인과 다음 행동을 구분한다'
 });
 
 test('형식·조건·판독 오류와 알 수 없는 사유를 내용 확인으로 유지한다', () => {
-  for (const reason of ['incomplete', 'ambiguous', 'illegible', 'masked', 'cropped', 'conflict', 'invalid_format', 'insufficient_evidence', 'future_reason', null]) {
+  for (const reason of ['incomplete', 'ambiguous', 'illegible', 'masked', 'cropped', 'conflict', 'invalid_format', 'future_reason', null]) {
     const review = toReview({ needs_review: true, review_reason: reason });
     assert.equal(review.needsReview, true);
     assert.equal(review.kind, 'content');
     assert.ok(review.message);
   }
+});
+
+test('충분히 확인하지 못했다는 사유만 있는 값은 확인을 묻지 않고, 다른 사유는 그대로 묻는다', () => {
+  assert.equal(toReview({ needs_review: true, review_reason: 'insufficient_evidence' }).needsReview, false);
+  assert.equal(toReview({ needs_review: true, review_reason: 'low_confidence' }).needsReview, true);
 });
 
 test('이미 확인한 값은 오래된 사유가 있어도 다시 경고하지 않는다', () => {
@@ -55,7 +60,7 @@ test('수납·운영시간·생활 안내는 일정 선택을 강요하지 않�
   plan.document.doc_type = 'care_guide';
   plan.instructions = plan.instructions.slice(0, 2).map((i, index) => ({
     ...i, category: index ? 'care' : 'other', text: index ? '상처를 깨끗하게 유지하세요' : '접수창구 평일 08:30~17:30',
-    needs_review: index === 1, review_reason: index ? 'insufficient_evidence' : null,
+    needs_review: index === 1, review_reason: index ? 'low_confidence' : null,
     status: index ? 'needs_review' : 'extracted',
   }));
   const view = toPlanView(plan);

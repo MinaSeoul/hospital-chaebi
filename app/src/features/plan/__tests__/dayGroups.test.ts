@@ -10,7 +10,7 @@ const event = (id: string, date: string | null, exam?: { value: string; review?:
   event_id: id, kind: 'exam', times: [],
   fields: {
     ...(date ? { date: { ...ok, value: date } } : {}),
-    ...(exam ? { exam_name: { ...ok, value: exam.value, needs_review: !!exam.review, review_reason: exam.review ? 'insufficient_evidence' : null } } : {}),
+    ...(exam ? { exam_name: { ...ok, value: exam.value, needs_review: !!exam.review, review_reason: exam.review ? 'low_confidence' : null } } : {}),
   },
 });
 const plan = (events: unknown[]) => ({

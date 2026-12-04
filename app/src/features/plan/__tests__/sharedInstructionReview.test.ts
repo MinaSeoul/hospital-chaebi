@@ -19,7 +19,7 @@ function plan(): VisitPlan {
     events: [event('e2', '2027-03-03'), event('e1', '2027-03-02'), event('e3', '2027-03-04')],
     instructions: [
       { ...ok, instruction_id: 'i1', category: 'bring', text: '이 안내문을 꼭 지참하여 주십시오.', condition: null,
-        applies_to: ['e1', 'e2', 'e3'], timing: null, needs_review: true, review_reason: 'insufficient_evidence' },
+        applies_to: ['e1', 'e2', 'e3'], timing: null, needs_review: true, review_reason: 'low_confidence' },
     ],
   } as unknown as VisitPlan;
 }
