@@ -3,7 +3,7 @@ import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
 import { Button } from '../../components/Button';
-import { colors, fontSize, lineHeight, minTouchSize, shadow, spacing } from '../../theme';
+import { colors, fontSize, lineHeight, minTouchSize, shadow, spacing, typo } from '../../theme';
 import { showReminderResult } from '../schedule/editFeedback';
 import { patchFromCandidate } from './candidatePatch';
 import { updateEvent } from './planStore';
@@ -156,7 +156,7 @@ function dedupe(items: EvidenceView[]): EvidenceView[] {
 const styles = StyleSheet.create({
   card: { gap: 12 },
   actions: { gap: spacing.xs },
-  title: { paddingHorizontal: 4, marginTop: spacing.xs, fontSize: 24, lineHeight: 34, fontWeight: '700', color: colors.text },
+  title: { paddingHorizontal: 4, marginTop: spacing.xs, ...typo.headline, color: colors.text },
   body: { paddingHorizontal: 4, fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.textSub },
   list: { gap: spacing.sm },
   row: {
@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
   radioOn: { borderColor: colors.primary },
   radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.primary },
   rowBody: { flex: 1, gap: 2 },
-  value: { fontSize: 24, lineHeight: 34, fontWeight: '700', color: colors.text },
+  value: { ...typo.title, fontWeight: '700', color: colors.text },
   mark: { fontSize: fontSize.caption, lineHeight: lineHeight.caption, color: colors.textSub },
   markHand: { color: colors.success, fontWeight: '700' },
 });

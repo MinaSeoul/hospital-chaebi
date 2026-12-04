@@ -38,17 +38,33 @@ export const colors = {
   warning: '#B3261E',
 } as const;
 
+/**
+ * 앱 전체 글자 크기 체계. 화면마다 숫자를 직접 쓰지 말고 이 이름을 가져다 쓴다(DESIGN.md의 Typography와 같다).
+ * 고령층도 편하게 읽도록 본문은 18을 기본으로 하고, 16보다 작은 글자는 쓰지 않는다.
+ * 사용법: `{ ...typo.headline, color: colors.text }`
+ */
+export const typo = {
+  /** 화면 제목(PageTitle). 화면마다 하나 */
+  display: { fontSize: 30, lineHeight: 40, fontWeight: '700' },
+  /** 섹션 제목, 화면 안의 큰 안내 문장, 핵심 값 */
+  headline: { fontSize: 24, lineHeight: 34, fontWeight: '700' },
+  /** 날짜·시간, 카드 제목 */
+  title: { fontSize: 22, lineHeight: 31 },
+  /** 카드 안 소제목, 버튼 라벨 */
+  heading: { fontSize: 20, lineHeight: 29 },
+  /** 본문, 입력값 */
+  body: { fontSize: 18, lineHeight: 29 },
+  /** 라벨·배지·보조 설명 (이보다 작게 쓰지 않는다) */
+  small: { fontSize: 16, lineHeight: 24 },
+} as const;
+
+/** 옛 이름(fontSize·lineHeight). 값은 typo에서 가져오며, 새 코드는 typo를 쓴다. */
 export const fontSize = {
-  /** 라벨·보조 설명 */
-  caption: 16,
-  /** 본문 */
-  body: 18,
-  /** 핵심 값(장소, 항목 제목) */
-  bodyLarge: 18,
-  /** 섹션 제목 */
-  heading: 20,
-  /** 화면·카드 제목 */
-  title: 22,
+  caption: typo.small.fontSize,
+  body: typo.body.fontSize,
+  bodyLarge: typo.body.fontSize,
+  heading: typo.heading.fontSize,
+  title: typo.title.fontSize,
 } as const;
 
 export const lineHeight = {
@@ -57,24 +73,6 @@ export const lineHeight = {
   bodyLarge: 28,
   heading: 29,
   title: 30,
-} as const;
-
-/**
- * 안내·일정 흐름(홈 → 캘린더 → 일정표 → 상세 안내, 일정 입력)의 글자 크기.
- * 고령층도 편하게 읽도록 본문은 18px을 기본으로 한다.
- * 위의 fontSize/lineHeight(촬영·가림 화면도 사용)도 읽기 편하도록 한 단계씩 키우고, 보조 글자색을 진하게 했다.
- */
-export const typo = {
-  /** 화면 맨 위 결론 문장 */
-  display: { fontSize: 30, lineHeight: 40 },
-  /** 날짜·시간 같은 핵심 값 */
-  title: { fontSize: 22, lineHeight: 31 },
-  /** 카드 제목, 버튼 */
-  heading: { fontSize: 20, lineHeight: 29 },
-  /** 본문 */
-  body: { fontSize: 18, lineHeight: 29 },
-  /** 라벨·배지·보조 설명 (이보다 작게 쓰지 않는다) */
-  small: { fontSize: 16, lineHeight: 24 },
 } as const;
 
 /** 큰 버튼 높이 */

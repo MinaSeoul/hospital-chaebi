@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
   summary: { gap: spacing.xs, padding: 20, borderRadius: 20, backgroundColor: colors.card, ...shadow.card },
   summaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   dday: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.textSub },
-  summaryTitle: { fontSize: 24, lineHeight: 34, fontWeight: '700', color: colors.text },
+  summaryTitle: { ...typo.headline, color: colors.text },
   summarySub: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
 
   previewHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: 4, marginTop: spacing.xs },

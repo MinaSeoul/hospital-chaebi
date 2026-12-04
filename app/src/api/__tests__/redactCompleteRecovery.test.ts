@@ -90,7 +90,7 @@ test('504 calling followed by GET 410 shows expiry once and removes recovery', {
     '../components/Screen': { Screen: 'Screen' },
     '../components/Button': { Button: 'Button' },
     '../components/Blocks': { StatusHero: 'StatusHero' },
-    '../theme': { colors: {}, fontSize: {}, radius: {}, spacing: {} },
+    '../theme': { colors: {}, fontSize: {}, radius: {}, spacing: {}, typo: { small: {} } },
   };
   const source = readFileSync(resolve('src/app/redact-complete.tsx'), 'utf8');
   const compiled = ts.transpileModule(source, {
@@ -102,7 +102,7 @@ test('504 calling followed by GET 410 shows expiry once and removes recovery', {
   });
   const screen = exports.default!;
   const button = findElement(screen(), 'Button');
-  assert.equal(button?.props.label, '가린 사진 보내기');
+  assert.equal(button?.props.label, '일정 분석하기');
   button!.props.onPress();
   await finished;
   hook = 0;

@@ -5,7 +5,7 @@ import { AppText as Text } from '../../components/AppText';
 import { Icon } from '../../components/Icon';
 import { Badge } from '../../components/Badge';
 import { IconRow } from '../../components/Blocks';
-import { colors, shadow, spacing } from '../../theme';
+import { colors, shadow, spacing, typo } from '../../theme';
 import { ddayText, type EventView } from './viewModel';
 import { eventTimeLabel } from './eventDisplay';
 
@@ -71,6 +71,6 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.xs },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   editTitle: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  title: { flexShrink: 1, fontSize: 28, lineHeight: 38, fontWeight: '700', color: colors.text },
+  title: { flexShrink: 1, ...typo.display, color: colors.text },
   rows: { gap: spacing.xs },
 });

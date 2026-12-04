@@ -34,8 +34,9 @@ export default function RootLayout() {
         <StatusBar style="dark" />
         <NotificationRouter />
         <Stack screenOptions={{
-            headerStyle: { backgroundColor: colors.card },
+            headerStyle: { backgroundColor: colors.background },
             headerTintColor: colors.text,
+            headerTitleAlign: 'center',
             headerTitleStyle: { fontWeight: '700' },
             headerShadowVisible: false,
             headerBackTitle: '뒤로',

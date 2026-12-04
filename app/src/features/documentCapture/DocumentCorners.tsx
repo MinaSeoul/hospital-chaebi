@@ -3,7 +3,7 @@ import { Image, PanResponder, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 import type { LocalImage } from '../redaction/types';
 import { moveDocumentCorner, type DocumentQuad } from './documentGeometry';
-import { colors } from '../../theme';
+import { colors, typo } from '../../theme';
 
 type Props = {
   image: LocalImage;
@@ -83,5 +83,5 @@ const styles = StyleSheet.create({
   handle: { position: 'absolute', width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primary, borderWidth: 2,
     borderColor: 'white', alignItems: 'center', justifyContent: 'center' },
-  number: { color: 'white', fontWeight: '700', fontSize: 16 },
+  number: { color: 'white', fontWeight: '700', fontSize: typo.small.fontSize },
 });

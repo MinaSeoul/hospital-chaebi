@@ -39,8 +39,8 @@ test('기존 저장 결과도 일정 선택만 해제하고 내용 확인은 유
 test('내용과 연결 모두 미정인 안내를 연결해도 본문·조건·내용 확인은 보존된다', () => {
   const plan = guide();
   plan.instructions = [{ ...plan.instructions[0], condition: '해당 검사를 받는 경우',
-    review_reason: 'insufficient_evidence',
-    review_details: { content: 'insufficient_evidence', linking: 'unclear_event_link' } }];
+    review_reason: 'low_confidence',
+    review_details: { content: 'low_confidence', linking: 'unclear_event_link' } }];
   const original = structuredClone(plan);
   const view = toPlanView(plan);
   const target = candidate({ key: 'm:exam', title: '검사', hospital: null, exam_name: '검사',

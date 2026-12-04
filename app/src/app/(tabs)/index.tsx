@@ -1,6 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import * as Speech from 'expo-speech';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
@@ -22,9 +21,6 @@ import { ScheduleRow } from '../../features/schedule/ScheduleRow';
 import { useSchedules, type ScheduleItem } from '../../features/schedule/useSchedules';
 import { colors, radius, shadow, spacing, typo } from '../../theme';
 import { listRecoveryRecords } from '../../api/recoveryStore';
-
-const HELP_TEXT = '병원에서 받은 안내문을 찍으면, 날짜와 시간, 장소와 준비사항을 찾아서 일정으로 정리해 드려요. '
-  + '아래의 안내문 촬영하기를 눌러 보세요. 안내문이 없으면 일정 직접 입력하기를 눌러 날짜와 병원을 적을 수 있어요.';
 
 /**
  * 홈 (시안 UI-01): 다음 진료까지 남은 날 → 가장 가까운 일정 → 꼭 지켜 주세요 → 등록 버튼 → 그 다음 병원 일정
@@ -94,33 +90,31 @@ export default function Home() {
             : router.push({ pathname: '/guide-link', params: { planId: pendingGuides[0] } })} />
       </InfoBox> : null}
 
-      {!next && !pendingGuides.length && hydrated ? <VoiceHelpCard /> : null}
-
       {more.length > 0 ? (
-        <>
+        <View style={styles.section}>
           <SectionHeader title="다가오는 병원 일정" right={`목록 ${more.length}개`} />
           {more.map((item) => (
             <ScheduleRow key={item.key} item={item} onPress={() => openSchedule(item)} />
           ))}
-        </>
+        </View>
       ) : null}
 
       {upcoming.length === 0 && past.length > 0 ? (
-        <>
+        <View style={styles.section}>
           <SectionHeader title="지난 일정" right={`목록 ${Math.min(past.length, 3)}개`} />
           {past.slice(0, 3).map((item) => (
             <ScheduleRow key={item.key} item={item} onPress={() => openSchedule(item)} />
           ))}
-        </>
+        </View>
       ) : null}
 
       {undated.length > 0 ? (
-        <>
+        <View style={styles.section}>
           <SectionHeader title="날짜를 확인해 주세요" right={`총 ${undated.length}건`} />
           {undated.map((item) => (
             <ScheduleRow key={item.key} item={item} onPress={() => openSchedule(item)} />
           ))}
-        </>
+        </View>
       ) : null}
 
       {showDev ? (
@@ -168,42 +162,10 @@ function NextCard({ item }: { item: ScheduleItem }) {
   );
 }
 
-/** 시안의 ‘사용이 어려우신가요? 음성 설명 듣기’ 카드 */
-function VoiceHelpCard() {
-  const [speaking, setSpeaking] = useState(false);
-  useEffect(() => () => { void Speech.stop(); }, []);
-  const toggle = () => {
-    if (speaking) {
-      void Speech.stop();
-      setSpeaking(false);
-      return;
-    }
-    setSpeaking(true);
-    Speech.speak(HELP_TEXT, { language: 'ko-KR', rate: 0.9, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false) });
-  };
-  return (
-    <Card style={styles.help}>
-      <View style={styles.helpIcon}><Icon name="volume-up" size={28} /></View>
-      <View style={styles.pendingBody}>
-        <Text style={styles.helpTitle}>사용이 어려우신가요?</Text>
-        <Text style={styles.pendingSub}>음성 설명 듣기</Text>
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={speaking ? '음성 설명 멈추기' : '음성 설명 듣기'}
-        onPress={toggle}
-        style={({ pressed }) => [styles.helpButton, pressed && styles.pressed]}
-      >
-        <Text style={styles.pendingActionText}>{speaking ? '멈추기' : '듣기'}</Text>
-        <Icon name={speaking ? 'stop' : 'chevron-right'} size={22} />
-      </Pressable>
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
   highlight: { fontWeight: '800', color: colors.brand },
   actions: { gap: spacing.sm },
+  section: { gap: spacing.sm, marginTop: spacing.md },
   pressed: { opacity: 0.9 },
   empty: { gap: spacing.sm, alignItems: 'center', paddingVertical: spacing.xl },
   emptyIcon: { width: 88, height: 88, borderRadius: 20, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs },
@@ -214,21 +176,8 @@ const styles = StyleSheet.create({
   nextTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
   nextChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flexShrink: 1 },
   nextHospital: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
-  nextTitle: { fontSize: 26, lineHeight: 36, fontWeight: '700', color: colors.text },
+  nextTitle: { ...typo.headline, color: colors.text },
   nextBox: { gap: spacing.sm, marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.surface },
-
-  pending: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: 20, backgroundColor: colors.surface },
-  pendingIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
-  pendingBody: { flex: 1, gap: 2 },
-  pendingTitle: { fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
-  pendingSub: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
-  pendingAction: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingLeft: 14, paddingRight: 8, borderRadius: radius.button, backgroundColor: colors.card },
-  pendingActionText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.primary },
-
-  help: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
-  helpIcon: { width: 56, height: 56, borderRadius: 16, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  helpTitle: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.text },
-  helpButton: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingLeft: 16, paddingRight: 8, borderRadius: radius.card, backgroundColor: colors.surface },
 
   dev: { gap: spacing.sm, marginTop: spacing.md },
   devTitle: { paddingHorizontal: 4, fontSize: typo.small.fontSize, fontWeight: '700', color: colors.textSub },

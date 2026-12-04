@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
+import { SectionHeader } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Icon } from '../../components/Icon';
@@ -75,41 +76,41 @@ export default function CalendarTab() {
         onToday={() => select(today)}
       />
 
-      <View style={styles.head}>
-        <Icon name="event-available" size={26} />
-        <Text accessibilityRole="header" style={styles.headTitle}>
-          {dateLabel(selected)}
-          {selected === today ? ' · 오늘' : ''}
-        </Text>
-        <Text style={styles.headCount}>항목 {counts[selected] ?? 0}개</Text>
-      </View>
+      <View style={styles.section}>
+        <SectionHeader
+          title={`${dateLabel(selected)}${selected === today ? ' · 오늘' : ''}`}
+          right={`항목 ${counts[selected] ?? 0}개`}
+        />
 
-      {dayItems.length === 0 ? (
-        <>
-          <Card style={styles.emptyCard}>
-            <View style={styles.emptyIcon}><Icon name="event-busy" size={40} /></View>
-            <Text style={styles.emptyTitle}>등록된 병원 일정이 없어요</Text>
-            <Text style={styles.empty}>이 날은 예정된 병원 진료나 검사가 없어요</Text>
-          </Card>
-          <Button label="병원 안내문 찍어 추가" icon="document-scanner" size="large" onPress={() => router.push('/upload')} />
-          <Button label="새 일정 직접 등록하기" icon="add-circle-outline" size="large" variant="secondary"
-            onPress={() => router.push({ pathname: '/add', params: { date: selected } })} />
-        </>
-      ) : (
-        <>
-          {dayItems.map((item) => (
-            <ScheduleRow key={item.key} item={item} showDate={false} onPress={() => openSchedule(item)} />
-          ))}
-          <Button
-            label="이 날 일정 추가"
-            icon="add-circle-outline"
-            variant="secondary"
-            size="large"
-            onPress={() => setChoosing(true)}
-            hint="안내문 찍기와 직접 입력 중에서 고를 수 있어요"
-          />
-        </>
-      )}
+        {dayItems.length === 0 ? (
+          <>
+            <Card style={styles.emptyCard}>
+              <View style={styles.emptyIcon}><Icon name="event-busy" size={40} /></View>
+              <Text style={styles.emptyTitle}>등록된 병원 일정이 없어요</Text>
+              <Text style={styles.empty}>이 날은 예정된 병원 진료나 검사가 없어요</Text>
+            </Card>
+            <View style={styles.actions}>
+              <Button label="병원 안내문 찍어 추가" icon="document-scanner" size="large" onPress={() => router.push('/upload')} />
+              <Button label="새 일정 직접 등록하기" icon="add-circle-outline" size="large" variant="secondary"
+                onPress={() => router.push({ pathname: '/add', params: { date: selected } })} />
+            </View>
+          </>
+        ) : (
+          <>
+            {dayItems.map((item) => (
+              <ScheduleRow key={item.key} item={item} showDate={false} onPress={() => openSchedule(item)} />
+            ))}
+            <Button
+              label="이 날 일정 추가"
+              icon="add-circle-outline"
+              variant="secondary"
+              size="large"
+              onPress={() => setChoosing(true)}
+              hint="안내문 찍기와 직접 입력 중에서 고를 수 있어요"
+            />
+          </>
+        )}
+      </View>
 
       <AddChoiceSheet
         visible={choosing}
@@ -129,9 +130,8 @@ export default function CalendarTab() {
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: 4, marginTop: spacing.xs },
-  headTitle: { flex: 1, fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight, fontWeight: '700', color: colors.text },
-  headCount: { fontSize: typo.small.fontSize, fontWeight: '700', color: colors.textSub },
+  section: { gap: spacing.sm, marginTop: spacing.md },
+  actions: { gap: spacing.sm },
   emptyCard: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg },
   emptyIcon: { width: 80, height: 80, borderRadius: radius.card + 4, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   emptyTitle: { textAlign: 'center', fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight, fontWeight: '700', color: colors.text },

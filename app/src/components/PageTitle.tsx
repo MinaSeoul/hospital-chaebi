@@ -35,15 +35,6 @@ const styles = StyleSheet.create({
   box: { paddingHorizontal: 4, paddingTop: 8, gap: 8 },
   center: { alignItems: 'center' },
   textCenter: { textAlign: 'center' },
-  title: {
-    fontSize: typo.display.fontSize,
-    lineHeight: typo.display.lineHeight,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  subtitle: {
-    fontSize: typo.body.fontSize,
-    lineHeight: typo.body.lineHeight,
-    color: colors.textSub,
-  },
+  title: { ...typo.display, color: colors.text },
+  subtitle: { ...typo.body, color: colors.textSub },
 });

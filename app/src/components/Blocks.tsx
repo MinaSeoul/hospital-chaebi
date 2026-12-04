@@ -206,12 +206,12 @@ export const blocks = StyleSheet.create({
   hero: { alignItems: 'center', gap: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.sm },
   heroIcon: { width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs },
   heroSquare: { borderRadius: 24 },
-  heroTitle: { textAlign: 'center', fontSize: 26, lineHeight: 36, fontWeight: '700', color: colors.text },
+  heroTitle: { textAlign: 'center', ...typo.headline, color: colors.text },
   heroMessage: { textAlign: 'center', fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
 
   section: { gap: 2, marginTop: spacing.sm, paddingHorizontal: 4 },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  sectionTitle: { flexShrink: 1, fontSize: 22, lineHeight: 31, fontWeight: '700', color: colors.text },
+  sectionTitle: { flexShrink: 1, ...typo.title, fontWeight: '700', color: colors.text },
   sectionRight: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.textSub },
   sectionSub: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.textSub },
 
