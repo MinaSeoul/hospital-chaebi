@@ -105,6 +105,12 @@ export async function forgetPlan(planId: string): Promise<void> {
   set({ plans, edits, contactEdits });
 }
 
+/** 설정의 ‘내 정보 지우기’: 보관한 결과와 직접 확인한 값을 모두 지운다. */
+export async function forgetAllPlans(): Promise<void> {
+  await ready;
+  set({ plans: {}, edits: {}, contactEdits: {} });
+}
+
 export async function updateEvent(planId: string, eventId: string, patch: EventEdit): Promise<ApplyResult> {
   await ready;
   const plan = await loadPlan(planId);

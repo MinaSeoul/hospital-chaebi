@@ -2,12 +2,15 @@ import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
+import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Icon } from '../../components/Icon';
 import { colors, radius, spacing, typo } from '../../theme';
 import type { DraftResult } from '../calendar/phoneEventDraft';
 import { applyReminders, useReminderOffsets, type ApplyResult } from './reminderStore';
 import { eventStart, REMINDER_OFFSETS, type OffsetId } from './reminderPlan';
+import { describeOffsets } from '../settings/settingsModel';
+import { useSettings } from '../settings/settingsStore';
 
 type Message = { tone: 'good' | 'info' | 'bad'; text: string; settings?: boolean };
 
@@ -47,21 +50,22 @@ export function ReminderSettings({
   route: string;
 }) {
   const selected = useReminderOffsets(storeKey);
+  const defaults = useSettings().reminderOffsets;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
 
   const start = result.ok ? eventStart(result.draft) : null;
   const past = start !== null && start.getTime() < Date.now();
 
-  const toggle = async (id: OffsetId) => {
+  const change = async (next: OffsetId[]) => {
     if (!result.ok || busy) return;
-    const next = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
     setBusy(true);
     setMessage(null);
     const applied = await applyReminders(storeKey, result.draft, result.needsReview, next, route);
     setBusy(false);
     setMessage(toMessage(applied, next.length));
   };
+  const toggle = (id: OffsetId) => change(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
 
   return (
     <Card style={styles.card}>
@@ -80,6 +84,11 @@ export function ReminderSettings({
             받고 싶은 때를 눌러 주세요. 여러 개를 고를 수 있어요.
             {!result.draft.startTime ? '\n시간을 모르는 일정은 그날 오전 9시를 기준으로 알려 드려요.' : ''}
           </Text>
+
+          {selected.length === 0 && defaults.length > 0 ? (
+            <Button label={`기본 알림 받기 · ${describeOffsets(defaults)}`} icon="notifications-active" size="large"
+              disabled={busy} onPress={() => void change([...defaults])} />
+          ) : null}
 
           <View style={styles.chips} accessibilityRole="none">
             {REMINDER_OFFSETS.map((o) => {

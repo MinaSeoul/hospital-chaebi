@@ -19,7 +19,8 @@
     "src/features/plan/__tests__/*.test.ts",
     "src/features/share/__tests__/*.test.ts",
     "src/api/__tests__/*.test.ts",
-    "src/features/archive/__tests__/*.test.ts"
+    "src/features/archive/__tests__/*.test.ts",
+    "src/features/settings/__tests__/*.test.ts"
   ],
   "exclude": [
     "node_modules",

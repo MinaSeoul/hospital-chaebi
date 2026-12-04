@@ -14,6 +14,7 @@ import { PageTitle } from '../../components/PageTitle';
 import { Screen } from '../../components/Screen';
 import type { InstructionView, PlanView } from './viewModel';
 import { buildReadContent } from './readLines';
+import { updateSettings, useSettings } from '../settings/settingsStore';
 
 import { colors, radius, typo } from '../../theme';
 
@@ -42,9 +43,11 @@ export function PlanReader({ view, scope, linked = NO_LINKED }: {
 }) {
   const [playing, setPlaying] = useState(false);
   const [active, setActive] = useState(-1);
-  const [speed, setSpeed] = useState<Speed>('slow');
+  // 읽는 속도·목소리는 설정 탭과 같은 값을 쓴다. 여기서 바꾸면 다음에도 그대로 남는다.
+  const { speed, voice } = useSettings();
+  const setSpeed = (value: Speed) => updateSettings({ speed: value });
+  const setVoice = (value: TtsVoice) => updateSettings({ voice: value });
   const [failed, setFailed] = useState(false);
-  const [voice, setVoice] = useState<TtsVoice>('female');
   const [engine, setEngine] = useState<'server' | 'device' | null>(null);
   const [restart, setRestart] = useState(0);
 
