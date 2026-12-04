@@ -146,6 +146,7 @@ function initialValue(target: EditTarget, event?: VisitEvent): string | null {
   if (target.kind === 'date') return event.fields.date?.value ?? null;
   if (target.kind === 'time') return event.times[target.index]?.start ?? null;
   if (target.kind === 'location') return event.fields.location?.value ?? '';
+  if (target.kind === 'instruction') return null;
   return event.fields[target.key]?.value ?? '';
 }
 

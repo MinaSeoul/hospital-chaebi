@@ -23,7 +23,18 @@ export interface EventEdit {
    * 'date' · 'time:0' · 'location' · 'department' · 'exam_name' · 'instruction:<id>'
    */
   confirmed?: string[];
+  /** 준비사항 문구를 고친 값: 안내 ID → 고친 문구. 원문은 서버 결과에 그대로 남는다. */
+  instructionTexts?: Record<string, string>;
 }
+
+/** 금식·복약·주의사항은 틀린 문구가 그대로 퍼지면 위험하므로 앱에서 고치지 않는다. 나머지 준비사항 문구는 고칠 수 있다. */
+const PROTECTED_INSTRUCTION_CATEGORIES = new Set(['fasting', 'medication', 'caution']);
+
+export function canEditInstructionText(category: string): boolean {
+  return !PROTECTED_INSTRUCTION_CATEGORIES.has(category);
+}
+
+export const MAX_INSTRUCTION_TEXT = 500;
 
 export type DateEdits = Readonly<Record<string, EventEdit>>;
 
@@ -49,6 +60,13 @@ export function validateEventEdit(edit: EventEdit, event?: VisitEvent): void {
       throw new Error('고친 내용을 확인해 주세요.');
     }
   }
+  if (edit.instructionTexts !== undefined) {
+    const texts = edit.instructionTexts;
+    if (!texts || typeof texts !== 'object' || Array.isArray(texts) || Object.values(texts).some(value =>
+      typeof value !== 'string' || !value.trim() || value.length > MAX_INSTRUCTION_TEXT)) {
+      throw new Error('고친 준비사항을 확인해 주세요.');
+    }
+  }
   if (edit.confirmed !== undefined && (!Array.isArray(edit.confirmed) || edit.confirmed.some(item => typeof item !== 'string'))) {
     throw new Error('확인한 항목을 찾을 수 없어요.');
   }
@@ -68,6 +86,7 @@ export function mergeEventEdit(previous: EventEdit | undefined, patch: EventEdit
   const merged = { ...previous, ...patch };
   if (times.size) merged.times = [...times.values()].sort((a,b) => a.index - b.index);
   if (previous?.details || patch.details) merged.details = { ...previous?.details, ...patch.details };
+  if (previous?.instructionTexts || patch.instructionTexts) merged.instructionTexts = { ...previous?.instructionTexts, ...patch.instructionTexts };
   if (previous?.confirmed || patch.confirmed) merged.confirmed = [...new Set([...(previous?.confirmed ?? []), ...(patch.confirmed ?? [])])];
   return merged;
 }
@@ -87,8 +106,13 @@ export function applyDateEdits(plan: VisitPlan, edits: DateEdits): VisitPlan {
     ...plan.events.map(event => editKey(plan.document_id, event.event_id))];
   const confirmedInstructions = new Set(confirmationKeys.flatMap(key => (edits[key]?.confirmed ?? [])
     .filter(item => item.startsWith('instruction:')).map(item => item.slice('instruction:'.length))));
-  const instructions = confirmedInstructions.size
-    ? plan.instructions.map(item => confirmedInstructions.has(item.instruction_id) ? confirmInstructionContent(item) : item)
+  const editedTexts = Object.assign({}, ...confirmationKeys.map(key => edits[key]?.instructionTexts ?? {})) as Record<string, string>;
+  const instructions = confirmedInstructions.size || Object.keys(editedTexts).length
+    ? plan.instructions.map(item => {
+      const text = editedTexts[item.instruction_id]?.trim();
+      if (text && canEditInstructionText(item.category)) return { ...confirmInstructionContent(item), text };
+      return confirmedInstructions.has(item.instruction_id) ? confirmInstructionContent(item) : item;
+    })
     : plan.instructions;
   const events = plan.events.map(event => {
     const edit = edits[editKey(plan.document_id, event.event_id)];

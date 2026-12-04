@@ -183,22 +183,22 @@ function FieldActions({ field, event, onSave }: {
   };
   const confirm = () => void run({ confirmed: [field.id] }, `${field.label} 확인했어요`);
 
-  if (field.kind === 'instruction') {
+  // 금식·약·주의사항은 앱에서 고치지 않는다. 원문과 다르면 병원에 확인하게 한다.
+  if (field.kind === 'instruction' && field.important) {
     return <View style={styles.actions}>
       <Button label="원문과 같아요" icon="check" size="large" disabled={busy} onPress={confirm} />
-      <Text style={styles.photoNote}>
-        {field.important ? '금식·약 안내는 앱에서 바꾸지 않아요. 원문과 다르면 병원에 꼭 확인해 주세요.'
-          : '준비사항 문구는 원문 그대로 보여 드려요. 원문과 다르면 병원에 확인해 주세요.'}
-      </Text>
+      <Text style={styles.photoNote}>금식·약 안내는 앱에서 바꾸지 않아요. 원문과 다르면 병원에 꼭 확인해 주세요.</Text>
     </View>;
   }
 
   const time = field.kind === 'time' ? event.times[field.index ?? 0] : null;
-  const target: EditTarget = field.kind === 'date' ? { kind: 'date' }
+  const target: EditTarget = field.kind === 'instruction' ? { kind: 'instruction', id: field.id.slice('instruction:'.length) }
+    : field.kind === 'date' ? { kind: 'date' }
     : field.kind === 'time' ? { kind: 'time', index: field.index ?? 0, end: time?.end ?? null }
       : field.kind === 'location' ? { kind: 'location' }
         : { kind: 'detail', key: field.id as 'department' | 'exam_name' };
-  const initial = target.kind === 'date' ? event.fields.date?.value ?? null
+  const initial = target.kind === 'instruction' ? tidyText(field.text ?? '')
+    : target.kind === 'date' ? event.fields.date?.value ?? null
     : target.kind === 'time' ? time?.start ?? null
       : target.kind === 'location' ? event.fields.location?.value ?? ''
         : event.fields[target.key]?.value ?? '';
