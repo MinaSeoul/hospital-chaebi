@@ -2,6 +2,7 @@ import { Checklist } from '../../../features/plan/Checklist';
 import { useChecklist } from '../../../features/checklist/checklistStore';
 import { AutomaticPreparationLinks } from '../../../features/plan/AutomaticPreparationLinks';
 import { OtherGuides } from '../../../features/plan/OtherGuides';
+import { useAutomaticPreparationLinks } from '../../../features/plan/useAutomaticPreparationLinks';
 import { SourceEvidence } from '../../../features/plan/SourceEvidence';
 import { eventSourcePages } from '../../../features/plan/sourcePages';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -40,6 +41,8 @@ export default function ScheduleScreen() {
   const checklist = useChecklist(planId);
   const [excluded, setExcluded] = useState<string[]>([]);
   const { items } = useSchedules();
+  // 찾은 일정 확인에서는 연결 구간을 보여 주지 않으므로, 준비 안내를 일정에 맞춰 보는 자동 연결은 여기서 조용히 실행한다.
+  useAutomaticPreparationLinks(view ?? null);
   const [mergeChoices, setMergeChoices] = useState<Record<string, string | null>>({});
   const saved = store.planIds.includes(planId);
   useEffect(() => {

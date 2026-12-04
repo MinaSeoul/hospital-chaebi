@@ -25,6 +25,7 @@ import { editKey } from '../../../../features/plan/planEdits';
 import { DateConfirm } from '../../../../features/plan/DateConfirm';
 import { ContactsCard } from '../../../../features/plan/ContactsCard';
 import { PlainInstructions } from '../../../../features/plan/PlainInstructions';
+import { PendingEventGuides } from '../../../../features/plan/PendingEventGuides';
 import { EventHero } from '../../../../features/plan/EventHero';
 import { ReminderSettings } from '../../../../features/reminders/ReminderSettings';
 import { PlanLoadState } from '../../../../features/plan/PlanLoadState';
@@ -111,6 +112,8 @@ export default function EventDetailScreen() {
 
       <PlainInstructions plan={plan} items={event.instructions} isDone={isDone} onToggle={toggleDone}
         onReview={openConfirm} sourcePlanId={view.planId} />
+
+      <PendingEventGuides view={view} eventId={event.id} />
 
       <SourceEvidence planId={view.planId} collapsed evidence={[
         ...event.dateEvidence, ...event.times.flatMap(item => item.evidence),
