@@ -120,8 +120,6 @@ export default function EventDetailScreen() {
         <DateConfirm
           planId={view.planId}
           eventId={event.id}
-          currentKey={event.dateKey}
-          evidenceText={event.dateEvidence.map((d) => d.text).join(' ')}
           needsDate={!event.dateKey}
           confirmed={edits[editKey(view.planId, event.id)]?.dateKey !== undefined}
         />
