@@ -3,6 +3,8 @@ azure-storage-blob==12.28.0
 -r requirements-speech.txt
 fastapi==0.165.0
 openai==3.57.0
+# fastapi 0.165.0의 telemetry가 opentelemetry-api 1.46.0의 get_logger() 형식과 맞지 않아 모든 요청이 500이 된다.
+opentelemetry-api<1.46
 pillow==12.1.1
 pydantic==2.14.4
 python-multipart==0.0.22
