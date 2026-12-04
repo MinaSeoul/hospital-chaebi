@@ -152,7 +152,7 @@ function AlbumReview({ image, pageNumber }: { image: LocalImage; pageNumber: num
       : !preview ? '사진을 보정하고 있어요' : isOriginal ? '원본 사진을 확인해 주세요' : '안내문 전체가 잘 보이나요?'}</Text>
     {/* 안내 문구는 제목 바로 아래에 둔다. 도구 버튼은 그 아래, 사진 위에 두어 사진 높이가 바뀌어도 버튼은 제자리에 있다.
         문구는 모두 두 줄 이내이고, 줄 수가 바뀌어도 버튼이 움직이지 않도록 보기 화면에서는 문구 칸의 높이를 두 줄로 고정한다. */}
-    {/* 범위 안내는 줄바꿈 없이 한 줄로 보여 주고, 좁은 화면에서는 16 아래로 내려가지 않는 선에서 글자를 줄여 맞춘다. */}
+    {/* 범위 안내는 줄바꿈 없이 한 줄로 보여 주고, 좁은 화면에서는 글자를 조금 줄여 맞춘다. */}
     <Text style={[styles.description, !editing && styles.descriptionFixed]}
       {...(message === CROP_HINT ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.89 } : {})}>{message}</Text>
     {!editing ? <View style={styles.tools}>
@@ -196,8 +196,8 @@ export default function Review() {
 
 const styles = StyleSheet.create({
   title: { color: colors.text, ...typo.headline },
-  description: { color: colors.textSub, fontSize: fontSize.body, lineHeight: 26 },
-  descriptionFixed: { minHeight: 26 * 2 },
+  description: { color: colors.textSub, fontSize: fontSize.body, lineHeight: 25 },
+  descriptionFixed: { minHeight: 25 * 2 },
   photo: { alignItems: 'center', padding: spacing.lg, paddingTop: 64, borderRadius: 20, backgroundColor: colors.surface },
   overlayLeft: { position: 'absolute', top: spacing.sm, left: spacing.sm },
   overlayRight: { position: 'absolute', top: spacing.sm, right: spacing.sm },

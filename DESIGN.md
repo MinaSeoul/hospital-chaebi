@@ -1,15 +1,15 @@
 ---
 name: 병원채비
 colors:
-  background: "#F2FFF9"
-  primary-container: "#C9F2E2"
+  background: "#F6F8F7"
+  primary-container: "#E2F4EB"
   accent: "#7ED9B7"
   brand-green: "#2E9C7C"
   primary: "#1F4B3E"
   on-primary: "#FFFFFF"
   surface: "#FFFFFF"
-  on-surface: "#182722"
-  muted: "#455C53"
+  on-surface: "#111C17"
+  muted: "#5A6A63"
   outline: "#71877D"
   warning: "#A61B5B"
   warning-container: "#FDF0F5"
@@ -18,32 +18,32 @@ colors:
 typography:
   headline-lg:
     fontFamily: Pretendard
-    fontSize: 30px
+    fontSize: 28px
     fontWeight: 700
-    lineHeight: 1.4
+    lineHeight: 1.3
   headline-md:
     fontFamily: Pretendard
-    fontSize: 24px
+    fontSize: 22px
     fontWeight: 700
     lineHeight: 1.4
   title-md:
     fontFamily: Pretendard
-    fontSize: 22px
+    fontSize: 19px
     fontWeight: 700
     lineHeight: 1.45
   body-lg:
     fontFamily: Pretendard
-    fontSize: 18px
+    fontSize: 16px
     fontWeight: 500
-    lineHeight: 1.6
+    lineHeight: 1.55
   label-lg:
     fontFamily: Pretendard
-    fontSize: 20px
+    fontSize: 17px
     fontWeight: 700
-    lineHeight: 1.4
+    lineHeight: 1.45
   label-md:
     fontFamily: Pretendard
-    fontSize: 16px
+    fontSize: 14px
     fontWeight: 600
     lineHeight: 1.5
 spacing:
@@ -86,17 +86,21 @@ components:
 
 기존 병원채비 화면 캡처와 화면설계서를 기준으로 한 화면씩 수정한다. 화면에 있는 정보, 주요 버튼과 보조 버튼의 순서, 화면 이동을 유지한다. 제목과 핵심 값의 크기 차이, 텍스트 왼쪽 기준선, 섹션 사이 여백, 버튼 스타일로 위계를 만든다. 이미 확정한 홈을 다른 화면의 스타일 기준으로 쓴다.
 
+## 디자인 방향 (2026-12-04 갱신)
+
+연령층에 맞춘 큰 글씨 중심 기준에서, 20~30대가 보기에도 세련되고 깔끔한 기준으로 바꿨다. 글자는 제목 28 · 섹션 22 · 카드 제목 19 · 소제목·버튼 17 · 본문 16 · 라벨 14로 두어 읽기 편한 크기를 지키면서 이전보다 조금 줄이고, 카드 그림자는 옅고 넓게, 모서리는 20, 조작 영역은 최소 48로 둔다. 구성과 화면 흐름은 그대로이며, 기준 값은 `app/src/theme/index.ts`가 한곳에서 관리한다. 고령 사용자를 위한 글자 확대는 휴대폰의 글자 크기 설정을 따른다. 실기기 확인 전이다.
+
 ## Colors
 
 | 색상 | 용도 |
 | --- | --- |
-| `#F2FFF9` | 기본 화면 배경 |
-| `#C9F2E2` | 보조 버튼, 선택한 날짜의 배경. 딥그린 글자와 함께 사용 |
+| `#F6F8F7` | 기본 화면 배경 |
+| `#E2F4EB` | 보조 버튼, 선택한 날짜의 배경. 딥그린 글자와 함께 사용 |
 | `#7ED9B7` | 완료 배지 배경. 딥그린 아이콘과 ‘완료’ 라벨을 함께 표시 |
 | `#2E9C7C` | 밝은 배경에서 단계 표시나 아이콘에 쓰는 브랜드 초록 |
 | `#1F4B3E` | 흰 글자가 올라가는 기본 버튼, 밝은 배경 위의 링크와 강조 텍스트 |
 
-카드는 흰색, 본문은 `#182722`, 보조 설명은 `#455C53`을 쓴다. 입력란 경계에는 `#71877D`를 쓴다. 날짜·시간·장소의 ‘확인 필요’와 필수 준비사항의 ‘꼭 지켜 주세요’는 로즈 글자 `#A61B5B`와 옅은 로즈 배경 `#FDF0F5`를 함께 사용한다. 가림 후보는 로즈 점선과 `rgba(236, 72, 153, 0.18)` 채움으로 표시한다. 오류는 옅은 붉은 배경과 짙은 붉은 글자로 표시한다. 상태에는 아이콘과 한국어 라벨을 함께 둔다.
+카드는 흰색, 본문은 `#111C17`, 보조 설명은 `#5A6A63`을 쓴다. 입력란 경계에는 `#71877D`를 쓴다. 날짜·시간·장소의 ‘확인 필요’와 필수 준비사항의 ‘꼭 지켜 주세요’는 로즈 글자 `#A61B5B`와 옅은 로즈 배경 `#FDF0F5`를 함께 사용한다. 가림 후보는 로즈 점선과 `rgba(236, 72, 153, 0.18)` 채움으로 표시한다. 오류는 옅은 붉은 배경과 짙은 붉은 글자로 표시한다. 상태에는 아이콘과 한국어 라벨을 함께 둔다.
 
 모든 텍스트는 실제 배경과 4.5:1 이상, 의미 있는 아이콘과 조작에 필요한 경계는 인접 색상과 3:1 이상을 유지한다. `#2E9C7C` 위의 흰 글자는 약 3.4:1이므로 기본 버튼에는 딥그린을 쓴다.
 
@@ -112,7 +116,7 @@ components:
 - 기존 앱의 상단 바를 기준으로 화면 이름과 뒤로 가기를 배치한다. 본문 첫 블록에는 사용자가 가장 먼저 알아야 할 정보 하나를 큰 글자로 두고, 필요한 설명을 바로 아래에 한 문장 붙인다. 예를 들어 전송 전에는 ‘가린 사진만 보내요’를 먼저 보여준다. [TDS Top](https://tossmini-docs.toss.im/tds-mobile/components/top/)
 - 제목, 핵심 값, 설명은 같은 왼쪽 기준선에 맞춘다. 한 묶음 안의 간격은 8~12, 다른 묶음 사이의 간격은 24~32로 둔다. 화면설계서에 지정된 촬영 장수처럼 기존 화면의 중앙 정렬에는 해당 화면의 구성을 따른다.
 - 한 화면에서 딥그린으로 채운 기본 버튼은 하나로 강조한다. 기존 화면에서 하단에 두는 ‘보내기’, ‘일정 저장’ 같은 완료 행동은 안전 영역 위에 전체 너비로 배치한다. 보조 행동은 옅은 민트 버튼이나 딥그린 텍스트 버튼으로 표시하고 기존 순서와 12 이상의 간격을 유지한다. 하단 고정 영역만큼 스크롤 여백을 확보한다. [TDS BottomCTA](https://tossmini-docs.toss.im/tds-mobile/components/BottomCTA/check-first/)
-- 기본·보조 버튼의 최소 높이는 56, 뒤로 가기·달력 날짜·체크 항목 등 모든 조작 영역은 최소 48×48이다. 좁은 화면이나 글자 확대에서 달력과 함께 날짜별 일정 목록을 제공해 날짜를 쉽게 선택할 수 있게 한다.
+- 기본·보조 버튼의 최소 높이는 54, 뒤로 가기·달력 날짜·체크 항목 등 모든 조작 영역은 최소 48×48이다. 좁은 화면이나 글자 확대에서 달력과 함께 날짜별 일정 목록을 제공해 날짜를 쉽게 선택할 수 있게 한다.
 
 ## Elevation & Depth
 
@@ -120,7 +124,7 @@ components:
 
 ## Shapes
 
-카드 모서리는 16, 버튼과 입력란은 12로 둥글게 한다. 상세로 이동하는 일정 행이나 카드는 전체를 누를 수 있게 하고 오른쪽 화살표로 이동을 표시한다. 화면 읽기 도구에는 일정 이름과 이동 목적을 전달한다.
+카드 모서리는 20, 버튼과 입력란은 14로 둥글게 한다. 상세로 이동하는 일정 행이나 카드는 전체를 누를 수 있게 하고 오른쪽 화살표로 이동을 표시한다. 화면 읽기 도구에는 일정 이름과 이동 목적을 전달한다.
 
 ## Motion & Micro-interaction
 

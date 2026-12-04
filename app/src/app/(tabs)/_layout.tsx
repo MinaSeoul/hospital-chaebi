@@ -41,7 +41,7 @@ export default function TabsLayout() {
           return <Pressable key={name} onPress={open} accessibilityRole="button" accessibilityLabel="안내문 촬영하기"
             style={({ pressed }) => [styles.item, bottom, pressed && styles.pressed]}>
             <View style={styles.fab}>
-              <MaterialCommunityIcons name={icon} size={32} color={colors.onPrimary} accessible={false} importantForAccessibility="no" />
+              <MaterialCommunityIcons name={icon} size={28} color={colors.onPrimary} accessible={false} importantForAccessibility="no" />
             </View>
             <Text style={[styles.label, styles.captureLabel]}>{label}</Text>
           </Pressable>;
@@ -50,7 +50,7 @@ export default function TabsLayout() {
           accessibilityLabel={label} accessibilityState={{ selected }}
           style={({ pressed }) => [styles.item, styles.tab, bottom, selected && styles.tabOn, pressed && styles.pressed]}>
           <View style={styles.tabInner}>
-            <MaterialCommunityIcons name={selected ? activeIcon : icon} size={26}
+            <MaterialCommunityIcons name={selected ? activeIcon : icon} size={24}
               color={selected ? colors.primary : colors.textSub} accessible={false} importantForAccessibility="no" />
             <Text style={[styles.label, selected ? styles.labelOn : styles.labelOff]}>{label}</Text>
           </View>
@@ -66,18 +66,18 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'stretch', backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.border, overflow: 'visible' },
-  item: { flex: 1, minHeight: 70, alignItems: 'center', justifyContent: 'flex-end' },
+  bar: { flexDirection: 'row', alignItems: 'stretch', backgroundColor: colors.card, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'visible' },
+  item: { flex: 1, minHeight: 60, alignItems: 'center', justifyContent: 'flex-end' },
   // 선택 배경은 바의 맨 위부터 맨 아래(안전 영역 포함)까지 칸 전체를 채운다
-  tab: { paddingTop: 8, justifyContent: 'center' },
-  tabOn: { backgroundColor: colors.primarySoft },
+  tab: { paddingTop: 8, justifyContent: 'center', borderTopWidth: 3, borderTopColor: 'transparent' },
+  tabOn: { borderTopColor: colors.primary },
   tabInner: { alignItems: 'center', justifyContent: 'center', gap: 1 },
   label: { ...typo.small, textAlign: 'center' },
   labelOn: { fontWeight: '700', color: colors.primary },
   labelOff: { color: colors.textSub },
   // 바 위로 솟은 둥근 촬영 버튼. 테두리 없이 딥그린으로 채우고 그림자로 띄운다.
   fab: {
-    width: 64, height: 64, marginTop: -26, borderRadius: 32,
+    width: 56, height: 56, marginTop: -22, borderRadius: 28,
     backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
     shadowColor: '#0B2A20', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 8,
   },

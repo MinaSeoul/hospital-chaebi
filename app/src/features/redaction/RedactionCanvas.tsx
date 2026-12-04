@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
     centered: { flexGrow: 1, justifyContent: 'center' },
     clip: { overflow: 'hidden' },
     toolbar: { flexDirection: 'row', gap: spacing.xs },
-    modeHint: { color: colors.text, fontSize: fontSize.body, lineHeight: 28 },
+    modeHint: { color: colors.text, fontSize: fontSize.body, lineHeight: 25 },
     selected: { backgroundColor: colors.primary, borderColor: colors.primary },
     selectedText: { color: colors.onPrimary },
     tool: {

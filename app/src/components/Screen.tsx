@@ -27,7 +27,7 @@ export function Screen({
         scrollEnabled={scrollEnabled}
         contentContainerStyle={[
           styles.content,
-          { paddingHorizontal: width < 380 ? spacing.md : spacing.lg, paddingBottom: footer ? spacing.lg : spacing.xl + insets.bottom },
+          { paddingHorizontal: width < 380 ? spacing.md : 20, paddingBottom: footer ? spacing.lg : spacing.xl + insets.bottom },
         ]}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
