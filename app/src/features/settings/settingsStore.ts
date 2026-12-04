@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, parseSettings, type Settings } from './settingsModel'
 const FILE = 'settings';
 let state: Settings = DEFAULT_SETTINGS;
 let touched = false;
+let loaded = false;
 const listeners = new Set<() => void>();
 let persistence = Promise.resolve();
 
@@ -17,13 +18,19 @@ function subscribe(listener: () => void) {
 
 /** 앱이 시작될 때 저장된 설정을 한 번 읽어 온다. 읽는 동안 사용자가 먼저 바꾼 값이 있으면 그 값을 지킨다. */
 const ready = readStored(FILE).then(raw => {
-  if (touched) return;
-  state = parseSettings(raw);
+  if (!touched) state = parseSettings(raw);
+}).catch(() => undefined).then(() => {
+  loaded = true;
   listeners.forEach(l => l());
-}).catch(() => undefined);
+});
 
 export function useSettings(): Settings {
   return useSyncExternalStore(subscribe, () => state, () => state);
+}
+
+/** 저장된 설정을 모두 읽었는지. 읽기 전의 기본값으로 알림을 맞추지 않으려고 쓴다. */
+export function useSettingsLoaded(): boolean {
+  return useSyncExternalStore(subscribe, () => loaded, () => loaded);
 }
 
 export function updateSettings(patch: Partial<Settings>): void {

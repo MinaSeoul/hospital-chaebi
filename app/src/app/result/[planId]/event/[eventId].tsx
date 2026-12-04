@@ -79,7 +79,10 @@ export default function EventDetailScreen() {
   const openEdit = () => router.push(`/result/${planId}/event/${event.id}/edit`);
   const reviewCount = event.reviewCount + event.sharedReviewCount + view.contacts.filter(contact => contact.review.needsReview).length;
   // 날짜는 아래 ‘날짜 고르기’ 카드에서 바로 정하므로, 날짜 때문에 생긴 확인 필요는 위 ‘내용을 확인할 항목’ 개수에서 뺀다. (같은 일을 두 카드가 묻지 않게)
-  const dateCardShown = !event.dateKey || event.dateReview.needsReview || edits[editKey(view.planId, event.id)]?.dateKey !== undefined;
+  // 날짜를 아직 정하지 못했거나 확인이 필요할 때만 보여 준다. 저장하며 이미 정한 날짜는 ‘직접 확인한 날짜예요’로 다시 알리지 않는다.
+  // (저장한 뒤 날짜를 바꾸려면 ‘일정 정보 수정’을 쓴다) 아직 저장하지 않은 일정은 확인한 날짜를 바꿀 수 있게 카드를 남긴다.
+  const dateConfirmed = edits[editKey(view.planId, event.id)]?.dateKey !== undefined;
+  const dateCardShown = !event.dateKey || event.dateReview.needsReview || (dateConfirmed && !registered);
   const boxCount = reviewCount - (dateCardShown && event.dateReview.needsReview ? 1 : 0);
   const openConfirm = () => router.push(`/result/${planId}/event/${eventId}/confirm`);
   const firstTime = event.times.find(t => t.text)?.text;
@@ -116,7 +119,7 @@ export default function EventDetailScreen() {
           planId={view.planId}
           eventId={event.id}
           needsDate={!event.dateKey}
-          confirmed={edits[editKey(view.planId, event.id)]?.dateKey !== undefined}
+          confirmed={dateConfirmed}
         />
       ) : null}
 

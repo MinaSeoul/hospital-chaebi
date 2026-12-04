@@ -13,6 +13,7 @@ import { usePreparationLinks } from '../plan/preparationLinkStore';
 import { candidateReadiness } from '../plan/candidateReadiness';
 import { eventReviewKeys, eventTimeLabel } from '../plan/eventDisplay';
 import { groupSchedules } from './groupSchedules';
+import { draftFromEvent, draftFromManual, type DraftResult } from '../calendar/phoneEventDraft';
 
 /** 홈·캘린더에 보여 주는 일정 한 건. 안내문에서 온 일정과 직접 입력한 일정을 같은 모양으로 다룬다. */
 export interface ScheduleItem {
@@ -42,6 +43,8 @@ export interface ScheduleItem {
   /** 안내문에서 확인이 필요한 항목 수 */
   reviewCount: number;
   reviewKeys?: string[];
+  /** 알림을 만들 때 쓰는 일정 초안과, 알림을 누르면 열 화면 경로 */
+  reminder?: { result: DraftResult; route: string };
   sortKey: string;
 }
 
@@ -112,6 +115,7 @@ export function useSchedules() {
           important: e.instructions.find((i) => i.important)?.text ?? null,
           reviewCount: e.reviewCount + e.sharedReviewCount,
           reviewKeys: eventReviewKeys(e).map(key => `${planId}:${key}`),
+          reminder: { result: draftFromEvent(e, view.hospital, view.contacts), route: `/result/${planId}/event/${e.id}` },
           sortKey: `${e.dateKey ?? '9999-99-99'} ${e.startTime ?? '99:99'}`,
         });
       }
@@ -135,6 +139,7 @@ export function useSchedules() {
         kindLabel: scheduleCategory(m.title),
         important: null,
         reviewCount: 0,
+        reminder: { result: draftFromManual(m), route: `/schedule/${m.id}` },
         sortKey: `${m.dateKey} ${m.time ?? '99:99'}`,
       });
     }

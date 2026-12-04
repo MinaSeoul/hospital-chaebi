@@ -2,27 +2,23 @@ import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
-import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Icon } from '../../components/Icon';
 import { colors, radius, spacing, typo } from '../../theme';
 import type { DraftResult } from '../calendar/phoneEventDraft';
-import { applyReminders, useReminderOffsets, type ApplyResult } from './reminderStore';
-import { eventStart, REMINDER_OFFSETS, type OffsetId } from './reminderPlan';
+import { turnOffReminder, turnOnReminder, useReminderMuted, type ApplyResult } from './reminderStore';
+import { eventStart, planReminders } from './reminderPlan';
 import { describeOffsets } from '../settings/settingsModel';
 import { useSettings } from '../settings/settingsStore';
 
 type Message = { tone: 'good' | 'info' | 'bad'; text: string; settings?: boolean };
 
-function toMessage(result: ApplyResult, selectedCount: number): Message {
+function toMessage(result: ApplyResult | null): Message {
+  if (result === null) return { tone: 'info', text: '알림을 설정했어요.' };
   switch (result.status) {
     case 'ok':
-      if (selectedCount === 0) return { tone: 'info', text: '알림을 껐어요.' };
       if (result.scheduled === 0) return { tone: 'bad', text: '이미 지난 시간이라 알림을 만들지 못했어요.' };
-      return {
-        tone: 'good',
-        text: `알림을 설정했어요.${result.skipped > 0 ? ` 이미 지난 시간 ${result.skipped}개는 만들지 않았어요.` : ''}`,
-      };
+      return { tone: 'good', text: '알림을 설정했어요.' };
     case 'denied':
       return { tone: 'bad', text: '알림 권한이 꺼져 있어요. 휴대폰 설정에서 이 앱의 알림을 켜 주세요.', settings: true };
     case 'unsupported':
@@ -33,10 +29,10 @@ function toMessage(result: ApplyResult, selectedCount: number): Message {
 }
 
 /**
- * 일정 알림 설정: 알림을 받을 시점(일정 시각, 1시간 전, 3시간 전, 하루 전)을 눌러서 고른다.
- * 여러 개를 고를 수 있고, 고르는 즉시 휴대폰 알림이 예약된다. 다시 누르면 꺼진다.
+ * 일정 알림: 알림을 받는 때는 설정 탭에서 한 번 정하고, 저장한 일정에는 그때에 맞춰 자동으로 설정된다(ReminderSync).
+ * 이 카드는 이 일정의 알림을 받을지(스위치)만 정한다.
  *  - 날짜를 알 수 없는 일정은 알림을 만들 수 없다고 알려 준다.
- *  - 날짜·시간이 "확인 필요"인 일정은 알림 시간이 틀릴 수 있다고 알리고, 알림 글에도 그렇게 적는다.
+ *  - 날짜·시간이 ‘확인 필요’인 일정은 확인을 마치면 알림이 설정된다고 알려 준다. (틀린 시각으로 울리지 않게)
  *  - 시간을 모르는 일정은 그날 오전 9시를 기준으로 한다.
  */
 export function ReminderSettings({
@@ -49,74 +45,75 @@ export function ReminderSettings({
   /** 알림을 누르면 열 화면 경로 */
   route: string;
 }) {
-  const selected = useReminderOffsets(storeKey);
-  const defaults = useSettings().reminderOffsets;
+  const offsets = useSettings().reminderOffsets;
+  const muted = useReminderMuted(storeKey);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
+  // 누르는 즉시 화면이 바뀌도록 먼저 보여 주고, 저장이 끝나면 실제 상태를 따른다.
+  const [pendingOn, setPendingOn] = useState<boolean | null>(null);
+  const on = pendingOn ?? !muted;
 
   const start = result.ok ? eventStart(result.draft) : null;
-  const past = start !== null && start.getTime() < Date.now();
+  const past = start !== null && start.getTime() < new Date().getTime();
+  // 지금 설정하면 만들어질 알림 시점. 이미 지난 시점은 빠진다.
+  const upcoming = result.ok ? planReminders(result.draft, offsets, new Date()).planned.map(item => item.offsetId) : [];
 
-  const change = async (next: OffsetId[]) => {
-    if (!result.ok || busy) return;
+  const change = async (turnOn: boolean) => {
+    if (busy) return;
     setBusy(true);
+    setPendingOn(turnOn);
     setMessage(null);
-    const applied = await applyReminders(storeKey, result.draft, result.needsReview, next, route);
-    setBusy(false);
-    setMessage(toMessage(applied, next.length));
+    try {
+      if (!turnOn) {
+        await turnOffReminder(storeKey);
+        setMessage({ tone: 'info', text: '이 일정의 알림을 껐어요.' });
+      } else {
+        setMessage(toMessage(await turnOnReminder({ key: storeKey, result, route }, offsets)));
+      }
+    } catch {
+      setMessage(toMessage({ status: 'error' }));
+    } finally {
+      setPendingOn(null);
+      setBusy(false);
+    }
   };
-  const toggle = (id: OffsetId) => change(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+
+  const status = (() => {
+    if (!result.ok) return { text: '날짜를 알 수 없는 일정은 알림을 만들 수 없어요. 날짜를 먼저 확인해 주세요.', problem: true };
+    if (past) return { text: '이미 지난 일정이라 알림이 필요 없어요.', problem: true };
+    if (offsets.length === 0) return { text: '설정 탭에서 알림 받을 때를 고르면 알림을 받을 수 있어요.', problem: false };
+    if (muted) return { text: '이 일정은 알림을 받지 않아요.', problem: false };
+    if (result.needsReview) return { text: '날짜와 시간을 확인하면 알림이 설정돼요.', problem: false };
+    if (upcoming.length === 0) return { text: '이미 지난 시간이라 만들 수 있는 알림이 없어요.', problem: false };
+    return { text: `${describeOffsets(upcoming)}에 알려 드려요.${!result.draft.startTime ? '\n시간을 모르는 일정은 그날 오전 9시를 기준으로 해요.' : ''}`, problem: false };
+  })();
+  const canSwitch = result.ok && !past && offsets.length > 0;
 
   return (
     <Card style={styles.card}>
       <View style={styles.head}>
         <Icon name="notifications" size={26} color={colors.text} />
         <Text accessibilityRole="header" style={styles.title}>알림 받기</Text>
+        {canSwitch ? (
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel="이 일정 알림 받기"
+            accessibilityState={{ checked: on, disabled: busy }}
+            disabled={busy}
+            onPress={() => void change(!on)}
+            hitSlop={8}
+            style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
+          >
+            <Text style={[styles.toggleText, on && styles.toggleTextOn]}>{on ? '켜짐' : '꺼짐'}</Text>
+            <View style={[styles.track, on && styles.trackOn]}>
+              <View style={[styles.thumb, on && styles.thumbOn]} />
+            </View>
+          </Pressable>
+        ) : null}
       </View>
 
-      {!result.ok ? (
-        <Text style={styles.reason}>날짜를 알 수 없는 일정은 알림을 만들 수 없어요. 날짜를 먼저 확인해 주세요.</Text>
-      ) : past ? (
-        <Text style={styles.reason}>이미 지난 일정이라 알림을 설정할 수 없어요.</Text>
-      ) : (
-        <>
-          <Text style={styles.help}>
-            받고 싶은 때를 눌러 주세요. 여러 개를 고를 수 있어요.
-            {!result.draft.startTime ? '\n시간을 모르는 일정은 그날 오전 9시를 기준으로 알려 드려요.' : ''}
-          </Text>
-
-          {selected.length === 0 && defaults.length > 0 ? (
-            <Button label={`기본 알림 받기 · ${describeOffsets(defaults)}`} icon="notifications-active" size="large"
-              disabled={busy} onPress={() => void change([...defaults])} />
-          ) : null}
-
-          <View style={styles.chips} accessibilityRole="none">
-            {REMINDER_OFFSETS.map((o) => {
-              const on = selected.includes(o.id);
-              return (
-                <Pressable
-                  key={o.id}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: on, disabled: busy }}
-                  accessibilityLabel={`${o.label} 알림`}
-                  disabled={busy}
-                  onPress={() => void toggle(o.id)}
-                  style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}
-                >
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                    {on ? '✓  ' : ''}
-                    {o.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {result.needsReview ? (
-            <Text style={styles.caution}>날짜나 시간이 확인 필요한 일정이라 알림 시간이 틀릴 수 있어요.</Text>
-          ) : null}
-        </>
-      )}
+      <Text style={[styles.help, status.problem && styles.reason]}>{status.text}</Text>
+      {canSwitch ? <Text style={styles.sub}>알림 시각은 설정 탭에서 바꿀 수 있어요.</Text> : null}
 
       {message ? (
         <View
@@ -147,31 +144,23 @@ export function ReminderSettings({
 const styles = StyleSheet.create({
   card: { gap: spacing.sm },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  title: { flexShrink: 1, fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
-  help: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
-  reason: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.caution, fontWeight: '700' },
-  caution: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.caution, fontWeight: '700' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  chip: {
-    flexBasis: '47%',
-    flexGrow: 1,
-    minHeight: 56,
-    borderRadius: radius.button,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  chipText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.text },
-  chipTextOn: { color: colors.primary },
+  title: { flex: 1, fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '700', color: colors.text },
+  help: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.text },
+  reason: { color: colors.caution, fontWeight: '700' },
+  sub: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.textSub },
   pressed: { opacity: 0.85 },
-  box: { gap: 8, padding: 12, borderRadius: radius.button, backgroundColor: colors.primarySoft },
-  good: { backgroundColor: colors.successBg },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 48 },
+  toggleText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.textSub },
+  toggleTextOn: { color: colors.primary },
+  track: { width: 60, height: 34, borderRadius: 17, padding: 3, backgroundColor: colors.textSub, justifyContent: 'center' },
+  trackOn: { backgroundColor: colors.primary },
+  thumb: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.card },
+  thumbOn: { alignSelf: 'flex-end' },
+  box: { gap: 8, padding: 12, borderRadius: radius.button, backgroundColor: colors.surface },
+  good: { backgroundColor: colors.primarySoft },
   bad: { backgroundColor: colors.dangerBg },
   boxText: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.primary },
-  goodText: { color: colors.success },
+  goodText: { color: colors.primary },
   badText: { color: colors.danger },
   settings: { alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 16, borderRadius: radius.button, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
   settingsText: { fontSize: typo.small.fontSize, fontWeight: '700', color: colors.danger },

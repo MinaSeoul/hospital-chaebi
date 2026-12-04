@@ -12,7 +12,7 @@ export interface Settings {
   speed: ReadSpeed;
   /** 음성 안내 목소리 */
   voice: ReadVoice;
-  /** 일정 상세에서 ‘기본 알림 받기’를 눌렀을 때 설정할 알림 시점 */
+  /** 저장한 모든 일정에 자동으로 설정할 알림 시점. 비어 있으면 알림을 만들지 않는다. */
   reminderOffsets: OffsetId[];
 }
 

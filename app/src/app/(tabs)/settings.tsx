@@ -119,7 +119,7 @@ export default function Settings() {
 
     <Card style={styles.card}>
       <CardHead icon="notifications" title="일정 알림" />
-      <Text style={styles.help}>일정 상세에서 ‘기본 알림 받기’를 누르면 여기서 고른 때에 알려 드려요. 지금은 {describeOffsets(settings.reminderOffsets)}.</Text>
+      <Text style={styles.help}>저장한 모든 일정에 여기서 고른 때로 알림이 설정돼요. 받고 싶지 않은 일정은 일정 상세에서 끌 수 있어요. 지금은 {settings.reminderOffsets.length ? `${describeOffsets(settings.reminderOffsets)}에 알려 드려요` : '알림을 받지 않아요'}.</Text>
       <ChoiceChips label="기본 알림" options={REMINDER_OFFSETS} selected={settings.reminderOffsets}
         onToggle={id => updateSettings({ reminderOffsets: toggleOffset(settings.reminderOffsets, id) })} />
       <PermissionStatus />
