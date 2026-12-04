@@ -137,10 +137,6 @@ export default function EventDetailScreen() {
 
       <LinkedGuides scheduleKey={`d:${planId}:${event.id}`} />
 
-      {registered && <DeleteScheduleButton label="이 일정만 빼기" title={event.title}
-        when={[event.yearText, event.dateText ?? '날짜 미정', firstTime].filter(Boolean).join(' ')}
-        onDelete={() => removeDocumentEvent(view.planId, event.id, view.events.map(e => e.id))} />}
-
       {registered && <ReminderSettings
         storeKey={`d:${planId}:${event.id}`}
         result={phoneDraft}
@@ -148,6 +144,10 @@ export default function EventDetailScreen() {
       />}
 
       {view.contacts.length > 0 ? <ContactsCard contacts={view.contacts} onReview={openConfirm} /> : null}
+
+      {registered && <DeleteScheduleButton label="이 일정 삭제하기" title={event.title}
+        when={[event.yearText, event.dateText ?? '날짜 미정', firstTime].filter(Boolean).join(' ')}
+        onDelete={() => removeDocumentEvent(view.planId, event.id, view.events.map(e => e.id))} />}
     </Screen>
   );
 }

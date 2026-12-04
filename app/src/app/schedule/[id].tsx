@@ -69,9 +69,9 @@ export default function ScheduleDetailScreen() {
 
       <Button label="일정 정보 직접 수정하기" icon="edit-calendar" variant="secondary" size="large" onPress={edit} />
 
-      <DeleteScheduleButton label="이 일정 지우기" title={item.title} when={when} onDelete={() => removeManual(item.id)} />
-
       <ReminderSettings storeKey={`m:${item.id}`} result={draftFromManual(item)} route={`/schedule/${item.id}`} />
+
+      <DeleteScheduleButton label="이 일정 삭제하기" title={item.title} when={when} onDelete={() => removeManual(item.id)} />
     </Screen>
   );
 }
