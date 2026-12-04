@@ -36,6 +36,14 @@ const PLAY_START_TIMEOUT_MS = 3000;
 
 const HIGHLIGHT = '#FFF1A6';
 
+/**
+ * 휴대폰이 무음(진동) 모드여도 음성 안내가 들리게 한다. iOS는 소리 재생 방식을 ‘재생’으로 해 두어야 무음 스위치를 따르지 않는다.
+ * 다른 화면이나 앞선 재생이 설정을 되돌렸을 수 있으므로 소리를 낼 때마다 다시 정한다.
+ */
+async function allowSilentModePlayback(): Promise<void> {
+  try { await setAudioModeAsync({ playsInSilentMode: true }); } catch { /* 설정하지 못해도 읽기는 계속 시도한다. */ }
+}
+
 const NO_LINKED: readonly InstructionView[] = [];
 /** 서버 음성을 우선 사용하고, 사용할 수 없으면 기기 음성으로 읽는다. */
 export function PlanReader({ view, scope, linked = NO_LINKED }: {
@@ -87,12 +95,17 @@ export function PlanReader({ view, scope, linked = NO_LINKED }: {
           try { file.delete(); } catch {}
           return;
         }
+        await allowSilentModePlayback();
+        if (session.current !== current) {
+          try { file.delete(); } catch {}
+          return;
+        }
         const player = createAudioPlayer({ uri: file.uri });
         let started = false;
         const timer = setTimeout(() => {
           if (started || session.current !== current) return;
           releasePlayer();
-          speakOnDevice(text, current);
+          void speakOnDevice(text, current);
         }, PLAY_START_TIMEOUT_MS);
         audio.current = { player, file, timer };
         player.addListener('playbackStatusUpdate', (status) => {
@@ -112,13 +125,17 @@ export function PlanReader({ view, scope, linked = NO_LINKED }: {
         if (session.current !== current) return;
       }
     }
-    speakOnDevice(text, current);
+    void speakOnDevice(text, current);
   };
 
-  const speakOnDevice = (text: string, current: number) => {
+  const speakOnDevice = async (text: string, current: number) => {
     setEngine('device');
+    await allowSilentModePlayback();
+    if (session.current !== current) return;
     Speech.speak(text, {
       language: 'ko-KR',
+      // iOS: 앱의 소리 설정(무음에서도 재생)을 그대로 쓴다.
+      useApplicationAudioSession: true,
       voice: deviceVoiceId.current,
       rate: RATE[speedRef.current],
       onDone: () => {
