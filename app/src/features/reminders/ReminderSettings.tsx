@@ -51,7 +51,6 @@ export function ReminderSettings({
   const [message, setMessage] = useState<Message | null>(null);
   // 누르는 즉시 화면이 바뀌도록 먼저 보여 주고, 저장이 끝나면 실제 상태를 따른다.
   const [pendingOn, setPendingOn] = useState<boolean | null>(null);
-  const on = pendingOn ?? !muted;
 
   const start = result.ok ? eventStart(result.draft) : null;
   const past = start !== null && start.getTime() < new Date().getTime();
@@ -81,12 +80,14 @@ export function ReminderSettings({
     if (!result.ok) return { text: '날짜를 알 수 없는 일정은 알림을 만들 수 없어요. 날짜를 먼저 확인해 주세요.', problem: true };
     if (past) return { text: '이미 지난 일정이라 알림이 필요 없어요.', problem: true };
     if (offsets.length === 0) return { text: '설정 탭에서 알림 받을 때를 고르면 알림을 받을 수 있어요.', problem: false };
-    if (muted) return { text: `이 일정은 알림을 받지 않아요.${!result.draft.startTime ? '\n시간을 모르는 일정은 그날 오전 9시를 기준으로 해요.' : ''}`, problem: false };
     if (result.needsReview) return { text: '날짜와 시간을 확인하면 알림이 설정돼요.', problem: false };
     if (upcoming.length === 0) return { text: '이미 지난 시간이라 만들 수 있는 알림이 없어요.', problem: false };
+    if (muted) return { text: `이 일정은 알림을 받지 않아요.${!result.draft.startTime ? '\n시간을 모르는 일정은 그날 오전 9시를 기준으로 해요.' : ''}`, problem: false };
     return { text: `${describeOffsets(upcoming)}에 알려 드려요.${!result.draft.startTime ? '\n시간을 모르는 일정은 그날 오전 9시를 기준으로 해요.' : ''}`, problem: false };
   })();
-  const canSwitch = result.ok && !past && offsets.length > 0;
+  // 알림을 만들 수 없는 일정(날짜 없음·지난 일정·확인 필요·만들 알림 없음)은 스위치를 꺼 둔 채 눌러지지 않게 하고, 이유는 설명 글로 알려 준다.
+  const canSwitch = result.ok && !past && offsets.length > 0 && !result.needsReview && upcoming.length > 0;
+  const on = canSwitch && (pendingOn ?? !muted);
   // 방금 누른 결과가 없을 때도(화면에 처음 들어왔을 때) 지금 상태를 같은 상자로 보여 준다.
   const resting: Message | null = !canSwitch ? null
     : muted ? { tone: 'info', text: '이 일정의 알림을 껐어요.' }
@@ -99,22 +100,22 @@ export function ReminderSettings({
       <View style={styles.head}>
         <Icon name="notifications" size={26} color={colors.text} />
         <Text accessibilityRole="header" style={styles.title}>알림 받기</Text>
-        {canSwitch ? (
+        {(
           <Pressable
             accessibilityRole="switch"
             accessibilityLabel="이 일정 알림 받기"
-            accessibilityState={{ checked: on, disabled: busy }}
-            disabled={busy}
+            accessibilityState={{ checked: on, disabled: busy || !canSwitch }}
+            disabled={busy || !canSwitch}
             onPress={() => void change(!on)}
             hitSlop={8}
-            style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.toggle, !canSwitch && styles.toggleDisabled, pressed && styles.pressed]}
           >
             <Text style={[styles.toggleText, on && styles.toggleTextOn]}>{on ? '켜짐' : '꺼짐'}</Text>
             <View style={[styles.track, on && styles.trackOn]}>
               <View style={[styles.thumb, on && styles.thumbOn]} />
             </View>
           </Pressable>
-        ) : null}
+        )}
       </View>
 
       <Text style={[styles.help, status.problem && styles.reason]}>{status.text}</Text>
@@ -158,6 +159,7 @@ const styles = StyleSheet.create({
   sub: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.textSub },
   pressed: { opacity: 0.85 },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 48 },
+  toggleDisabled: { opacity: 0.45 },
   toggleText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.textSub },
   toggleTextOn: { color: colors.primary },
   track: { width: 60, height: 34, borderRadius: 17, padding: 3, backgroundColor: colors.textSub, justifyContent: 'center' },
