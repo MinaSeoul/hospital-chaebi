@@ -19,7 +19,6 @@ export function EventCard({
   onPress,
   hospital,
   order,
-  sources = [],
   onReview,
   inGroup = false,
 }: {
@@ -29,8 +28,6 @@ export function EventCard({
   hospital?: string | null;
   /** 같은 날 여러 일정이면 ‘N번째 순서’ */
   order?: number;
-  /** ‘안내문 1 · 1번 사진’ */
-  sources?: string[];
   onReview?: () => void;
   inGroup?: boolean;
 }) {
@@ -93,7 +90,6 @@ export function EventCard({
 
       <View style={styles.footer}>
         <View style={styles.footerText}>
-          {sources.map((s) => <IconRow key={s} icon="receipt-long" tone="sub">{s}</IconRow>)}
           {total > 0 ? (
             <Text style={styles.progress}>
               {done === total ? '준비사항을 모두 확인했어요' : `준비사항 ${total}개 중 ${done}개 확인`}

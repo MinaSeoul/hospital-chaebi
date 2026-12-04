@@ -4,7 +4,6 @@ import { AutomaticPreparationLinks } from '../../../features/plan/AutomaticPrepa
 import { OtherGuides } from '../../../features/plan/OtherGuides';
 import { useAutomaticPreparationLinks } from '../../../features/plan/useAutomaticPreparationLinks';
 import { SourceEvidence } from '../../../features/plan/SourceEvidence';
-import { eventSourcePages } from '../../../features/plan/sourcePages';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -100,8 +99,6 @@ export default function ScheduleScreen() {
     const target = matches.get(event.id);
     return target && mergeChoices[event.id] === target.key ? [{ planId, eventId: event.id, targetKey: target.key }] : [];
   });
-  const sourcesOf = (eventId: string) => plan
-    ? plan.events.filter(raw => raw.event_id === eventId).flatMap(raw => eventSourcePages(plan, raw)) : [];
   const openConfirm = (eventId: string) => router.push(`/result/${planId}/event/${eventId}/confirm`);
   const sameDay = events.length > 1 && events.every(e => e.dateKey && e.dateKey === events[0].dateKey);
   const dday = ddayText(events[0]?.dateKey ?? null, new Date());
@@ -182,7 +179,7 @@ export default function ScheduleScreen() {
           message={preparationOnly ? '맞는 일정이 분명하면 자동으로 연결해요. 남은 안내는 적용할 일정을 골라 주세요.' : '원문과 확인한 내용은 안내문 보관함에 남아요.'} />
       ) : (
         groupByDay(events).map((group) => (
-          <DayGroup key={group.key} planId={view.planId} hospital={view.hospital} events={group.events} sourcesOf={sourcesOf} onReview={openConfirm}
+          <DayGroup key={group.key} planId={view.planId} hospital={view.hospital} events={group.events} onReview={openConfirm}
             onOpenGroup={(id) => router.push(`/result/${view.planId}/group/${id}`)}
             onOpen={(id) => router.push(`/result/${view.planId}/event/${id}`)} />
         ))
