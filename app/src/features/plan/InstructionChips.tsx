@@ -1,3 +1,4 @@
+import { tidyText } from './tidyText';
 import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
@@ -25,7 +26,7 @@ export function InstructionChips({ items }: { items: InstructionView[] }) {
           accessible accessibilityLabel={`${item.categoryLabel}, ${item.text}${item.review.needsReview ? `, ${item.review.label}. ${item.review.message}` : ''}`}>
           <Icon name={ICON[item.categoryLabel] ?? 'check-circle-outline'} size={22} color={item.important ? colors.caution : colors.primary} />
           <View style={styles.body}>
-            <Text style={[styles.text, item.important && styles.importantText]}>{item.text}</Text>
+            <Text style={[styles.text, item.important && styles.importantText]}>{tidyText(item.text)}</Text>
             {item.review.needsReview ? <>
               <Badge label={item.review.label ?? '내용 확인'} tone={item.review.kind === 'link' ? 'primary' : 'caution'} />
               {item.review.kind === 'content' ? <Text style={styles.reason}>{item.review.message}</Text> : null}

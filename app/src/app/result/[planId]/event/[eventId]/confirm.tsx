@@ -19,6 +19,7 @@ import { FieldEditor, type EditTarget } from '../../../../../features/plan/Field
 import { dial, firstDialNumber } from '../../../../../features/plan/ContactsCard';
 import { PlanLoadState } from '../../../../../features/plan/PlanLoadState';
 import { splitTitle } from '../../../../../features/plan/titleParts';
+import { tidyText } from '../../../../../features/plan/tidyText';
 import { usePlanView } from '../../../../../features/plan/usePlanView';
 import { colors, spacing, typo } from '../../../../../theme';
 
@@ -88,12 +89,12 @@ export default function ConfirmFields() {
         <View style={styles.valueRow}>
           {/* 날짜·시간 같은 짧은 값은 크게, 준비사항 문장은 읽기 편한 크기로 원문 그대로 둔다 */}
           <Text style={[styles.value, field.kind === 'instruction' && styles.valueSentence, !field.text && styles.valueMissing]}>
-            {!field.text ? '값을 찾지 못했어요' : field.id === 'exam_name' ? splitTitle(field.text).main : field.text}
+            {!field.text ? '값을 찾지 못했어요' : field.id === 'exam_name' ? splitTitle(tidyText(field.text)).main : tidyText(field.text)}
           </Text>
           <BadgeSlot height={!field.text ? typo.headline.lineHeight : field.kind === 'instruction' ? typo.title.lineHeight : typo.display.lineHeight} />
         </View>
-        {field.id === 'exam_name' && field.text && splitTitle(field.text).extra ? (
-          <Text style={styles.valueExtra}>{splitTitle(field.text).extra}</Text>
+        {field.id === 'exam_name' && field.text && splitTitle(tidyText(field.text)).extra ? (
+          <Text style={styles.valueExtra}>{splitTitle(tidyText(field.text)).extra}</Text>
         ) : null}
         <InfoBox tone="caution" icon="info-outline" title="확인이 필요한 이유" message={field.review.message ?? '안내문에서 확인해 주세요.'} />
         <SourceEvidence evidence={field.evidence} planId={planId} />

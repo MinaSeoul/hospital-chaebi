@@ -1,3 +1,4 @@
+import { tidyText } from './tidyText';
 import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
@@ -27,7 +28,7 @@ export function InstructionContentReview({ planId, item }: { planId: string; ite
       message="아래 내용과 조건을 안내문에서 확인해 주세요. 다르거나 잘 모르겠으면 확인하지 않고 닫아도 돼요.">
       <View style={{ gap: spacing.sm }}>
         <ScrollView style={{ maxHeight: 280 }} contentContainerStyle={{ gap: spacing.sm }}>
-          <Text style={typo.body}>{item.text}</Text>
+          <Text style={typo.body}>{tidyText(item.text)}</Text>
           {item.condition ? <Text style={typo.body}>해당하는 경우: {item.condition}</Text> : null}
           <SourceEvidence planId={planId} evidence={item.evidence} />
         </ScrollView>

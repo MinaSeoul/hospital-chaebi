@@ -1,3 +1,4 @@
+import { stripDecorations } from '../plan/tidyText';
 import { formatDate, formatTime, type EventView, type InstructionView } from '../plan/viewModel';
 import { manualLocation, type ManualSchedule } from '../schedule/manualSchedule';
 
@@ -37,7 +38,7 @@ const NO_TIME = '시간은 아직 정해지지 않았어요';
 
 /** 줄바꿈·연속 공백을 한 칸으로 줄여 한 줄로 만든다. 비면 null */
 function oneLine(value: string | null | undefined): string | null {
-  return value?.replace(/\s+/g, ' ').trim() || null;
+  return (value ? stripDecorations(value) : '').replace(/\s+/g, ' ').trim() || null;
 }
 
 /**

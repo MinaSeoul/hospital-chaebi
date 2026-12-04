@@ -1,3 +1,4 @@
+import { tidyText } from './tidyText';
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -73,8 +74,8 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
       const linkedTargets = candidates.filter(c => validTargets(link, candidates).some(t => t.key === c.key));
       const suggestion = result?.decisions.find(d => d.instruction_id === item.id);
       return <View key={item.id} style={{ gap: spacing.xs, padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.card }}>
-        <Text style={typo.body}>{item.text}</Text>
-        {item.condition ? <Text style={typo.body}>해당하는 경우: {item.condition}</Text> : null}
+        <Text style={typo.body}>{tidyText(item.text)}</Text>
+        {item.condition ? <Text style={typo.body}>해당하는 경우: {tidyText(item.condition)}</Text> : null}
         {item.review.kind === 'content' && item.review.needsReview ? <InfoBox tone="caution" icon="info-outline"
           message={item.contentReview?.message ?? item.review.message ?? '안내 내용을 원문에서 확인해 주세요.'} /> : null}
         <Text style={{ ...typo.body, color: colors.textSub }}>{linkedTargets.length
@@ -89,7 +90,7 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
         <InstructionContentReview planId={view.planId} item={item} />
       </View>;
     })}
-    <BottomSheet visible={!!active} onClose={() => setSelecting(null)} icon="event" title="어느 일정에 필요한 안내인가요?" message={active?.text ?? ''}>
+    <BottomSheet visible={!!active} onClose={() => setSelecting(null)} icon="event" title="어느 일정에 필요한 안내인가요?" message={tidyText(active?.text ?? '')}>
       <Text style={typo.body}>공통 안내는 해당하는 일정을 여러 개 고를 수 있어요.</Text>
       {!options.length ? <InfoBox tone="info" icon="event-busy"
         message="연결할 예약 일정이 없어요. 알고 있는 예약을 먼저 추가해 주세요." /> : null}

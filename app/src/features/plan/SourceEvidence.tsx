@@ -6,6 +6,7 @@ import { IconRow } from '../../components/Blocks';
 import { useGuidePhotos } from '../archive/guidePhotos';
 import { colors, radius, shadow, spacing, typo } from '../../theme';
 import { EvidencePhotoViewer } from './EvidencePhotoViewer';
+import { tidyText } from './tidyText';
 import { evidencePhotoGroups } from './evidencePhotos';
 import type { EvidenceView } from './viewModel';
 
@@ -21,7 +22,7 @@ export function SourceEvidence({ evidence, planId, collapsed = false }: {
   return <View style={styles.source}>
     {!collapsed ? <>
       <Text style={styles.title}>안내문에 적힌 내용</Text>
-      {items.map(item => <IconRow key={item.id} icon="description" tone="default">{item.text}</IconRow>)}
+      {items.map(item => <IconRow key={item.id} icon="description" tone="default">{tidyText(item.text)}</IconRow>)}
     </> : null}
     {items.length ? <Button label="안내문 사진·내용 보기" icon="image" variant="outline" onPress={() => setOpen(true)} />
       : <Text style={styles.empty}>확인할 수 있는 원문 문장이 없어요.</Text>}

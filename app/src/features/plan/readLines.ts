@@ -1,3 +1,4 @@
+import { tidyText } from './tidyText';
 import { allInstructions, type EventView, type InstructionView, type PlanView } from './viewModel';
 import { eventTimeLabel } from './eventDisplay';
 
@@ -14,10 +15,11 @@ export interface ReadContent {
 
 function instructionLines(item: InstructionView): string[] {
   if (item.referenceTitle) return [`${item.referenceTitle}는 안내문 사진에서 볼 수 있어요.`];
-  const condition = item.condition && !item.text.replace(/\s/g, '').includes(item.condition.replace(/\s/g, ''))
-    ? item.condition : null;
+  const text = tidyText(item.text);
+  const condition = item.condition && !text.replace(/\s/g, '').includes(tidyText(item.condition).replace(/\s/g, ''))
+    ? tidyText(item.condition) : null;
   return [item.review.needsReview ? item.review.message ?? '안내문과 비교해 주세요.' : null,
-    [condition, item.text].filter(Boolean).join('. ')].filter((line): line is string => !!line);
+    [condition, text].filter(Boolean).join('. ')].filter((line): line is string => !!line);
 }
 
 function eventLines(e: EventView): string[] {

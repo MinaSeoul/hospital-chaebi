@@ -1,3 +1,4 @@
+import { tidyText } from './tidyText';
 import { useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
@@ -91,7 +92,7 @@ export function CandidatePicker({
                       {on ? <View style={styles.radioDot} /> : null}
                     </View>
                     <View style={styles.rowBody}>
-                      <Text style={styles.value}>{c.text}</Text>
+                      <Text style={styles.value}>{tidyText(c.text)}</Text>
                       <Text style={[styles.mark, c.markLabel.endsWith('손글씨') && styles.markHand]}>
                         {c.markLabel}
                         {c.rawText ? ` · 원문 "${c.rawText}"` : ''}

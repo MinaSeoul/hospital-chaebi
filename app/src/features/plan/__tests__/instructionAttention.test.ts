@@ -6,6 +6,7 @@ import type { VisitPlan } from '../../../types/visitPlan';
 import { toPlanView } from '../viewModel';
 import { isChecklistTask, needsInstructionAction } from '../instructionAttention';
 import { buildReadContent } from '../readLines';
+import { tidyText } from '../tidyText';
 
 function plan(text = '셔틀버스 이용안내 : https://example.invalid/broken') : VisitPlan {
   const value: VisitPlan = JSON.parse(readFileSync(resolve(process.cwd(), '../schema/examples/EX_PREPARATION_GUIDE_001_v1.json'), 'utf8'));
@@ -101,7 +102,8 @@ test('명시적인 금식 불필요 안내는 내용·근거·읽어주기를 �
     assert.equal(isChecklistTask(item), false);
     assert.equal(item.text, text);
     assert.equal(item.evidence[0].text, text);
-    assert.ok(buildReadContent(view, 'all').lines.includes(text));
+    // 읽어주기에서는 ‘■’ 같은 꾸밈 기호를 빼고 읽는다.
+    assert.ok(buildReadContent(view, 'all').lines.includes(tidyText(text)));
     assert.deepEqual(value, before);
   }
 });

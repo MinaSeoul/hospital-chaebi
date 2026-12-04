@@ -1,3 +1,4 @@
+import { tidyText } from './tidyText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Image, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions,
@@ -38,7 +39,7 @@ export function EvidencePhotoViewer({ evidence, photos, onClose }: {
             <View style={styles.quote}>
               <Text style={styles.label}>안내문에 적힌 내용</Text>
               {group.map(item => <View key={item.id} style={styles.quoteItem}>
-                <Text selectable style={styles.bodyText}>{item.text}</Text>
+                <Text selectable style={styles.bodyText}>{tidyText(item.text)}</Text>
                 {!item.image?.bbox ? <Text style={styles.small}>사진의 정확한 위치는 표시하지 못했어요.</Text> : null}
               </View>)}
             </View>
