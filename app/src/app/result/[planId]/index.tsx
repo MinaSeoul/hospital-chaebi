@@ -111,7 +111,8 @@ export default function ScheduleScreen() {
   const reviewGuideSection = <OtherGuides items={commonInstructions} />;
   const guideSection = view.unlinkedInstructions.length > 0 || view.linkableInstructions.length > 0 ? (
     <>
-    <AutomaticPreparationLinks view={view} />
+    {/* 일정이 있는 안내문은 연결을 여기서 묻지 않는다. 자동 연결은 조용히 실행하고, 남은 안내는 각 일정의 상세 안내에서 연결한다. */}
+    {preparationOnly ? <AutomaticPreparationLinks view={view} /> : null}
     {commonInstructions.length > 0 ? <>
       <SectionHeader title="일정과 별도로 볼 안내" sub="수납·운영시간·생활 안내 등을 확인해 주세요." />
       <Checklist items={commonInstructions} isDone={checklist.isDone} onToggle={checklist.toggleDone} title={null} grouped sourcePlanId={planId} />
