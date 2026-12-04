@@ -56,7 +56,7 @@ export function FieldEditor({ target, label, initial, busy, onSubmit, onCancel }
       )}
       <Text style={styles.note}>{target.kind === 'instruction'
         ? '고친 문구는 원문과 따로 보관해요. 금식·약 안내는 앱에서 바꾸지 않아요.'
-        : '고친 값은 원문과 따로 보관하고, 일정 상세에 ‘원래 읽은 값’으로 함께 남아요.'}</Text>
+        : '고친 값은 원문과 따로 보관하고, 안내문 원문은 그대로 남아요.'}</Text>
       <Button label={busy ? '저장하고 있어요' : '이 값으로 저장하기'} icon="save" size="large"
         disabled={busy || !patch} onPress={() => patch && onSubmit(patch)} />
       <Button label="취소" variant="link" disabled={busy} onPress={onCancel} />

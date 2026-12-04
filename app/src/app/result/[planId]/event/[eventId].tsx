@@ -2,25 +2,23 @@ import { SourceEvidence } from '../../../../features/plan/SourceEvidence';
 import { DeleteScheduleButton } from '../../../../features/schedule/DeleteScheduleButton';
 import { removeDocumentEvent, useScheduleStore } from '../../../../features/schedule/scheduleStore';
 import { LinkedGuides } from '../../../../features/plan/LinkedGuides';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../../../components/AppText';
 
-import { Badge } from '../../../../components/Badge';
 import { InfoBox, SuccessBanner } from '../../../../components/Blocks';
 import { Button } from '../../../../components/Button';
-import { Icon } from '../../../../components/Icon';
 import { AddToPhoneCalendar } from '../../../../features/calendar/AddToPhoneCalendar';
 import { draftFromEvent } from '../../../../features/calendar/phoneEventDraft';
 import { ShareSchedule } from '../../../../features/share/ShareSchedule';
 import { eventShareDraft, withPreparationReadiness } from '../../../../features/share/scheduleShareMessage';
 import { useLinkedInstructions } from '../../../../features/share/useLinkedInstructions';
-import { PlanReader } from '../../../../features/plan/PlanReader';
+import { ListenButton } from '../../../../components/ListenButton';
 import { Screen } from '../../../../components/Screen';
 import { useChecklist } from '../../../../features/checklist/checklistStore';
 import { useDateEdits } from '../../../../features/plan/planStore';
-import { ddayText, toPlanView } from '../../../../features/plan/viewModel';
+import { ddayText } from '../../../../features/plan/viewModel';
 import { editKey } from '../../../../features/plan/planEdits';
 import { DateConfirm } from '../../../../features/plan/DateConfirm';
 import { ContactsCard } from '../../../../features/plan/ContactsCard';
@@ -30,7 +28,7 @@ import { EventHero } from '../../../../features/plan/EventHero';
 import { ReminderSettings } from '../../../../features/reminders/ReminderSettings';
 import { PlanLoadState } from '../../../../features/plan/PlanLoadState';
 import { usePlanView } from '../../../../features/plan/usePlanView';
-import { colors, fontSize, lineHeight, radius, spacing } from '../../../../theme';
+import { colors, fontSize, lineHeight } from '../../../../theme';
 
 /** 일정 상세, 준비사항, 원문 확인과 공유·달력 연결. */
 export default function EventDetailScreen() {
@@ -76,7 +74,6 @@ export default function EventDetailScreen() {
     );
   }
 
-  const original = plan && edits[editKey(view.planId, event.id)] ? toPlanView(plan).events.find(e => e.id === event.id) : null;
   const phoneDraft = draftFromEvent(event, view.hospital, view.contacts);
   const important = event.instructions.filter((i) => i.important);
   const openEdit = () => router.push(`/result/${planId}/event/${event.id}/edit`);
@@ -102,12 +99,10 @@ export default function EventDetailScreen() {
       />
       {registered ? <AddToPhoneCalendar result={phoneDraft} /> : null}
     </>}>
-      {showChecked ? <SuccessBanner title="내용 확인을 마쳤어요" message="확인한 값은 ‘내가 확인함’으로 남아요." onClose={() => setShowChecked(false)} /> : null}
+      <Stack.Screen options={{ headerRight: () => <ListenButton onPress={() => router.push(`/result/${planId}/read?scope=event:${event.id}`)} /> }} />
+      {showChecked ? <SuccessBanner title="내용 확인을 마쳤어요" message="확인한 값은 이 휴대폰에 저장돼요." onClose={() => setShowChecked(false)} /> : null}
       {showLinked ? <SuccessBanner title="준비사항을 연결했어요" onClose={() => setShowLinked(false)} /> : null}
-      <EventHero onEditTitle={openEdit} event={event} hospital={view.hospital}>
-        {linkedInstructions.loading || linkedInstructions.incomplete ? <InfoBox tone="info" message="연결한 준비 안내를 모두 불러온 뒤 읽어드릴게요." />
-          : <PlanReader view={view} scope={`event:${event.id}`} inline linked={linkedInstructions.instructions} />}
-      </EventHero>
+      <EventHero onEdit={openEdit} event={event} hospital={view.hospital} />
 
       {boxCount > 0 ? (
         <InfoBox tone="caution" icon="priority-high" title={`내용을 확인할 항목이 ${boxCount}개 있어요`}
@@ -139,13 +134,6 @@ export default function EventDetailScreen() {
 
       <LinkedGuides scheduleKey={`d:${planId}:${event.id}`} />
 
-      {original ? <OriginalValues text={[original.title !== event.title ? original.title : null, original.dateText ?? '날짜 없음',
-      ...original.times.map(t => [t.label, t.text ?? '시간 없음'].join(' ')),
-      ...original.details.filter(d => d.label === '장소').map(d => d.text)].filter(Boolean).join(' · ')} /> : null}
-
-      <Button label="일정 정보 직접 수정하기" icon="edit-calendar" variant="secondary" size="large"
-        onPress={openEdit} />
-
       {registered && <DeleteScheduleButton label="이 일정만 빼기" title={event.title}
         when={[event.yearText, event.dateText ?? '날짜 미정', firstTime].filter(Boolean).join(' ')}
         onDelete={() => removeDocumentEvent(view.planId, event.id, view.events.map(e => e.id))} />}
@@ -161,28 +149,6 @@ export default function EventDetailScreen() {
   );
 }
 
-/** 시안 ui_13_2: ‘✓ 내가 확인함’과 접어 둔 ‘원래 읽은 값 보기’ */
-function OriginalValues({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <View style={styles.original}>
-      <View style={styles.originalTop}>
-        <Badge label="내가 확인함" icon="done" tone="success" />
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(v => !v)}
-          hitSlop={8} style={styles.originalToggle}>
-          <Text style={styles.originalToggleText}>원래 읽은 값 보기</Text>
-          <Icon name={open ? 'expand-less' : 'expand-more'} size={24} />
-        </Pressable>
-      </View>
-      {open ? <InfoBox tone="info" icon="info-outline" title="안내문에서 읽은 값" message={text} /> : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   body: { fontSize: fontSize.body, lineHeight: lineHeight.body, color: colors.text },
-  original: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.card },
-  originalTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs },
-  originalToggle: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
-  originalToggleText: { fontSize: fontSize.body, fontWeight: '700', color: colors.primary },
 });
