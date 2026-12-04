@@ -6,7 +6,7 @@ import { todayKey } from '../schedule/dateUtils';
 import { useScheduleStore } from '../schedule/scheduleStore';
 import { useSchedules } from '../schedule/useSchedules';
 import { acceptLinkResult, usePreparationLinks } from './preparationLinkStore';
-import { eventCandidates, validLink, type LinkResult } from './preparationLinks';
+import { eventCandidates, type LinkResult } from './preparationLinks';
 import type { PlanView } from './viewModel';
 
 const comparisons = new RetryCache<LinkResult>(snapshot => {
@@ -32,12 +32,12 @@ export function useAutomaticPreparationLinks(view: PlanView | null) {
     .map(e => `d:${planId}:${e.id}`) : [];
   const requestCandidates = candidates.filter(c => !c.date || c.date >= today || c.key.startsWith(`d:${planId}:`));
   const visibleCandidates = candidates.filter(c => !excluded.includes(c.key));
-  const snapshot = JSON.stringify({ policy: 'preparation-links-3', planId, candidates: requestCandidates, today, excluded });
+  const snapshot = JSON.stringify({ policy: 'preparation-links-5', planId, candidates: requestCandidates, today, excluded,
+    instructions: view?.linkableInstructions.map(i => [i.id, i.text, i.condition, i.originalTargetKeys]) });
   const latest = useRef(snapshot);
   latest.current = snapshot;
 
-  const remaining = view?.linkableInstructions.some(i => store.links[planId]?.[i.id]?.mode !== 'manual' &&
-    !validLink(store.links[planId]?.[i.id], visibleCandidates));
+  const remaining = view?.linkableInstructions.some(i => store.links[planId]?.[i.id]?.mode !== 'manual');
   useEffect(() => {
     if (!planId || !remaining || API_MOCK_MODE || schedules.guideLinks[planId]) { setStatus('idle'); return; }
     if (!hydrated || loading || !store.hydrated) { setStatus('loading'); return; }

@@ -84,18 +84,18 @@ class PreparationSourceTests(unittest.TestCase):
             sources[key] = replace(sources[key], low_confidence_words=[word])
             self.assertTrue(self.location_result(sources, output).needs_review)
 
-    def test_only_verified_list_decoration_can_ignore_a_weak_arrow(self):
+    def test_image_backed_scores_are_advisory_but_unclear_selection_is_not(self):
         text = '↓ 안내문을 지참하세요.'
         for text, role, weak, handwritten, expected in [
             (text, 'list_marker', ['↓'], False, False),
             # A verified exact image quote keeps an ordinary word's score diagnostic.
             (text, 'list_marker', ['↓', '지참'], False, False),
-            (text, 'list_marker', ['↓'], True, True),
+            (text, 'list_marker', ['↓'], True, False),
             (text, 'unclear', ['↓'], False, True),
-            (text, 'emphasis', ['↓'], False, True),
-            ('↓ 안내문을 2장 지참하세요.', 'list_marker', ['2장'], False, True),
-            ('↓ 안내문을 지참하지 마세요.', 'list_marker', ['마세요'], False, True),
-            ('수치 ↓ 감소하면 문의하세요.', 'emphasis', ['↓'], False, True),
+            (text, 'emphasis', ['↓'], False, False),
+            ('↓ 안내문을 2장 지참하세요.', 'list_marker', ['2장'], False, False),
+            ('↓ 안내문을 지참하지 마세요.', 'list_marker', ['마세요'], False, False),
+            ('수치 ↓ 감소하면 문의하세요.', 'emphasis', ['↓'], False, False),
         ]:
             sources = {'E1': replace(item('E1', text, [.1,.2,.7,.25]),
                                      low_confidence_words=weak, handwritten=handwritten)}

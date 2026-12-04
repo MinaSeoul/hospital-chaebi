@@ -37,7 +37,7 @@ def _valid_date(value: str) -> bool:
 
 class EvidenceContext:
     def __init__(self, evidence: dict[str, EvidenceItem], mark_roles=None, *, document_id=None, diagnostics=None,
-                 selections=None, image_pages=()):
+                 selections=None, image_pages=(), source_confirmations=()):
         self.evidence = evidence
         self.reading = ReadingValidator(evidence, image_pages=image_pages)
         self.document_id = document_id
@@ -46,6 +46,12 @@ class EvidenceContext:
         self.selection_links = selection_links(evidence)
         self.list_markers = confirmed_list_markers(evidence, mark_roles, self.selection_links)
         self.selections = SelectionValidator(evidence, selections, image_pages or ())
+        self.source_confirmations = frozenset(source_confirmations)
+        self.selection_observations = selections or []
+
+    def image_confirmed(self, raw):
+        from .source_confirmation import confirmed
+        return confirmed(raw, self.evidence, self.image_pages, self.source_confirmations, self.selection_observations)
 
     def ids(self, raw_ids: list) -> list[str]:
         seen: list[str] = []
@@ -467,17 +473,20 @@ def check_field(checker: EvidenceContext, item: dict, target: str, *, path=None,
         return None
     ids = checker.ids(item.get('evidence_ids'))
     decision = ReviewDecision.from_model(item, evidence_ids=ids)
+    image_confirmed = checker.image_confirmed(item)
     if target == 'date' and value is not None and not _valid_date(value):
         value = None
         decision.require(IssueKind.INTERPRETATION, 'invalid_date', 'invalid_format', ids)
     elif not ids or any(key not in checker.evidence for key in item.get('evidence_ids') or []):
         decision.require(IssueKind.INTERPRETATION, 'missing_evidence', 'insufficient_evidence', ids, preserve_reason=True)
-    elif target == 'date' and not checker.contains(ids, raw_text):
+    elif target == 'date' and not image_confirmed and not checker.contains(ids, raw_text):
         decision.require(IssueKind.INTERPRETATION, 'quote_mismatch', 'insufficient_evidence', ids)
-    elif target != 'date' and not name_supported(checker.evidence, ids, raw_text, value,
+    elif target != 'date' and not image_confirmed and not name_supported(checker.evidence, ids, raw_text, value,
                                                target=target, anchor_ids=anchor_ids):
         decision.require(IssueKind.INTERPRETATION, 'value_mismatch', 'insufficient_evidence', ids, preserve_reason=True)
-    if target == 'date' and value is not None and not checker.date_supported(ids, raw_text, value):
+    if target == 'date' and value is not None and not (
+            dates_for_quote(raw_text, raw_text) == {value} if image_confirmed
+            else checker.date_supported(ids, raw_text, value)):
         value = None
         decision.require(IssueKind.INTERPRETATION, 'date_not_supported', 'insufficient_evidence', ids)
     if value is None and decision.status == 'extracted':
@@ -485,7 +494,10 @@ def check_field(checker: EvidenceContext, item: dict, target: str, *, path=None,
     candidates = _candidates(checker, item.get('candidates'), 'date' if target == 'date' else 'text')
     checker.check_selection(decision, item, ids, candidates, target=target)
     value, keep = resolve_candidates(value, decision, candidates, ids)
-    confidence = checker.reading.apply_score(decision, ids, target, value, raw_text)
+    confidence = (checker.reading.confidence(target, value) if image_confirmed
+                  else checker.reading.apply_score(decision, ids, target, value, raw_text))
+    if image_confirmed:
+        decision.observe(IssueKind.READING, 'full_image_source_confirmed', ids)
     meta = decision.metadata(ids, confidence)
     if keep:
         meta['candidates'] = candidates
@@ -566,6 +578,8 @@ def check_contact(checker, raw, *, path=None):
 
 
 def check_event(checker, raw, *, path):
+    from .reservation_date import recover_event_date
+    raw = recover_event_date(checker.evidence, raw, structure=checker.selections.structure)
     if context_only_event(checker.evidence, raw):
         return None
     current_day = same_visit_date(checker.evidence, raw)

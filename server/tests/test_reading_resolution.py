@@ -28,6 +28,23 @@ def fixture(before, after, *, target='instruction', condition=None):
 
 
 class ReadingResolutionTests(unittest.TestCase):
+    def test_numbered_instruction_rebases_body_anchor_without_dropping_order_or_condition(self):
+        before = '2. 금속 삽입몰이 있으면 미리 알려 주세요.'
+        after = '2. 금속 삽입물이 있으면 미리 알려 주세요.'
+        result, raw = fixture(before, after, condition='금속 삽입물이 있으면')
+        raw['selection_ids'] = ['S1']
+        result.output['selections'] = [dict(id='S1', role='list_marker', state='not_applicable',
+            target_text=after[3:], evidence_ids=['E1'], group_id=None, cardinality='none')]
+        resolved = resolve_readings(result)
+        self.assertEqual(resolved.evidence['E1'].text, after)
+        self.assertEqual(resolved.output['selections'][0]['target_text'], after[3:])
+        self.assertEqual(resolved.output['instructions'][0]['condition'], raw['condition'])
+        self.assertFalse(build_plan('plan', [result], [1], [['page']]).instructions[0].needs_review)
+        for text in ['3. 금속 삽입물이 있으면 미리 알려 주세요.', '2. 미리 알려 주세요.']:
+            changed = deepcopy(result)
+            changed.evidence['E1'].reading_observation['transcript'] = text
+            self.assertIs(resolve_readings(changed), changed)
+
     def test_two_image_readings_can_replace_an_ocr_typo_at_the_same_location(self):
         result, _ = fixture('032 활영실', '032 촬영실', target='location')
         original = deepcopy(result)

@@ -9,6 +9,7 @@ from .text_presentation import comparison_text, marker_only
 _GLYPHS = r'□☐☑☒■▣✓✔√●○'
 _LEADING = re.compile(r'^([ \t]*[' + _GLYPHS + r'][ \t]*)')
 _MARK = re.compile(r':(?:un)?selected:|[' + _GLYPHS + r']')
+_ORDINAL = re.compile(r'^\s*(\d{1,2}[.)])\s+')
 
 
 def selection_text_views(before, after):
@@ -74,21 +75,28 @@ def rebase_selection_anchors(evidence, proposed, observations, claims, structure
             after.append(item)
             continue
         refs = item.get('evidence_ids')
+        anchor_before, anchor_after = old_text, new_text
+        if item.get('role') == 'list_marker':
+            left, right = _ORDINAL.match(old_text), _ORDINAL.match(new_text)
+            if left and right and left[1] == right[1] and comparison_text(item.get('target_text') or '') in {
+                    comparison_text(old_text[left.end():]), comparison_text(new_text[right.end():])}:
+                anchor_before, anchor_after = old_text[left.end():], new_text[right.end():]
         if (not isinstance(refs, list) or any(not isinstance(key, str) or key not in evidence for key in refs)
                 or not isinstance(item.get('id'), str) or not isinstance(item.get('role'), str)
                 or item['role'] not in {'choice', 'list_marker', 'emphasis'}
                 or not isinstance(item.get('state'), str) or not isinstance(item.get('cardinality'), str)
                 or item['role'] == 'choice' and (not isinstance(item.get('group_id'), str) or not item['group_id'].strip())
                 or not isinstance(item.get('target_text'), str)
-                or comparison_text(item['target_text']) not in old_texts | {comparison_text(new_text)}):
+                or comparison_text(item['target_text']) not in old_texts | {
+                    comparison_text(new_text), comparison_text(anchor_before), comparison_text(anchor_after)}):
             return None
         textual = [key for key in refs if evidence[key].kind != 'selection_mark' and not marker_only(evidence[key].text)]
         if not textual or any(structure.units[key] != units for key in textual):
             return None
         affected.add(item['id'])
         supported_marks.update(refs)
-        before.append({**item, 'target_text': old_text})
-        after.append({**item, 'target_text': new_text})
+        before.append({**item, 'target_text': anchor_before})
+        after.append({**item, 'target_text': anchor_after})
     if has_glyph and not affected:
         return None
     # Even a second option with a mismatched text anchor still explicitly

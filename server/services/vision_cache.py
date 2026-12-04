@@ -18,6 +18,7 @@ from .vision import (
     render_evidence,
 )
 from .visual_reading import PROMPT as READING_PROMPT, VERSION as READING_VERSION, export_readings, restore_readings
+from .extraction_repair import PROMPT as REPAIR_PROMPT, VERSION as REPAIR_VERSION
 
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,7 @@ def _key(document: DocumentInput) -> str:
         'prompt': SYSTEM_PROMPT,
         'schema': OUTPUT_SCHEMA,
         'reading_check': {'version': READING_VERSION, 'prompt': READING_PROMPT},
+        'source_repair': {'version': REPAIR_VERSION, 'prompt': REPAIR_PROMPT},
     }, sort_keys=True, ensure_ascii=False).encode('utf-8')
     return hashlib.sha256(identity).hexdigest()
 

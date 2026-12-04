@@ -48,6 +48,21 @@ test('확인한 항목은 후보를 다시 묻지 않는다', () => {
   assert.deepEqual(toPlanView(edited).events[0].candidateGroups, []);
 });
 
+test('이미지로 확정된 최종 값에는 과거 판독 후보를 다시 고르게 하지 않는다', () => {
+  const source = plan();
+  source.events[0].fields.exam_name = {
+    ...review, value: '검체검사', status: 'extracted', needs_review: false, review_reason: null,
+    candidates: [{ value: '검시검사', raw_text: '검시검사', mark: 'printed', evidence_ids: [] }],
+  };
+  const view = toPlanView(source).events[0];
+  assert.equal(view.title, '검체검사');
+  assert.equal(view.candidateGroups.some(group => group.id === 'exam_name'), false);
+  source.events[0].fields.exam_name.needs_review = true;
+  source.events[0].fields.exam_name.status = 'needs_review';
+  source.events[0].fields.exam_name.review_reason = 'conflict';
+  assert.equal(toPlanView(source).events[0].candidateGroups.some(group => group.id === 'exam_name'), true);
+});
+
 test('진료과·검사명을 고친 값으로 바꾼다', () => {
   const edited = applyDateEdits(plan(), { [key]: { details: { department: '외과', exam_name: '복부 CT' } } });
   const event = toPlanView(edited).events[0];

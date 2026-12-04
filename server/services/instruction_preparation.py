@@ -18,9 +18,12 @@ class PreparedInstruction:
     target_mismatch: bool
     content_selection_ids: tuple[str, ...] | None
     link_selection_ids: tuple[str, ...]
+    image_confirmed: bool = False
 
 
 def repair_citation_roles(checker, raw, events):
+    if checker.image_confirmed(raw):
+        return raw
     groups = (*ROLE_KEYS, 'context_evidence_ids', 'evidence_ids')
     if any(not isinstance(raw.get(key), list) or any(not isinstance(ref, str) or ref not in checker.evidence for ref in raw[key])
            for key in groups):
@@ -57,6 +60,7 @@ def prepare_instructions(checker, instructions, events):
     texts = checker.instruction_texts(rows, events)
     prepared = []
     for raw, verified in zip(rows, texts):
+        image_confirmed = checker.image_confirmed(raw)
         text = verified if verified is not None else (raw.get('text') or '').strip()
         source_context, source_valid = checker.instruction_source_context(raw, events)
         _, link_valid = checker.instruction_context(raw, events)
@@ -76,7 +80,8 @@ def prepare_instructions(checker, instructions, events):
                     content_selections.append(key)
         prepared.append(PreparedInstruction(
             {**raw, 'condition': audience_condition(raw.get('condition'), text)},
-            text, verified is not None, content_ids, source_valid and not link_valid,
+            text, verified is not None or image_confirmed, content_ids,
+            source_valid and not link_valid and not image_confirmed,
             tuple(content_selections) if isinstance(content_selections, list) else None,
-            tuple(link_selections)))
+            tuple(link_selections), image_confirmed))
     return prepared
