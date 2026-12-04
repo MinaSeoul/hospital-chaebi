@@ -17,7 +17,7 @@ import type { LocalImage } from '../features/redaction/types';
 import { colors, contentMaxWidth, fontSize, radius, spacing, typo } from '../theme';
 
 // 안내 문구는 휴대폰 폭에서 한 줄이 어색하게 끊기지 않도록 줄바꿈 위치를 직접 정한다.
-const CROP_HINT = '안내문이 잘렸다면\n‘범위 수정’을 눌러 주세요.';
+const CROP_HINT = '안내문이 잘렸다면 ‘범위 수정’을 눌러 주세요.';
 
 function reportCleanup() { Alert.alert('사진 정리 확인', '임시 사진 일부를 삭제하지 못했어요.'); }
 
@@ -152,7 +152,9 @@ function AlbumReview({ image, pageNumber }: { image: LocalImage; pageNumber: num
       : !preview ? '사진을 보정하고 있어요' : isOriginal ? '원본 사진을 확인해 주세요' : '안내문 전체가 잘 보이나요?'}</Text>
     {/* 안내 문구는 제목 바로 아래에 둔다. 도구 버튼은 그 아래, 사진 위에 두어 사진 높이가 바뀌어도 버튼은 제자리에 있다.
         문구는 모두 두 줄 이내이고, 줄 수가 바뀌어도 버튼이 움직이지 않도록 보기 화면에서는 문구 칸의 높이를 두 줄로 고정한다. */}
-    <Text style={[styles.description, !editing && styles.descriptionFixed]}>{message}</Text>
+    {/* 범위 안내는 줄바꿈 없이 한 줄로 보여 주고, 좁은 화면에서는 16 아래로 내려가지 않는 선에서 글자를 줄여 맞춘다. */}
+    <Text style={[styles.description, !editing && styles.descriptionFixed]}
+      {...(message === CROP_HINT ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.89 } : {})}>{message}</Text>
     {!editing ? <View style={styles.tools}>
       <Tool icon="crop" label="범위 수정" disabled={busy} onPress={() => { setEditorReady(false); setEditing(true); }}/>
       <Tool icon="rotate-right" label="오른쪽으로 돌리기" disabled={busy || !preview || loadedUri !== display.uri} onPress={() => void rotate()}/>
