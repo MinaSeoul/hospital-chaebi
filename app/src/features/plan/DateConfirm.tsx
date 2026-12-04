@@ -96,7 +96,7 @@ export function DateConfirm({
       </View>
       <Text style={styles.body}>{CALENDAR_EDIT_NOTE}</Text>
       <Button
-        label={saving ? '저장하고 있어요' : '이 날짜로 확인했어요'}
+        label={saving ? '저장하고 있어요' : '이 날짜로 저장하기'}
         disabled={!selected || saving}
         onPress={() => {
           if (!selected || saving) return;
