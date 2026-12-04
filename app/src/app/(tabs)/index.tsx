@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
   nextTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
   nextChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flexShrink: 1 },
   nextHospital: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
-  nextTitle: { fontSize: 26, lineHeight: 36, fontWeight: '700', color: colors.text },
+  nextTitle: { ...typo.headline, color: colors.text },
   nextBox: { gap: spacing.sm, marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.surface },
 
   dev: { gap: spacing.sm, marginTop: spacing.md },

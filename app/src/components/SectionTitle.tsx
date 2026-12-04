@@ -1,7 +1,7 @@
 import { StyleSheet } from 'react-native';
 import { AppText as Text } from './AppText';
 
-import { colors, spacing } from '../theme';
+import { colors, spacing, typo } from '../theme';
 
 export function SectionTitle({ children }: { children: string }) {
   return (
@@ -13,9 +13,7 @@ export function SectionTitle({ children }: { children: string }) {
 
 const styles = StyleSheet.create({
   title: {
-    fontSize: 24,
-    lineHeight: 34,
-    fontWeight: '700',
+    ...typo.headline,
     color: colors.text,
     marginTop: spacing.sm,
     paddingHorizontal: 4,

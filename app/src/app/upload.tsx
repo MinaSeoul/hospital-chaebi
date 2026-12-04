@@ -14,7 +14,7 @@ import { getImageSession, getSessionGeneration, MAX_PAGES, addImages, setPending
 import { PageGroupCard } from '../features/redaction/PageGroupCard';
 import { pickDocumentImage } from '../features/redaction/pickImage';
 import { discardPendingImage, discardPage, sweepInactiveFiles } from '../features/redaction/sessionFiles';
-import { colors, fontSize, lineHeight, radius, spacing } from '../theme';
+import { colors, fontSize, lineHeight, radius, spacing, typo } from '../theme';
 export default function Upload() {
     const { pages } = useImageSession();
     const [preparing, setPreparing] = useState<'camera' | 'photo' | null>(null);
@@ -132,7 +132,7 @@ export default function Upload() {
         {canAddMore ? <Button label="사진 더 찍기" icon="photo-camera" size="large" variant="secondary" onPress={() => void take('camera')}/> : null}
         {canAddMore ? <Button label="앨범에서 더 고르기" icon="photo-library" variant="secondary" onPress={() => void take('library')}/> : null}
       </View>
-      <Text style={styles.hint}>사진을 누르면 크게 볼 수 있어요. 모두 준비됐으면 아래의 개인정보 가리기를 눌러 주세요.</Text>
+      <Text style={styles.hint}>사진을 누르면 크게 볼 수 있어요</Text>
       <BottomSheet visible={choosing} onClose={() => setChoosing(false)} icon="add-a-photo" title="사진을 어떻게 추가할까요?">
         <Button label="촬영하기" icon="photo-camera" size="large" onPress={() => { setChoosing(false); void take('camera'); }}/>
         <Button label="앨범에서 선택하기" icon="photo-library" size="large" variant="secondary" onPress={() => { setChoosing(false); void take('library'); }}/>
@@ -149,7 +149,7 @@ export default function Upload() {
     </Screen>);
 }
 const styles = StyleSheet.create({
-    guideTitle: { color: colors.text, fontSize: 26, lineHeight: 36, fontWeight: '800', textAlign: 'center', paddingTop: spacing.md },
+    guideTitle: { color: colors.text, ...typo.headline, textAlign: 'center', paddingTop: spacing.md },
     frame: { minHeight: 360, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.lg },
     corner: { position: 'absolute', width: 44, height: 44, borderColor: colors.brand },
     cornerTL: { top: 24, left: 24, borderTopWidth: 5, borderLeftWidth: 5, borderTopLeftRadius: 10 },
@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
     frameText: { color: colors.text, fontSize: fontSize.bodyLarge, lineHeight: 28, fontWeight: '700', textAlign: 'center' },
     // 안쪽 글자는 부모의 굵기를 물려받지 않아(앱 글꼴이 굵기별로 나뉘어 있음) 굵기를 직접 지정해야 다른 글자와 같아진다.
     frameStrong: { color: colors.success, fontWeight: '700' },
-    title: { color: colors.text, fontSize: 28, lineHeight: 38, fontWeight: '800' },
+    title: { color: colors.text, ...typo.display },
     buttonGroup: { gap: spacing.sm, marginTop: spacing.md },
     securityText: { color: colors.textSub, fontSize: fontSize.caption, lineHeight: 20 },
     loading: { minHeight: 520, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
     thumbBadgeText: { color: colors.onPrimary, fontSize: fontSize.caption, fontWeight: '800' },
     addThumb: { borderStyle: 'dashed', borderWidth: 2, borderColor: colors.textSub, alignItems: 'center', justifyContent: 'center' },
     addText: { color: colors.textSub, fontSize: 32, fontWeight: '600' },
-    question: { color: colors.text, fontSize: 24, lineHeight: 34, fontWeight: '800', textAlign: 'center', marginTop: spacing.md },
+    question: { color: colors.text, ...typo.headline, textAlign: 'center', marginTop: spacing.md },
     limit: { color: colors.textSub, fontSize: fontSize.body, textAlign: 'center' },
     linkButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
     linkText: { color: colors.primary, fontSize: fontSize.body, fontWeight: '700' },

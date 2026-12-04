@@ -203,10 +203,10 @@ const styles = StyleSheet.create({
   field: { gap: spacing.sm },
   eyebrow: { paddingHorizontal: 4, fontSize: typo.body.fontSize, fontWeight: '600', color: colors.textSub },
   valueRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 4 },
-  value: { flexShrink: 1, fontSize: 30, lineHeight: 40, fontWeight: '700', color: colors.text },
+  value: { flexShrink: 1, ...typo.display, color: colors.text },
   valueExtra: { marginTop: -spacing.xs, paddingHorizontal: 4, fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
   valueSentence: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight },
-  valueMissing: { color: colors.caution, fontSize: 24, lineHeight: 34 },
+  valueMissing: { color: colors.caution, ...typo.headline },
   photoNote: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.textSub },
   actions: { gap: spacing.xs },
 });

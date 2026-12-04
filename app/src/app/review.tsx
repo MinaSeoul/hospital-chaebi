@@ -14,7 +14,7 @@ import { acceptPreparedImage, getImageSession, getSessionGeneration, setPendingI
 import { pickDocumentImage } from '../features/redaction/pickImage';
 import { deleteWorkingCopy } from '../features/redaction/fileCleanup';
 import type { LocalImage } from '../features/redaction/types';
-import { colors, contentMaxWidth, fontSize, radius, spacing } from '../theme';
+import { colors, contentMaxWidth, fontSize, radius, spacing, typo } from '../theme';
 
 // 안내 문구는 휴대폰 폭에서 한 줄이 어색하게 끊기지 않도록 줄바꿈 위치를 직접 정한다.
 const CROP_HINT = '안내문이 잘렸다면\n‘범위 수정’을 눌러 주세요.';
@@ -193,7 +193,7 @@ export default function Review() {
 }
 
 const styles = StyleSheet.create({
-  title: { color: colors.text, fontSize: 24, lineHeight: 34, fontWeight: '800' },
+  title: { color: colors.text, ...typo.headline },
   description: { color: colors.textSub, fontSize: fontSize.body, lineHeight: 26 },
   descriptionFixed: { minHeight: 26 * 2 },
   photo: { alignItems: 'center', padding: spacing.lg, paddingTop: 64, borderRadius: 20, backgroundColor: colors.surface },

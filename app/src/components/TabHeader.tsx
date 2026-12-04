@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, contentMaxWidth, spacing } from '../theme';
+import { colors, contentMaxWidth, spacing, typo } from '../theme';
 import { AppText as Text } from './AppText';
 
 /**
@@ -24,5 +24,5 @@ const styles = StyleSheet.create({
     minHeight: 56, justifyContent: 'center', alignItems: 'center',
     width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: spacing.lg,
   },
-  title: { textAlign: 'center', fontSize: 24, lineHeight: 34, fontWeight: '700', color: colors.primary },
+  title: { textAlign: 'center', ...typo.headline, color: colors.primary },
 });

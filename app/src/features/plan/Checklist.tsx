@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
   boxOn: { backgroundColor: colors.successBg },
   category: { flex: 1, fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.primary },
   categoryImportant: { color: colors.caution },
-  text: { fontSize: 19, lineHeight: 30, fontWeight: '600', color: colors.text },
+  text: { ...typo.body, fontWeight: '600', color: colors.text },
   keyword: { fontWeight: '800', color: colors.caution },
   textDone: { color: colors.textSub },
   review: { ...typo.body, color: colors.textSub },

@@ -8,6 +8,7 @@ import { Badge } from '../components/Badge';
 import { StatusHero } from '../components/Blocks';
 import { Button } from '../components/Button';
 import { Icon } from '../components/Icon';
+import { PageTitle } from '../components/PageTitle';
 import { Screen } from '../components/Screen';
 import { MaskLayer } from '../features/redaction/MaskLayer';
 import { canFinalizePages, getImageSession, retryPageOcr, retryPageBarcodes, isPageProcessing, needsManualReview,
@@ -16,7 +17,7 @@ import { deleteWorkingCopy, saveRedactedPreview } from '../features/redaction/fi
 import { processPendingPages } from '../features/redaction/processOcr';
 import { outputSize, REDACTED_JPEG_QUALITY } from '../features/redaction/redactImage';
 import { discardPreviews } from '../features/redaction/sessionFiles';
-import { colors, contentMaxWidth, fontSize, minTouchSize, radius, spacing } from '../theme';
+import { colors, contentMaxWidth, fontSize, minTouchSize, radius, spacing, typo } from '../theme';
 
 function foundKinds(pages: CapturedPage[]) {
   return [...new Set(pages.flatMap(page => page.masks.flatMap(mask =>
@@ -154,8 +155,7 @@ export default function Redact() {
       <Text style={styles.footNote}>QR·바코드는 내용과 관계없이 가려요</Text>
       <Button label="다음" size="large" disabled={blacking || !imagesReady || !canFinalizePages(pages)} onPress={() => void blackOut()}/>
     </>}>
-      <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>개인정보와 코드를 가릴게요</Text>
-      <Text style={styles.description}>개인정보가 모두 분홍색 점선 안에{'\n'}있는지 확인해 주세요.</Text>
+      <PageTitle title="개인정보를 가릴게요" subtitle={'개인정보가 모두 분홍색 점선 안에\n있는지 확인해 주세요.'}/>
       <View style={styles.summary}>
         <Icon name="visibility" size={26} color={colors.caution}/>
         <View style={{ flex: 1 }}>
@@ -208,9 +208,6 @@ const styles = StyleSheet.create({
         gap: spacing.md,
         padding: spacing.lg,
     },
-    // 제목을 한 줄에 담기 위해 24로 두고, 글자 크기 설정이 커도 줄이 나뉘지 않게 자동으로 줄인다.
-    title: { color: colors.text, fontSize: 24, lineHeight: 34, fontWeight: '800' },
-    description: { color: colors.textSub, fontSize: fontSize.body, lineHeight: 24, textAlign: 'left' },
     summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.cautionBg, borderRadius: radius.card, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.cautionBorder },
     summaryText: { color: colors.text, fontSize: fontSize.body, lineHeight: 26, fontWeight: '800' },
     summarySub: { color: colors.caution, fontSize: fontSize.caption, lineHeight: 22, fontWeight: '700' },
@@ -219,5 +216,6 @@ const styles = StyleSheet.create({
     noticeText: { color: colors.caution, fontSize: fontSize.caption, lineHeight: 20 },
     pageCard: { backgroundColor: colors.card, borderRadius: 20, padding: spacing.sm, paddingTop: spacing.md, gap: spacing.sm },
     pageLabel: { color: colors.text, fontSize: fontSize.body, fontWeight: '800' },
+    description: { ...typo.body, color: colors.textSub },
     footNote: { color: colors.textSub, fontSize: fontSize.caption, lineHeight: 22, textAlign: 'center' },
 });

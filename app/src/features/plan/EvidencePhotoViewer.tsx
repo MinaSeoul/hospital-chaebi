@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
   control: { minHeight: 56, paddingHorizontal: 8, paddingVertical: spacing.sm, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.border, borderRadius: radius.button },
   controlDisabled: { backgroundColor: colors.border },
-  controlText: { color: colors.primary, fontSize: 20, fontWeight: '700', textAlign: 'center' },
+  controlText: { color: colors.primary, fontSize: typo.heading.fontSize, fontWeight: '700', textAlign: 'center' },
   title: { ...typo.title, color: colors.text, fontWeight: '700' },
   body: { padding: spacing.md, gap: spacing.md, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   bodyText: { ...typo.body, color: colors.text },

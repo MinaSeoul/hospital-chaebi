@@ -19,7 +19,7 @@ import { deleteWorkingCopy } from '../features/redaction/fileCleanup';
 import { discardPreviews, discardImageSession } from '../features/redaction/sessionFiles';
 import { keepGuidePhotos } from '../features/archive/guidePhotos';
 import { isFolderSaveEnabled, saveRedactedToFolder } from '../features/redaction/saveToFolder';
-import { colors, fontSize, radius, spacing } from '../theme';
+import { colors, fontSize, radius, spacing, typo } from '../theme';
 const MAX_PARALLEL = 1;
 type SendTarget = 'plan' | 'ocr';
 export default function RedactComplete() {
@@ -588,5 +588,5 @@ const styles = StyleSheet.create({
     consent: { backgroundColor: colors.surface, borderRadius: 20, padding: spacing.md, gap: spacing.sm },
     consentLine: { color: colors.textSub, fontSize: fontSize.body, lineHeight: 26 },
     bold: { fontWeight: '800' },
-    devInfo: { color: colors.textSub, fontSize: 12, textAlign: 'center' },
+    devInfo: { color: colors.textSub, fontSize: typo.small.fontSize, textAlign: 'center' },
 });

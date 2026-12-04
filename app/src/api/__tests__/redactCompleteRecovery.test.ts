@@ -90,7 +90,7 @@ test('504 calling followed by GET 410 shows expiry once and removes recovery', {
     '../components/Screen': { Screen: 'Screen' },
     '../components/Button': { Button: 'Button' },
     '../components/Blocks': { StatusHero: 'StatusHero' },
-    '../theme': { colors: {}, fontSize: {}, radius: {}, spacing: {} },
+    '../theme': { colors: {}, fontSize: {}, radius: {}, spacing: {}, typo: { small: {} } },
   };
   const source = readFileSync(resolve('src/app/redact-complete.tsx'), 'utf8');
   const compiled = ts.transpileModule(source, {
