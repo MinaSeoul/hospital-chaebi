@@ -3,7 +3,7 @@ import { DeleteScheduleButton } from '../../../../features/schedule/DeleteSchedu
 import { removeDocumentEvent, useScheduleStore } from '../../../../features/schedule/scheduleStore';
 import { LinkedGuides } from '../../../../features/plan/LinkedGuides';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../../../components/AppText';
 
@@ -43,6 +43,19 @@ export default function EventDetailScreen() {
   const registered = !store.mergedEvents.some(m => m.planId === planId && m.eventId === eventId) && store.planIds.includes(planId) && (!store.selections[planId] || store.selections[planId].includes(eventId));
   const edits = useDateEdits();
   const linkedInstructions = useLinkedInstructions(`d:${planId}:${eventId}`);
+
+  // 내용 확인 화면에서 마지막 항목까지 확인하면(확인할 항목 수가 0이 되면) 이 화면에서 완료 알림을 보여 준다.
+  const [showChecked, setShowChecked] = useState(false);
+  const reviewNow = (() => {
+    const e = view?.events.find(x => x.id === eventId);
+    return e && view ? e.reviewCount + e.sharedReviewCount + view.contacts.filter(c => c.review.needsReview).length : null;
+  })();
+  const prevReview = useRef<number | null>(null);
+  useEffect(() => {
+    if (reviewNow === null) return;
+    if (prevReview.current !== null && prevReview.current > 0 && reviewNow === 0) setShowChecked(true);
+    prevReview.current = reviewNow;
+  }, [reviewNow]);
 
   if (status !== 'ready' || !view) {
     return (
@@ -86,6 +99,7 @@ export default function EventDetailScreen() {
       />
       {registered ? <AddToPhoneCalendar result={phoneDraft} /> : null}
     </>}>
+      {showChecked ? <SuccessBanner title="내용 확인을 마쳤어요" message="확인한 값은 ‘내가 확인함’으로 남아요." onClose={() => setShowChecked(false)} /> : null}
       {showLinked ? <SuccessBanner title="준비사항을 연결했어요" onClose={() => setShowLinked(false)} /> : null}
       <EventHero onEditTitle={openEdit} event={event} hospital={view.hospital}>
         {linkedInstructions.loading || linkedInstructions.incomplete ? <InfoBox tone="info" message="연결한 준비 안내를 모두 불러온 뒤 읽어드릴게요." />
@@ -94,7 +108,7 @@ export default function EventDetailScreen() {
 
       {reviewCount > 0 ? (
         <InfoBox tone="caution" icon="priority-high" title={`내용을 확인할 항목이 ${reviewCount}개 있어요`}
-          message="잘못 읽었다는 뜻은 아니에요. 사진과 비교해 맞는지 확인해 주세요.">
+          message={'읽은 내용이 정확하지 않을 수 있어요.\n안내문과 비교해 확인해 주세요.'}>
           <Button label="안내문에서 확인하기" icon="fact-check" variant="outline" onPress={openConfirm} />
         </InfoBox>
       ) : null}
