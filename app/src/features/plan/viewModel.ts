@@ -263,7 +263,7 @@ function toFieldView(key: string, f: Field, byId: Map<string, LinkedEvidence>): 
     key,
     label: FIELD_LABEL[key] ?? key,
     text: f.value && f.value.trim() !== '' ? f.value : null,
-    review: toReview(f),
+    review: toReview(f, toEvidence(f.evidence_ids, byId).length > 0),
     evidence: toEvidence(f.evidence_ids, byId),
   };
 }
@@ -275,7 +275,7 @@ function toTimeView(t: VisitEvent['times'][number], byId: Map<string, LinkedEvid
   return {
     label: TIME_KIND_LABEL[t.kind] ?? '시간',
     text: text ?? null,
-    review: toReview(t),
+    review: toReview(t, toEvidence(t.evidence_ids, byId).length > 0),
     evidence: toEvidence(t.evidence_ids, byId),
   };
 }
@@ -290,7 +290,7 @@ function toInstructionView(i: Instruction, byId: Map<string, LinkedEvidence>): I
     group: informational || fastingNotRequired(i) ? 'know' : important ? 'keep' : PREPARE_CATEGORIES.has(i.category) ? 'prepare' : 'know',
     text: i.text,
     condition: i.condition && i.condition.trim() !== '' ? i.condition : null,
-    ...instructionReviews(i),
+    ...instructionReviews(i, toEvidence(i.evidence_ids, byId).length > 0),
     evidence: toEvidence(i.evidence_ids, byId),
     referenceTitle: referenceTitle(i, [...byId.values()]),
     informational,
@@ -405,7 +405,7 @@ function toEventView(
   const formatted = dateField ? formatDate(dateField.value) ?? (sole ? formatDate(sole.value) : null) : null;
   const dateValue = sole?.value ?? dateField?.value ?? null;
   const dateReview = sole ? toReview({ needs_review: false, review_reason: null })
-    : formatted && dateField ? toReview(dateField) : toReview({
+    : formatted && dateField ? toReview(dateField, toEvidence(dateField.evidence_ids, byId).length > 0) : toReview({
     needs_review: true,
     review_reason: dateField?.review_reason || (dateField?.value ? 'invalid_format' : 'incomplete'),
   });
@@ -460,7 +460,7 @@ function toContactView(c: Contact, index: number, byId: Map<string, LinkedEviden
   const value = edits?.[key];
   const confirmed = typeof value === 'string' && !!value.trim();
   return { key, label: c.label, value: confirmed ? value : c.value,
-    review: confirmed ? toReview({ needs_review: false, review_reason: null }) : toReview(c),
+    review: confirmed ? toReview({ needs_review: false, review_reason: null }) : toReview(c, toEvidence(c.evidence_ids ?? [], byId).length > 0),
     evidence: toEvidence(c.evidence_ids ?? [], byId) };
 }
 

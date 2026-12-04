@@ -118,6 +118,17 @@ test('일정 카드에 보이는 시작 시각과 값이 빈 다른 시각은 �
   assert.equal(event.candidateGroups.some((g) => g.id.startsWith('time:')), false);
 });
 
+test('같은 사유라도 근거 줄이 연결된 일정 값만 확인 필요에서 빠진다', () => {
+  const p = plan();
+  p.evidence = [{ id: 'ev1', page: 1, text: '12월 3일', source: 'printed', bbox: null }] as never;
+  const date = p.events[0].fields.date!;
+  const withEvidence = { ...date, needs_review: true, review_reason: 'insufficient_evidence', evidence_ids: ['ev1'] };
+  p.events[0].fields.date = withEvidence as never;
+  assert.equal(toPlanView(p).events[0].dateReview.needsReview, false);
+  p.events[0].fields.date = { ...withEvidence, evidence_ids: [] } as never;
+  assert.equal(toPlanView(p).events[0].dateReview.needsReview, true);
+});
+
 test('후보가 없으면 후보 목록이 비어 있다 (v1.0 결과와 같은 동작)', () => {
   const p = plan();
   delete p.events[0].fields.location!.candidates;

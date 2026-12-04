@@ -29,7 +29,7 @@ test('내용과 연결 상태 네 조합이 서로의 확인 요청을 덮어쓰
 });
 
 test('기존 저장 결과도 일정 선택만 해제하고 내용 확인은 유지한다', () => {
-  for (const reason of ['unclear_event_link', 'low_confidence']) {
+  for (const reason of ['unclear_event_link', 'low_confidence', 'insufficient_evidence']) {
     const item = { ...guide().instructions[0], review_reason: reason };
     const linked = resolveInstructionLink(instructionReviews(item));
     assert.equal(linked.review.needsReview, reason !== 'unclear_event_link');

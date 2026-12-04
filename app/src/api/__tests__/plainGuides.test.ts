@@ -25,7 +25,7 @@ const answer = (items: PlainRequestItem[], text = (i: PlainRequestItem) => `쉬�
 test('only confirmed instructions are sent', () => {
   const items = plainRequestItems([
     instruction('i1', '검사 8시간 전부터 금식하십시오.', { condition: '오전 검사인 경우' }),
-    instruction('i2', '금', { needs_review: true, review_reason: 'low_confidence' }),
+    instruction('i2', '금', { needs_review: true, review_reason: 'insufficient_evidence' }),
     instruction('i3', '   '),
   ]);
   assert.deepEqual(items, [{ id: 'i1', category: 'fasting', text: '검사 8시간 전부터 금식하십시오.', condition: '오전 검사인 경우', protected_terms: [] }]);
@@ -46,7 +46,7 @@ test('link-only review permits plain text but content uncertainty stays blocked'
 test('a local content confirmation enables plain text without changing the original plan', () => {
   const original = { document_id: 'p', events: [exam('a1', '위내시경')],
     instructions: [instruction('i1', '위내시경 전날 금식하십시오.', { applies_to: ['a1'], needs_review: true,
-      review_reason: 'low_confidence' })] } as VisitPlan;
+      review_reason: 'insufficient_evidence' })] } as VisitPlan;
   const current = applyDateEdits(original, { [editKey('p', 'a1')]: { confirmed: ['instruction:i1'] } });
   assert.equal(plainRequestItems(original.instructions).length, 0);
   const items = plainRequestItems(current.instructions, current.events);

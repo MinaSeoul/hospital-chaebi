@@ -22,7 +22,7 @@ test('일정 선택과 내용 확인은 원인과 다음 행동을 구분한다'
 });
 
 test('형식·조건·판독 오류와 알 수 없는 사유를 내용 확인으로 유지한다', () => {
-  for (const reason of ['incomplete', 'ambiguous', 'illegible', 'masked', 'cropped', 'conflict', 'invalid_format', 'future_reason', null]) {
+  for (const reason of ['incomplete', 'ambiguous', 'illegible', 'masked', 'cropped', 'conflict', 'invalid_format', 'insufficient_evidence', 'future_reason', null]) {
     const review = toReview({ needs_review: true, review_reason: reason });
     assert.equal(review.needsReview, true);
     assert.equal(review.kind, 'content');
@@ -30,9 +30,13 @@ test('형식·조건·판독 오류와 알 수 없는 사유를 내용 확인으
   }
 });
 
-test('충분히 확인하지 못했다는 사유만 있는 값은 확인을 묻지 않고, 다른 사유는 그대로 묻는다', () => {
-  assert.equal(toReview({ needs_review: true, review_reason: 'insufficient_evidence' }).needsReview, false);
-  assert.equal(toReview({ needs_review: true, review_reason: 'low_confidence' }).needsReview, true);
+test('근거가 연결된 값은 충분히 확인하지 못했다는 사유만 있으면 묻지 않고, 근거가 없거나 다른 사유면 묻는다', () => {
+  const item = { needs_review: true, review_reason: 'insufficient_evidence' };
+  assert.equal(toReview(item, true).needsReview, false);
+  assert.equal(toReview(item, false).needsReview, true);
+  assert.equal(toReview(item).needsReview, true);
+  assert.equal(toReview({ needs_review: true, review_reason: 'low_confidence' }, true).needsReview, true);
+  assert.equal(toReview({ needs_review: true, review_reason: 'conflict' }, true).needsReview, true);
 });
 
 test('이미 확인한 값은 오래된 사유가 있어도 다시 경고하지 않는다', () => {
