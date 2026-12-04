@@ -63,3 +63,9 @@ test('검사 후 관리 안내는 약·주의 분류가 있어도 일정 선택�
   p.document.doc_type = 'preparation_guide';
   assert.ok(toPlanView(p).linkableInstructions.length);
 });
+
+test('문장이 이어지다 잘린 조건 조각은 칩으로 떼지 않고 본문을 그대로 보여 준다', () => {
+  const text = '모바일 세브란스 가입자로 수납대기 없이 바로 진료/검사 접수 가능합니다.';
+  assert.deepEqual(instructionPresentation(text, '모바일 세브란스 가입자로'), { text, condition: null });
+  assert.equal(instructionPresentation('당뇨약 복용 중인 경우 금식하세요', '당뇨약 복용 중인 경우').condition, '당뇨약 복용 중인 경우');
+});
