@@ -1,5 +1,6 @@
 import { allInstructions, type EventView, type InstructionView, type PlanView } from './viewModel';
 import { eventTimeLabel } from './eventDisplay';
+import { stripListMarks } from './tidyText';
 
 /**
  * "듣기" 화면에서 읽을 문장 만들기.
@@ -17,7 +18,7 @@ function instructionLines(item: InstructionView): string[] {
   const condition = item.condition && !item.text.replace(/\s/g, '').includes(item.condition.replace(/\s/g, ''))
     ? item.condition : null;
   return [item.review.needsReview ? item.review.message ?? '안내문과 비교해 주세요.' : null,
-    [condition, item.text].filter(Boolean).join('. ')].filter((line): line is string => !!line);
+    [condition, stripListMarks(item.text)].filter(Boolean).join('. ')].filter((line): line is string => !!line);
 }
 
 function eventLines(e: EventView): string[] {

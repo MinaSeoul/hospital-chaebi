@@ -217,3 +217,11 @@ test('a manual place made of blanks is treated as no place', () => {
   if (draft.status !== 'ready') return;
   assert.equal(draft.place, null);
 });
+
+test('list marks at the start of an instruction are not repeated after the share bullet', () => {
+  const message = shareMessage(ready(draftOf(plan({ instructions: [
+    instruction('i1', 'bring', '☞ 드시던 약, 수저, 슬리퍼'),
+  ] }))), true);
+  assert.match(message, /• 드시던 약, 수저, 슬리퍼/);
+  assert.doesNotMatch(message, /☞/);
+});
