@@ -125,7 +125,7 @@ export default function ScheduleScreen() {
         <Button label="처음부터 다시 찍기" variant="link" onPress={() => { router.dismissAll(); router.push('/upload'); }} />
       </>}>
         <Stack.Screen options={{ title: '찾은 일정 확인' }} />
-        <PageTitle title={`안내문에서\n진료·검사 ${events.length}개를 찾았어요`} subtitle="저장할 일정에 체크하고, 틀린 내용은 고쳐 주세요." />
+        <PageTitle title={`진료·검사 ${events.length}개를 찾았어요`} subtitle="저장할 일정에 체크하고, 틀린 내용은 고쳐 주세요." />
         {plan?.document.completeness === 'missing_pages' && <Notice title="일부 장 누락 · 확인 필요" message="읽은 장에서 찾은 일정이에요. 빠진 안내는 원문에서 확인해 주세요." />}
         {view.mixed ? <Notice title="여러 종류의 안내문이 섞여 있어요" message="일정이 맞는지 원문을 꼭 확인해 주세요." /> : null}
         {groupByDay(events).map((group) => (
