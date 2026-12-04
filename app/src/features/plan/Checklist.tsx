@@ -9,13 +9,14 @@ import { cardPadding, colors, radius, shadow, spacing, typo } from '../../theme'
 import { ConditionLine } from './ConditionLine';
 import { instructionPresentation } from './conditionText';
 import { EmphasizedText } from './MustKeepBox';
-import type { InstructionGroup, InstructionView } from './viewModel';
+import type { InstructionView } from './viewModel';
 import type { PlainGuide } from '../../api/plainGuides';
 import { tidyText } from './tidyText';
 import { OriginalToggle, originalStyles, useOpenSet } from './OriginalToggle';
 import { isChecklistTask } from './instructionAttention';
 import { ReferenceInstructions } from './ReferenceInstructions';
 import { InstructionContentReview } from './InstructionContentReview';
+import { GuideCard } from './OtherGuides';
 
 /** 준비 완료와 원문 내용 확인을 별도로 처리한다. */
 export function Checklist({
@@ -38,11 +39,11 @@ export function Checklist({
   sourcePlanId?: string;
 }) {
   const tasks = items.filter(isChecklistTask);
-  const done = tasks.filter((i) => isDone(i.id)).length;
+  // 묶어서 보여 줄 때는 ‘찾은 일정 확인’처럼 일정 전에 챙길 안내만 체크하고, 참고 안내는 읽기만 한다.
+  const checkable = grouped ? tasks.filter((i) => i.group !== 'know') : tasks;
+  const reference = grouped ? tasks.filter((i) => i.group === 'know') : [];
+  const done = checkable.filter((i) => isDone(i.id)).length;
   const original = useOpenSet();
-  const sections = grouped
-    ? GROUPS.map((g) => ({ ...g, items: tasks.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
-    : [];
 
   const renderItem = (item: InstructionView) => {
     const checked = isDone(item.id);
@@ -91,35 +92,18 @@ export function Checklist({
   return (
     <View style={styles.wrap}>
       <ReferenceInstructions items={items} />
-      {title && tasks.length > 0 ? (
-        <SectionHeader
-          title={title}
-          right={<Badge label={`${done}/${tasks.length} 완료`} tone="success" />}
-          sub={grouped ? '확인했거나 챙긴 항목을 눌러 주세요' : '터치해서 챙긴 항목을 체크해 보세요'}
-        />
+      {grouped && checkable.length > 0 ? (
+        <SectionHeader title="일정 전에 챙길 안내" right={<Badge label={`${done}/${checkable.length} 완료`} tone="success" />}
+          sub="챙겼거나 읽고 확인했으면 눌러 주세요" />
+      ) : title && checkable.length > 0 ? (
+        <SectionHeader title={title} right={<Badge label={`${done}/${checkable.length} 완료`} tone="success" />}
+          sub="터치해서 챙긴 항목을 체크해 보세요" />
       ) : null}
-      {grouped
-        ? sections.map((g, index) => (
-            <View key={g.key} style={styles.wrap}>
-              {index > 0 ? <View style={styles.sectionLine} /> : null}
-              <View style={styles.group}>
-                <Icon name={g.icon} size={26} color={colors.primary} />
-                <Text accessibilityRole="header" style={styles.groupTitle}>{g.title} · {g.items.length}가지</Text>
-              </View>
-              <Text style={styles.groupSub}>{g.sub}</Text>
-              {g.items.map(renderItem)}
-            </View>
-          ))
-        : tasks.map(renderItem)}
+      {checkable.map(renderItem)}
+      {reference.length ? <GuideCard title="참고 안내" sub="알아 두면 좋은 안내예요. 따로 확인하지 않아도 돼요" items={reference} /> : null}
     </View>
   );
 }
-
-const GROUPS: { key: InstructionGroup; title: string; sub: string; icon: 'error-outline' | 'playlist-add-check' | 'info-outline' }[] = [
-  { key: 'keep', title: '꼭 지켜 주세요', sub: '읽고 확인했으면 눌러 주세요', icon: 'error-outline' },
-  { key: 'prepare', title: '준비해 주세요', sub: '챙겼으면 눌러 주세요', icon: 'playlist-add-check' },
-  { key: 'know', title: '참고해 주세요', sub: '읽고 확인했으면 눌러 주세요', icon: 'info-outline' },
-];
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.sm },
@@ -138,8 +122,4 @@ const styles = StyleSheet.create({
   keyword: { fontWeight: '800', color: colors.caution },
   textDone: { color: colors.textSub },
   review: { ...typo.body, color: colors.textSub },
-  group: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm, paddingHorizontal: 4 },
-  groupSub: { marginTop: -4, paddingHorizontal: 4, fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.textSub },
-  sectionLine: { height: 1, backgroundColor: colors.border, marginTop: spacing.lg },
-  groupTitle: { flexShrink: 1, fontSize: typo.heading.fontSize, lineHeight: typo.heading.lineHeight, fontWeight: '800', color: colors.primary },
 });

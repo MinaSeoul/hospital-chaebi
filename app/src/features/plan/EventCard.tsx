@@ -35,7 +35,7 @@ export function EventCard({
   inGroup?: boolean;
 }) {
   const { isDone } = useChecklist(planId, `d:${planId}:${event.id}`, event.instructions.filter(i => i.originalTargetKeys?.length === 1 && i.originalTargetKeys[0] === `d:${planId}:${event.id}`).map(i => i.id));
-  const tasks = event.instructions.filter(isChecklistTask);
+  const tasks = event.instructions.filter(i => isChecklistTask(i) && i.group !== 'know');
   const total = tasks.length;
   const done = tasks.filter((i) => isDone(i.id)).length;
 

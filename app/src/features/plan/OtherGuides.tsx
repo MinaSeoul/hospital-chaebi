@@ -24,7 +24,7 @@ export function OtherGuides({ items }: { items: InstructionView[] }) {
   );
 }
 
-function GuideCard({ title, sub, items, emphasize = false }: { title: string; sub: string; items: InstructionView[]; emphasize?: boolean }) {
+export function GuideCard({ title, sub, items, emphasize = false }: { title: string; sub: string; items: InstructionView[]; emphasize?: boolean }) {
   return (
     <View style={styles.wrap}>
       <SectionHeader title={title} right={`${items.length}가지`} sub={sub} />
