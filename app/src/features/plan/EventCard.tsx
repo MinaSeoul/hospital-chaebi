@@ -6,6 +6,8 @@ import { IconRow } from '../../components/Blocks';
 import { Icon } from '../../components/Icon';
 import { colors, radius, shadow, spacing, typo } from '../../theme';
 import { useChecklist } from '../checklist/checklistStore';
+import { checkEntries, entryDone } from './partChecks';
+import { useGuideGroups } from './useGuideLayout';
 import { tidyText } from './tidyText';
 import { splitTitle } from './titleParts';
 import type { EventView } from './viewModel';
@@ -33,8 +35,10 @@ export function EventCard({
 }) {
   const { isDone } = useChecklist(planId, `d:${planId}:${event.id}`, event.instructions.filter(i => i.originalTargetKeys?.length === 1 && i.originalTargetKeys[0] === `d:${planId}:${event.id}`).map(i => i.id));
   const tasks = event.instructions.filter(i => isChecklistTask(i) && i.group !== 'know');
-  const total = tasks.length;
-  const done = tasks.filter((i) => isDone(i.id)).length;
+  // 상세 화면과 같은 묶음으로, 체크칸이 있는 준비물만 센다.
+  const checks = checkEntries(useGuideGroups(tasks));
+  const total = checks.length;
+  const done = checks.filter((e) => entryDone(isDone, e)).length;
 
   const times = event.times.map((t) => t.text).filter((t): t is string => !!t);
   const headline = inGroup ? times[0] ?? eventTimeLabel(event)
@@ -92,7 +96,7 @@ export function EventCard({
         <View style={styles.footerText}>
           {total > 0 ? (
             <Text style={styles.progress}>
-              {done === total ? '준비사항을 모두 확인했어요' : `준비사항 ${total}개 중 ${done}개 확인`}
+              {done === total ? '준비물을 모두 챙겼어요' : `준비물 ${total}개 중 ${done}개 챙김`}
             </Text>
           ) : null}
         </View>

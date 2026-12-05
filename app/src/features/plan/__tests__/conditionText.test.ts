@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { conditionLabel, instructionPresentation, withoutLeadingCondition } from '../conditionText';
+import { conditionLabel, instructionPresentation, leadingWhen, withoutLeadingCondition } from '../conditionText';
 
 test('condition labels drop trailing particles but keep the target', () => {
   assert.equal(conditionLabel('당뇨환자의 경우'), '당뇨환자');
@@ -61,4 +61,19 @@ test('예외 문장, 약 이름 주어, 사정 표현, 합쳐진 조건은 칩�
     assert.deepEqual(instructionPresentation(text, condition), { text, condition: null }, condition);
   }
   assert.ok(instructionPresentation(text, '오전 예약').condition);
+});
+
+test('문장 앞머리의 때·날짜만 원문 그대로 떼어 낸다', () => {
+  const text = '수술 전날 (12 월 3 일 목요일) 금식 시작 시간은 담당간호사의 안내에 따르세요.';
+  const head = leadingWhen(text);
+  assert.deepEqual(head, { when: '수술 전날 (12 월 3 일 목요일)', rest: '금식 시작 시간은 담당간호사의 안내에 따르세요.' });
+  assert.equal(`${head?.when} ${head?.rest}`, text);
+  assert.deepEqual(leadingWhen('수술 당일(12월 4일 금요일), 금식을 유지하세요.')?.when, '수술 당일(12월 4일 금요일)');
+});
+
+test('앞머리 꼴이 다르면 떼지 않는다', () => {
+  assert.equal(leadingWhen('수술 전날 금식하세요.'), null);
+  assert.equal(leadingWhen('평소 드시던 약은 수술 전날 (12월 3일) 알려 주세요.'), null);
+  assert.equal(leadingWhen('수술 전날 (오후 상담) 오세요.'), null);
+  assert.equal(leadingWhen('수술 전날 (12월 3일 목요일)'), null);
 });
