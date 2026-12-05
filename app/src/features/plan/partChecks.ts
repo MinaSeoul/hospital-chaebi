@@ -1,4 +1,4 @@
-import { partKey } from './guideGroups';
+import { partKey, type GuideEntry, type GuideGroup } from './guideGroups';
 
 /**
  * 조각별 체크. 안내 하나를 여러 조각으로 자르면 조각마다 체크칸을 두되, 저장은 기존 체크 기록과 맞춘다.
@@ -22,4 +22,14 @@ export function partToggles(isDone: (id: string) => boolean, itemId: string, ind
     return [...others.map((k) => partKey(itemId, k)), itemId];
   }
   return [key];
+}
+
+/** 상자 안의 한 줄이 체크됐는지 */
+export function entryDone(isDone: (id: string) => boolean, entry: GuideEntry): boolean {
+  return entry.part ? partDone(isDone, entry.item.id, entry.part.index) : isDone(entry.item.id);
+}
+
+/** 체크칸을 두는 줄(준비물)만. 진행률도 이 줄로 센다 */
+export function checkEntries(groups: readonly GuideGroup[]): GuideEntry[] {
+  return groups.flatMap((g) => g.items.filter((e) => e.bring && !e.info));
 }

@@ -37,6 +37,8 @@ class UnitResponse(BaseModel):
     keywords: list[str]
     # 환자가 할 일이 없는 설명
     info: bool
+    # 병원에 가져갈 물건(준비물). 앱은 이 조각에만 체크칸을 둔다
+    bring: bool
 
 
 class GroupResponse(BaseModel):
@@ -72,6 +74,6 @@ async def create_guide_layout(body: LayoutRequest):
                 for g in layout.groups],
         units=[UnitResponse(id=k, item_id=u.item_id, index=u.index, count=u.count, text=u.text,
                             emoji=u.mark.emoji if u.mark else '', prohibited=bool(u.mark and u.mark.prohibited),
-                            keywords=list(u.keywords), info=u.info) for k, u in layout.units.items()],
+                            keywords=list(u.keywords), info=u.info, bring=u.bring) for k, u in layout.units.items()],
         cached=cached,
     )

@@ -9,7 +9,7 @@ const request: LayoutRequestItem[] = [
 
 const unit = (id: string, text: string, extra: Record<string, unknown> = {}) => {
   const [itemId, index] = id.split('#');
-  return { id, item_id: itemId, index: Number(index), count: itemId === 'd1' ? 2 : 1, text, emoji: '', prohibited: false, keywords: [], info: false, ...extra };
+  return { id, item_id: itemId, index: Number(index), count: itemId === 'd1' ? 2 : 1, text, emoji: '', prohibited: false, keywords: [], info: false, bring: false, ...extra };
 };
 
 const raw = {

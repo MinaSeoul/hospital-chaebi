@@ -18,8 +18,8 @@ ITEMS = [
 ]
 
 
-def seg(text, emoji='', prohibited=False, keywords=(), info=False):
-    return {'text': text, 'emoji': emoji, 'prohibited': prohibited, 'keywords': list(keywords), 'info': info}
+def seg(text, emoji='', prohibited=False, keywords=(), info=False, bring=False):
+    return {'text': text, 'emoji': emoji, 'prohibited': prohibited, 'keywords': list(keywords), 'info': info, 'bring': bring}
 
 
 def answer(**overrides):
@@ -88,6 +88,18 @@ class ValidateLayoutTests(unittest.TestCase):
         lying = answer()
         lying['items'][5]['segments'][2]['info'] = True
         self.assertFalse(validate_layout(ITEMS, lying).units['d1#2'].info)
+
+    def test_only_things_to_bring_are_checkable(self):
+        items = [LayoutItem('b1', 'bring', '신분증을 지참하세요. 수술 과정을 설명합니다.')]
+        layout = validate_layout(items, {
+            'groups': [{'title': '준비물', 'emoji': '🎒', 'prohibited': False, 'item_ids': ['b1#0', 'b1#1']}],
+            'items': [{'id': 'b1', 'segments': [seg('신분증을 지참하세요.', '🪪', bring=True),
+                                                seg('수술 과정을 설명합니다.', info=True, bring=True)]}],
+        })
+        self.assertTrue(layout.units['b1#0'].bring)
+        # 설명 조각은 준비물로 체크하지 않는다.
+        self.assertFalse(layout.units['b1#1'].bring)
+        self.assertFalse(validate_layout(ITEMS, answer()).units['d1#0'].bring)
 
     def test_segments_that_change_text_are_not_split(self):
         bad = answer()

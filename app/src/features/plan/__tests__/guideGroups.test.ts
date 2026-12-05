@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { LayoutUnit } from '../../../api/guideLayoutCore';
 import { guideGroups } from '../guideGroups';
+import { checkEntries } from '../partChecks';
 import type { InstructionView } from '../viewModel';
 
 const view = (id: string, category: string, categoryLabel: string): InstructionView => ({
@@ -19,7 +20,7 @@ const items = [
 
 const unit = (itemId: string, index = 0, count = 1, extra: Partial<LayoutUnit> = {}): [string, LayoutUnit] => {
   const id = `${itemId}#${index}`;
-  return [id, { id, itemId, index, count, text: `${itemId} 조각 ${index}`, mark: null, keywords: [], info: false, ...extra }];
+  return [id, { id, itemId, index, count, text: `${itemId} 조각 ${index}`, mark: null, keywords: [], info: false, bring: false, ...extra }];
 };
 
 test('AI 배치가 없으면 같은 종류를 한 상자로 묶고 제목은 한 번만 둔다', () => {
@@ -72,4 +73,15 @@ test('AI 배치가 지금 목록과 맞지 않으면 종류별로 묶는다', ()
     units: new Map([unit('a1')]),
   });
   assert.equal(groups.length, 3);
+});
+
+test('체크칸은 준비물 줄에만 둔다', () => {
+  const list = [view('b1', 'bring', '준비물'), view('c1', 'caution', '주의사항')];
+  // AI 배치가 없으면 준비물 종류만
+  assert.deepEqual(checkEntries(guideGroups(list, null)).map((e) => e.key), ['b1']);
+  const groups = guideGroups(list, {
+    groups: [{ title: '준비물', emoji: '🎒', prohibited: false, unitIds: ['b1#0', 'b1#1', 'c1#0'] }],
+    units: new Map([unit('b1', 0, 2, { bring: true }), unit('b1', 1, 2, { info: true }), unit('c1', 0, 1, { bring: false })]),
+  });
+  assert.deepEqual(checkEntries(groups).map((e) => e.key), ['b1#0']);
 });

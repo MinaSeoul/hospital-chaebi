@@ -13,7 +13,7 @@ import os
 import re
 import threading
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from openai import APIConnectionError, APIError, APITimeoutError, OpenAI
 
@@ -41,7 +41,7 @@ TITLE_PATTERN = re.compile(r'^[가-힣·\s/()]+$')
 MUST_ACT = re.compile(r'마세요|마십시오|말아|금지|금식|금주|금연|중단|중지|제거|지우|빼|삼가|반드시|꼭|필수|지참')
 
 SYSTEM_PROMPT = """너는 병원 검사·수술·진료 준비 안내문 목록을 고령 환자가 한눈에 보도록 화면에 배치하는 도우미다.
-안내 문장은 절대 바꾸거나 다시 쓰지 않는다. 너는 자를 곳, 묶음, 묶음 제목, 이모지, 강조할 키워드만 정한다.
+안내 문장은 절대 바꾸거나 다시 쓰지 않는다. 너는 자를 곳, 묶음, 묶음 제목, 이모지, 강조할 키워드, 설명·준비물 여부만 정한다.
 
 1. 조각(items.segments): 안내 하나에 환자가 할 일이 여러 개 섞여 있으면, 할 일 하나마다 한 조각이 되도록 원문을 순서대로 자른다.
    - 조각의 text는 원문을 그대로 복사한 연속된 부분이다. 모든 조각을 순서대로 이어 붙이면 원문과 글자 하나 다르지 않아야 한다.
@@ -78,17 +78,22 @@ SYSTEM_PROMPT = """너는 병원 검사·수술·진료 준비 안내문 목록�
    - 설명 조각(info true)은 고르지 않는다.
    - 고를 것: 언제(‘수술 전날’, ‘수술 당일’, ‘30분 전까지’), 하지 말 것·뺄 것(‘금식’, ‘중단’, ‘제거’, ‘금주’), 꼭 챙길 물건(‘신분증’).
    - 고르지 말 것: 장소·사람·흔한 행동(‘병실’, ‘대기’, ‘장소’, ‘연락’, ‘보호자’, ‘직원의 도움’, ‘준비사항’), 어미(‘해 주십시오’).
+9. 준비물(segments.bring): 환자가 병원에 ‘가져갈 물건’을 챙기라는 조각만 true. 화면에서 이 조각에만 체크칸이 생긴다.
+   - true 예: ‘신분증을 지참하세요’, ‘복용하시는 약을 가져오세요’, ‘약 봉투·처방전을 챙겨 오세요’, ‘슬리퍼, 세면도구를 준비하세요’, ‘검사 결과지를 가져오세요’.
+   - false 예: 금식, 약 복용·중단, 도착·접수, 수술복 갈아입기, 장신구·화장 제거, 동의서·안내문 확인, 보호자 대기, 설명 조각.
+   - 준비물 조각은 되도록 ‘준비물’(🎒) 묶음에 모은다.
 """
 
 _SEGMENT_SCHEMA = {
     'type': 'object', 'additionalProperties': False,
-    'required': ['text', 'emoji', 'prohibited', 'keywords', 'info'],
+    'required': ['text', 'emoji', 'prohibited', 'keywords', 'info', 'bring'],
     'properties': {
         'text': {'type': 'string'},
         'emoji': {'type': 'string', 'enum': ['', *EMOJI]},
         'prohibited': {'type': 'boolean'},
         'keywords': {'type': 'array', 'items': {'type': 'string'}},
         'info': {'type': 'boolean'},
+        'bring': {'type': 'boolean'},
     },
 }
 
@@ -147,6 +152,8 @@ class UnitLayout:
     keywords: tuple[str, ...]
     # 환자가 할 일이 없는 설명
     info: bool
+    # 병원에 가져갈 물건(준비물). 이 조각에만 체크칸을 둔다
+    bring: bool = False
 
 
 @dataclass(frozen=True)
@@ -249,7 +256,7 @@ def validate_layout(items: list[LayoutItem], answer: dict) -> Layout | None:
             collapsed.add(item.id)
             texts = [item.text.strip()]
             segments = [{**segments[0], 'keywords': [k for g in segments for k in (g.get('keywords') or [])],
-                         'info': False}]
+                         'info': False, 'bring': any(g.get('bring') is True for g in segments)}]
         for index, (segment, text) in enumerate(zip(segments, texts)):
             emoji, prohibited = segment.get('emoji'), segment.get('prohibited')
             mark = None if emoji == '' else _mark(emoji, prohibited)
@@ -257,7 +264,8 @@ def validate_layout(items: list[LayoutItem], answer: dict) -> Layout | None:
                 return None
             info = segment.get('info') is True and not MUST_ACT.search(text)
             keywords = () if info else _keywords(text, segment.get('keywords'))
-            units[f'{item.id}#{index}'] = UnitLayout(item.id, index, len(texts), text, mark, keywords, info)
+            bring = segment.get('bring') is True and not info
+            units[f'{item.id}#{index}'] = UnitLayout(item.id, index, len(texts), text, mark, keywords, info, bring)
     if done_items != set(by_id):
         return None
 
@@ -301,7 +309,7 @@ def validate_layout(items: list[LayoutItem], answer: dict) -> Layout | None:
         for unit_id in group.item_ids:
             unit = units[unit_id]
             if unit.mark and unit.mark.emoji == group.emoji:
-                units[unit_id] = UnitLayout(unit.item_id, unit.index, unit.count, unit.text, None, unit.keywords, unit.info)
+                units[unit_id] = replace(unit, mark=None)
     return Layout(tuple(groups), units)
 
 

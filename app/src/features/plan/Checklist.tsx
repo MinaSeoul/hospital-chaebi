@@ -22,7 +22,7 @@ import { CategoryLabel, EmojiMark } from './CategoryLabel';
 import { useGuideGroups } from './useGuideLayout';
 import type { GuideEntry } from './guideGroups';
 import { cardBody, itemWhen, usableKeywords } from './cardBody';
-import { partDone, partToggles } from './partChecks';
+import { checkEntries, entryDone, partToggles } from './partChecks';
 
 /** 준비 완료와 원문 내용 확인을 별도로 처리한다. */
 export function Checklist({
@@ -51,7 +51,6 @@ export function Checklist({
   // 묶어서 보여 줄 때는 ‘찾은 일정 확인’처럼 일정 전에 챙길 안내만 체크하고, 참고 안내는 읽기만 한다.
   const checkable = grouped ? tasks.filter((i) => i.group !== 'know') : tasks;
   const reference = grouped ? [...tasks.filter((i) => i.group === 'know'), ...referenceItems.filter(isChecklistTask)] : [];
-  const done = checkable.filter((i) => isDone(i.id)).length;
   const original = useOpenSet();
 
   const groups = useGuideGroups(checkable);
@@ -62,6 +61,9 @@ export function Checklist({
   };
   // 쉬운 말을 보여 주는 안내는 자르지 않고 첫 조각 자리에 통째로 보여 준다(쉬운 말은 원문 조각과 글자가 다르다).
   const visible = (entry: GuideEntry) => !(entry.part && entry.part.index > 0 && easyText(entry.item));
+  // 체크칸은 병원에 가져갈 준비물에만 둔다. 다른 안내·주의사항은 읽기만 한다.
+  const checks = checkEntries(groups).filter(visible);
+  const done = checks.filter((e) => entryDone(isDone, e)).length;
 
   // 상자 안의 한 줄. 할 일이면 체크칸, 설명이면 회색 글자. 묶음 이모지와 다른 이모지가 맞을 때만 이모지를 둔다.
   const renderItem = (entry: GuideEntry, groupTitle: string, first: boolean) => {
@@ -75,12 +77,37 @@ export function Checklist({
     // 자른 뒤 조각에는 원문 앞머리의 때·날짜를 그대로 붙여, 다른 상자로 옮겨져도 언제 할 일인지 보이게 한다.
     const when = card.when ?? (part && part.index > 0 ? itemWhen(item.text) : null);
     const keywords = usableKeywords(entry.keywords, shown);
-    const checked = part ? partDone(isDone, item.id, part.index) : isDone(item.id);
+    const checkable = entry.bring && !entry.info;
+    const checked = checkable && entryDone(isDone, { ...entry, part });
     const toggle = () => (part ? partToggles(isDone, item.id, part.index, part.count) : [item.id]).forEach(onToggle);
     const open = original.isOpen(item.id);
-    const confirm = grouped && item.group !== 'prepare';
     const badges = item.review.needsReview || checked;
     const lineStyle = [styles.entry, !first && styles.entryLine];
+    const a11y = `${groupTitle}${item.review.needsReview ? `, ${item.review.label ?? '내용 확인'}` : ''}, ${presentation.condition ? `해당하는 경우 ${presentation.condition}, ` : ''}${when && !shown.includes(when) ? `${when}, ` : ''}${shown}`;
+    const content = (
+      <>
+        {checkable ? (
+          <View style={[styles.box, checked && styles.boxOn]}>
+            <Icon name="check" size={24} color={checked ? colors.primary : colors.border} />
+          </View>
+        ) : null}
+        {mark ? <EmojiMark mark={mark} size={22} /> : null}
+        <View style={styles.content}>
+          {badges ? (
+            <View style={styles.badges}>
+              {item.review.needsReview ? <Badge label={item.review.label ?? '내용 확인'} tone={item.review.kind === 'link' ? 'neutral' : 'caution'} /> : null}
+              {/* 체크 전 상태는 빈 체크칸이 이미 보여 주므로, 배지는 챙긴 뒤에만 둔다. */}
+              {checked ? <Badge label="완료" tone="success" /> : null}
+            </View>
+          ) : null}
+          {when ? <WhenLine>{checked ? when : <EmphasizedText text={when} strongStyle={styles.keyword} keywords={card.when ? keywords : null} />}</WhenLine> : null}
+          {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
+          <Text style={[styles.text, checked && styles.textDone]}>
+            {checked ? card.body : <EmphasizedText text={card.body} strongStyle={styles.keyword} keywords={keywords} />}
+          </Text>
+        </View>
+      </>
+    );
     if (entry.info) {
       // 환자가 할 일이 없는 설명: 숨기지 않고, 체크칸 없이 한 단계 낮춰 보여 준다.
       return (
@@ -97,33 +124,20 @@ export function Checklist({
     }
     return (
       <View key={entry.key} style={lineStyle}>
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked }}
-          accessibilityLabel={`${groupTitle}${item.review.needsReview ? `, ${item.review.label ?? '내용 확인'}` : ''}, ${presentation.condition ? `해당하는 경우 ${presentation.condition}, ` : ''}${when && !shown.includes(when) ? `${when}, ` : ''}${shown}`}
-          accessibilityHint={checked ? '누르면 확인을 취소해요' : confirm ? '누르면 읽고 확인했다고 표시해요' : '누르면 챙겼다고 표시해요'}
-          onPress={toggle}
-          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-        >
-          <View style={[styles.box, checked && styles.boxOn]}>
-            <Icon name="check" size={24} color={checked ? colors.primary : colors.border} />
-          </View>
-          {mark ? <EmojiMark mark={mark} size={22} /> : null}
-          <View style={styles.content}>
-            {badges ? (
-              <View style={styles.badges}>
-                {item.review.needsReview ? <Badge label={item.review.label ?? '내용 확인'} tone={item.review.kind === 'link' ? 'neutral' : 'caution'} /> : null}
-                {/* 체크 전 상태는 빈 체크칸이 이미 보여 주므로, 배지는 확인·완료한 뒤에만 둔다. */}
-                {checked ? <Badge label={confirm ? '확인함' : '완료'} tone="success" /> : null}
-              </View>
-            ) : null}
-            {when ? <WhenLine>{checked ? when : <EmphasizedText text={when} strongStyle={styles.keyword} keywords={card.when ? keywords : null} />}</WhenLine> : null}
-            {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
-            <Text style={[styles.text, checked && styles.textDone]}>
-              {checked ? card.body : <EmphasizedText text={card.body} strongStyle={styles.keyword} keywords={keywords} />}
-            </Text>
-          </View>
-        </Pressable>
+        {checkable ? (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked }}
+            accessibilityLabel={a11y}
+            accessibilityHint={checked ? '누르면 체크를 취소해요' : '누르면 챙겼다고 표시해요'}
+            onPress={toggle}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            {content}
+          </Pressable>
+        ) : (
+          <View accessible accessibilityLabel={a11y} style={styles.row}>{content}</View>
+        )}
         {/* 원문 보기·내용 확인은 안내 하나에 한 번만(첫 조각 자리에) 둔다. */}
         {part && part.index > 0 ? null : <>
           {easy ? <OriginalToggle open={open} onPress={() => original.toggle(item.id)} /> : null}
@@ -141,12 +155,10 @@ export function Checklist({
   return (
     <View style={styles.wrap}>
       <ReferenceInstructions items={[...items, ...referenceItems]} />
-      {grouped && checkable.length > 0 ? (
-        <SectionHeader title="일정 전에 챙길 안내" right={<Badge label={`${done}/${checkable.length} 완료`} tone="success" />}
-          sub="챙겼거나 읽고 확인했으면 눌러 주세요" />
-      ) : title && checkable.length > 0 ? (
-        <SectionHeader title={title} right={<Badge label={`${done}/${checkable.length} 완료`} tone="success" />}
-          sub="터치해서 챙긴 항목을 체크해 보세요" />
+      {(grouped || title) && checkable.length > 0 ? (
+        <SectionHeader title={grouped ? '일정 전에 챙길 안내' : title!}
+          right={checks.length ? <Badge label={`준비물 ${done}/${checks.length}`} tone="success" /> : undefined}
+          sub={checks.length ? '체크칸은 준비물에만 있어요. 챙긴 준비물을 눌러 주세요' : undefined} />
       ) : null}
       {/* 같은 묶음(예: 접수·도착)의 안내는 제목 하나 아래 한 상자로 모은다. 묶음은 서버 AI가 정하고, 못 받으면 종류별로 묶는다. */}
       {groups.map((group) => {

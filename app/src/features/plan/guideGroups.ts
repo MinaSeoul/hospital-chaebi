@@ -22,6 +22,8 @@ export interface GuideEntry {
   keywords: string[] | null;
   /** 환자가 할 일이 없는 설명. 체크칸 없이 회색으로 보여 준다 */
   info: boolean;
+  /** 병원에 가져갈 물건(준비물). 체크칸은 이 줄에만 둔다 */
+  bring: boolean;
 }
 
 export interface GuideGroup extends LayoutMark {
@@ -64,6 +66,7 @@ export function guideGroups(items: readonly InstructionView[], layout: GuideLayo
             mark: unit.mark && unit.mark.emoji !== g.emoji ? unit.mark : null,
             keywords: unit.keywords,
             info: unit.info,
+            bring: unit.bring,
           };
         }),
     }));
@@ -77,7 +80,8 @@ export function guideGroups(items: readonly InstructionView[], layout: GuideLayo
       groups.set(key, group);
     }
     // 종류별로 묶을 때 세부 이모지는 제목 이모지와 같으므로 붙이지 않는다.
-    group.items.push({ key: item.id, item, part: null, mark: null, keywords: null, info: false });
+    // AI 배치가 없으면 ‘준비물’ 종류의 안내만 체크칸을 둔다.
+    group.items.push({ key: item.id, item, part: null, mark: null, keywords: null, info: false, bring: item.category === 'bring' });
   }
   const rank = (g: GuideGroup) => {
     const r = CATEGORY_ORDER.indexOf(g.key);

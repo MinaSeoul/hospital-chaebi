@@ -26,6 +26,8 @@ export interface LayoutUnit {
   keywords: string[];
   /** 환자가 할 일이 없는 설명. 체크칸 없이 회색으로 보여 준다 */
   info: boolean;
+  /** 병원에 가져갈 물건(준비물). 이 조각에만 체크칸을 둔다 */
+  bring: boolean;
 }
 
 export interface GuideLayout {
@@ -52,12 +54,12 @@ function safeProhibited(mark: LayoutMark): boolean {
 
 function parseUnit(row: unknown): LayoutUnit | null {
   if (!isMark(row)) return null;
-  const r = row as Partial<{ id: unknown; item_id: unknown; index: unknown; count: unknown; text: unknown; keywords: unknown; info: unknown }>;
+  const r = row as Partial<{ id: unknown; item_id: unknown; index: unknown; count: unknown; text: unknown; keywords: unknown; info: unknown; bring: unknown }>;
   if (typeof r.id !== 'string' || typeof r.item_id !== 'string' || typeof r.text !== 'string' || !r.text.trim()
     || typeof r.index !== 'number' || typeof r.count !== 'number' || r.id !== `${r.item_id}#${r.index}`) return null;
   const keywords = Array.isArray(r.keywords) ? r.keywords.filter((k): k is string => typeof k === 'string' && k.trim() !== '') : [];
   return {
-    id: r.id, itemId: r.item_id, index: r.index, count: r.count, text: r.text, keywords, info: r.info === true,
+    id: r.id, itemId: r.item_id, index: r.index, count: r.count, text: r.text, keywords, info: r.info === true, bring: r.bring === true && r.info !== true,
     mark: row.emoji ? { emoji: row.emoji, prohibited: safeProhibited(row) } : null,
   };
 }
