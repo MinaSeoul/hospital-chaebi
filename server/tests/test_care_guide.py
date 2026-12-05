@@ -58,6 +58,11 @@ class CareGuideTests(unittest.TestCase):
         self.assertIsNone(plan['instructions'][0]['applies_to'])
         self.assertFalse(plan['instructions'][0]['needs_review'])
 
+    def test_prompt_treats_the_surgery_date_on_an_aftercare_guide_as_its_target(self):
+        from server.services.vision import SYSTEM_PROMPT
+        self.assertIn('어느 수술·검사의 안내인지 알려 주는 근거', SYSTEM_PROMPT)
+        self.assertIn('생활 안내의 대상 수술·검사를 알려 주는 날짜는 15e', SYSTEM_PROMPT)
+
     def test_discharge_date_cannot_create_event_for_care_only_document(self):
         out=care_output()
         out['events']=model_output()['events']
