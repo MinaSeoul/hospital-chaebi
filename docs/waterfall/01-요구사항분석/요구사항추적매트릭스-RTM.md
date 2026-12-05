@@ -233,4 +233,4 @@ TC-FN-004-L을 추가했다. 같은 원문·대상의 분할 안내는 내용 �
 
 | 요구사항 | 유스케이스·설계 | 코드 | 테스트 | 상태 |
 | --- | --- | --- | --- | --- |
-| FR-010·011 | UC-005 · UI-10·12 | `app/src/app/result/[planId]/index.tsx`, `AutomaticPreparationLinks.tsx`, `PendingEventGuides.tsx` | TC-FN-010-R | 앱 429개·타입 검사 및 서버 혼합 사례 통과(합성 자료·모의 응답). 실제 사진 재분석·실기기·배포 미실행 |
+| FR-010·011 | UC-005 · UI-10·12 | `app/src/app/result/[planId]/index.tsx`, `AutomaticPreparationLinks.tsx`, `preparationLinks.ts`, `preparation_care_context.py`, `preparation_matching.py` | TC-FN-010-R | 저장 전 연결 질문·완료 후 질문 제거·동일 구역 회진 안내 포함. 앱 432개·타입 검사, 서버 관련 70개, 런타임 import 점검 통과. 실제 Azure 텍스트 비교에서 사후 안내 13개 동일 수술 추천·다음 진료 준비물 분리. 실제 사진 재분석·실기기·이번 변경 배포 미실행 |

@@ -31,6 +31,8 @@ export interface LinkDecision {
   event_category?: LinkCategory;
   /** 같은 종류의 일정 중 권할 만한 것, 비슷한 순 */
   ranked_keys?: string[];
+  source_ids?: string[];
+  care_phase?: 'before' | 'after' | 'visit' | 'unspecified';
 }
 export interface LinkResult {
   plan_id: string;
@@ -244,8 +246,25 @@ export function documentSuggestion(decisions: LinkDecision[], instructionIds: st
   for (const decision of decisions) {
     if (!instructionIds.includes(decision.instruction_id) || decision.status !== 'confirm') continue;
     const key = decision.ranked_keys?.find(k => byKey.has(k));
-    if (key) counts.set(key, [...(counts.get(key) ?? []), decision.instruction_id]);
+    const group = JSON.stringify([key, decision.source_ids?.slice().sort() ?? []]);
+    if (key) counts.set(group, [...(counts.get(group) ?? []), decision.instruction_id]);
   }
-  const [key, ids] = [...counts.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))[0] ?? [];
-  return key && ids ? { target: byKey.get(key)!, instructionIds: ids } : null;
+  const [group, ids] = [...counts.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))[0] ?? [];
+  if (!group || !ids) return null;
+  const [key] = JSON.parse(group);
+  const aftercare = ids.every(id => decisions.find(d => d.instruction_id === id)?.care_phase === 'after');
+  return { target: byKey.get(key)!, instructionIds: ids, aftercare };
+}
+
+export function preparationLinkQuestion(view: PlanView, links: Record<string, InstructionLink>,
+  candidates: LinkCandidate[], result: LinkResult | null, legacyTarget?: string) {
+  const waiting = pendingPreparationInstructions(view, links, candidates, legacyTarget)
+    .filter(i => links[i.id]?.mode !== 'manual').map(i => i.id);
+  const decisions = result?.decisions.map(decision => {
+    if (decision.source_ids?.length) return decision;
+    const item = view.linkableInstructions.find(i => i.id === decision.instruction_id);
+    const sources = item?.evidence.flatMap(e => e.image?.sourceDocumentId ?? (e.page ? `page:${e.page}` : [])) ?? [];
+    return { ...decision, source_ids: [...new Set(sources.length ? sources : [decision.instruction_id])] };
+  });
+  return decisions ? documentSuggestion(decisions, waiting, candidates) : null;
 }

@@ -3,6 +3,7 @@ import { useChecklist } from '../../../features/checklist/checklistStore';
 import { AutomaticPreparationLinks } from '../../../features/plan/AutomaticPreparationLinks';
 import { OtherGuides } from '../../../features/plan/OtherGuides';
 import { useAutomaticPreparationLinks } from '../../../features/plan/useAutomaticPreparationLinks';
+import { pendingPreparationInstructions, preparationLinkQuestion } from '../../../features/plan/preparationLinks';
 import { SourceEvidence } from '../../../features/plan/SourceEvidence';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -41,13 +42,14 @@ export default function ScheduleScreen() {
   const checklist = useChecklist(planId);
   const [excluded, setExcluded] = useState<string[]>([]);
   const { items } = useSchedules();
-  // 찾은 일정 확인에서는 연결 구간을 보여 주지 않으므로, 준비 안내를 일정에 맞춰 보는 자동 연결은 여기서 조용히 실행한다.
-  useAutomaticPreparationLinks(view ?? null);
+  const comparison = useAutomaticPreparationLinks(view ?? null);
+  const [deferLinking, setDeferLinking] = useState(false);
   const [mergeChoices, setMergeChoices] = useState<Record<string, string | null>>({});
   const saved = store.planIds.includes(planId);
   useEffect(() => {
     setExcluded([]);
     setMergeChoices({});
+    setDeferLinking(false);
   }, [planId]);
   useEffect(() => {
     if (view?.planId !== planId || view.outOfScope) return;
@@ -105,7 +107,6 @@ export default function ScheduleScreen() {
   const dday = ddayText(events[0]?.dateKey ?? null, new Date());
 
   const commonInstructions = view.unlinkedInstructions.filter(item => !view.linkableInstructions.some(guide => guide.id === item.id));
-  // 일정 저장 전에는 ‘준비 안내와 일정 연결’과 항목별 확인을 보여 주지 않고, 남은 안내가 있다는 것만 한 카드로 알린다.
   const reviewGuideSection = <OtherGuides items={commonInstructions} />;
   const guideSection = view.unlinkedInstructions.length > 0 || view.linkableInstructions.length > 0 ? (
     <>
@@ -116,6 +117,17 @@ export default function ScheduleScreen() {
     </> : null}
     </>
   ) : null;
+
+  const pendingGuides = pendingPreparationInstructions(view, comparison.links, comparison.candidates, store.guideLinks[planId])
+    .filter(item => comparison.links[item.id]?.mode !== 'manual');
+  const linkQuestion = preparationLinkQuestion(view, comparison.links, comparison.candidates, comparison.result, store.guideLinks[planId]);
+  if (reviewing && !deferLinking && pendingGuides.length > 0 && (linkQuestion || comparison.status !== 'idle')) {
+    return <Screen footer={<Button label="나중에 연결하고 일정 확인" variant="link" onPress={() => setDeferLinking(true)} />}>
+      <Stack.Screen options={{ title: '준비 안내 연결' }} />
+      <PageTitle title="안내를 먼저 연결할게요" subtitle="연결을 마치면 새로 찾은 예약을 확인해요." />
+      <AutomaticPreparationLinks key={view.planId} view={view} questionOnly />
+    </Screen>;
+  }
 
   if (reviewing) {
     return (

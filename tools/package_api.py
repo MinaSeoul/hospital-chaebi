@@ -10,7 +10,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_FILES = (
     'server/schemas/preparation_links.py', 'server/services/preparation_matching.py',
-    'server/services/preparation_phase.py',
+    'server/services/preparation_phase.py', 'server/services/preparation_care_context.py',
     'requirements.txt', 'server/requirements.txt', 'server/requirements-ocr.txt',
     'server/requirements-speech.txt', 'server/requirements-whisper.txt',
     'server/__init__.py', 'server/main.py',
