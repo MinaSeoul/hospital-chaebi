@@ -85,7 +85,7 @@ export function Checklist({
               <Icon name="check" size={24} color={checked ? colors.primary : colors.border} />
             </View>
             <View style={styles.categoryRow}>
-              <CategoryLabel category={item.category} label={item.categoryLabel}
+              <CategoryLabel category={item.category} label={item.categoryLabel} text={item.text}
                 style={[styles.category, item.important && !grouped && styles.categoryImportant]} />
             </View>
             {item.review.needsReview ? <Badge label={item.review.label ?? '내용 확인'} tone={item.review.kind === 'link' ? 'neutral' : 'caution'} /> : null}

@@ -42,7 +42,7 @@ export function PendingEventGuides({ view, eventId }: { view: PlanView; eventId:
           const presentation = instructionPresentation(item.text, item.condition);
           return (
             <View key={item.id} style={[styles.row, index > 0 && styles.line]}>
-              <CategoryLabel category={item.category} label={item.categoryLabel} style={styles.category} />
+              <CategoryLabel category={item.category} label={item.categoryLabel} text={item.text} style={styles.category} />
               {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
               <Text style={styles.text}>{presentation.text}</Text>
               <Button label="이 일정에 연결하기" icon="link" variant="outline" disabled={busy !== null}

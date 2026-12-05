@@ -38,7 +38,7 @@ export function GuideCard({ title, sub, items, emphasize = false, planId }: { ti
           return (
             <View key={item.id} style={[styles.row, index > 0 && styles.line]}>
               <View style={styles.head}>
-                <CategoryLabel category={item.category} label={item.categoryLabel}
+                <CategoryLabel category={item.category} label={item.categoryLabel} text={item.text}
                   style={[styles.category, emphasize && item.important && styles.important]} />
                 {planId && item.review.needsReview && item.review.kind === 'content' ? <Badge label={item.review.label ?? '내용 확인'} tone="caution" /> : null}
               </View>
