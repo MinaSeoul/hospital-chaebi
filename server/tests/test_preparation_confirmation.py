@@ -1,5 +1,6 @@
 """Guides are linked to another saved schedule only after the user confirms it."""
 import unittest
+from datetime import date
 from unittest.mock import patch
 
 from server.services import preparation_matching as matching
@@ -56,6 +57,56 @@ class ScheduleCategoryTests(unittest.TestCase):
 
 
 class ConfirmOtherScheduleTests(unittest.TestCase):
+    def test_thyroid_aftercare_with_four_new_visits_suggests_the_saved_operation(self):
+        # Dates and visit names follow the demo documents; no patient data or live AI call.
+        plan = postop_plan()
+        plan.document.hospital = '검증병원'
+        next_visit = plan.events[0]
+        next_visit.fields.exam_name.value = '갑상선내분비외과 진료'
+        next_visit.fields.department.value = '갑상선내분비외과'
+        next_visit.fields.date.value = '2027-01-07'
+        next_visit.times[0].start = '14:50'
+        exams = []
+        for event_id, name, day, at in [
+            ('function', '갑상선 기능검사', '2026-12-21', '11:15'),
+            ('tg', '갑상선글로불린 검사', '2026-12-23', '12:30'),
+            ('calcium', '혈청 칼슘 및 부갑상선호르몬 검사', '2026-12-28', None),
+        ]:
+            event = next_visit.model_copy(deep=True)
+            event.event_id, event.kind = event_id, 'exam'
+            event.fields.exam_name.value, event.fields.date.value = name, day
+            if at:
+                event.times[0].start = at
+            else:
+                event.times = []
+            exams.append(event)
+        plan.events = exams + [next_visit]
+        for evidence in plan.evidence:
+            if evidence.id == 'operation':
+                evidence.text = '갑상선 수술 후 꼭 읽어주세요. 수술 날짜 12월 4일 오전 11:00'
+            elif evidence.id == 'followup':
+                evidence.text = '다음 갑상선내분비외과 진료 예약: 2027년 1월 7일 14:50'
+        surgery = past_surgery('d:preop:surgery', title='갑상선 절제술', exam_name='갑상선 절제술',
+                               date='2026-12-04', time='11:00', category='surgery')
+        admission = candidate('d:admission:a1', title='입원', exam_name='입원',
+                              date='2026-12-02', category='admission')
+        before = plan.model_dump()
+        req = postop_request(surgery, admission).model_copy(update={'today': date(2026, 12, 6)})
+        context = matching.build_context(plan, req)
+        self.assertEqual(len(context['candidates']), 6)
+        output = postop_output(context, surgery.key)
+        for row in output['instructions']:
+            after = row['instruction_id'] != 'bring'
+            row.update(event_category='surgery' if after else 'clinic',
+                       category_quote=row['target_quote'], category_evidence_id=row['evidence_id'])
+        decisions = matching.confirm_other_schedules(matching.validate_matches(plan, context, output), context, output)
+        for decision in decisions[:2]:
+            self.assertEqual(decision.status, 'confirm')
+            self.assertEqual(decision.ranked_keys, [surgery.key])
+            self.assertEqual(decision.targets, [])
+        self.assertEqual(decisions[2].target_key, f'd:{plan.document_id}:followup')
+        self.assertEqual(plan.model_dump(), before)
+
     def test_saved_schedule_is_suggested_not_linked(self):
         _, [decision] = decide(sample_plan(), request())
         self.assertEqual((decision.status, decision.reason), ('confirm', 'confirm_other_schedule'))

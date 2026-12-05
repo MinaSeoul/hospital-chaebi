@@ -109,8 +109,6 @@ export default function ScheduleScreen() {
   const reviewGuideSection = <OtherGuides items={commonInstructions} />;
   const guideSection = view.unlinkedInstructions.length > 0 || view.linkableInstructions.length > 0 ? (
     <>
-    {/* 일정이 있는 안내문은 연결을 여기서 묻지 않는다. 자동 연결은 조용히 실행하고, 남은 안내는 각 일정의 상세 안내에서 연결한다. */}
-    {preparationOnly ? <AutomaticPreparationLinks view={view} /> : null}
     {commonInstructions.length > 0 ? <>
       <SectionHeader title="일정과 별도로 볼 안내" sub="수납·운영시간·생활 안내 등을 확인해 주세요." />
       <Checklist items={commonInstructions} isDone={checklist.isDone} onToggle={checklist.toggleDone} title={null} grouped sourcePlanId={planId} />
@@ -173,6 +171,9 @@ export default function ScheduleScreen() {
 
       {plan?.document.completeness === 'missing_pages' && <Notice title="일부 장 누락 · 확인 필요" message="읽은 장에서 찾은 일정이에요. 빠진 안내는 원문에서 확인해 주세요." />}
       {view.mixed ? <Notice title="여러 종류의 안내문이 섞여 있어요" message="일정이 맞는지 원문을 꼭 확인해 주세요." /> : null}
+
+      {/* 예약지와 준비 안내를 함께 올려도, 저장된 다른 일정과의 연결을 여기서 확인한다. */}
+      <AutomaticPreparationLinks key={view.planId} view={view} pendingOnly={!preparationOnly} />
 
       {view.events.length === 0 ? (
         <InfoBox tone="neutral" icon="event-busy"
