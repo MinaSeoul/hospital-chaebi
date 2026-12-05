@@ -3,7 +3,7 @@ import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 import { InfoBox } from '../../components/Blocks';
 import { colors, radius, spacing, typo } from '../../theme';
-import { emphasize } from './emphasis';
+import { emphasize, emphasizeKeywords } from './emphasis';
 import type { PlainGuide } from '../../api/plainGuides';
 import { OriginalToggle, originalStyles, useOpenSet } from './OriginalToggle';
 import { tidyText } from './tidyText';
@@ -17,9 +17,17 @@ export interface MustKeepItem {
   condition?: string | null;
 }
 
-/** 안내문 문장 그대로, 언제·금지 표현만 굵게 */
-export function EmphasizedText({ text, strongStyle }: { text: string; strongStyle?: StyleProp<TextStyle> }) {
-  return <>{emphasize(text).map((s, i) => (s.strong ? <Text key={i} style={strongStyle ?? styles.strong}>{s.text}</Text> : s.text))}</>;
+/**
+ * 안내문 문장 그대로, 언제·금지 표현만 굵게.
+ * `keywords`를 주면(AI가 병원 안내문 맥락으로 고른 낱말) 그 낱말만 칠한다.
+ */
+export function EmphasizedText({ text, strongStyle, keywords = null }: {
+  text: string;
+  strongStyle?: StyleProp<TextStyle>;
+  keywords?: readonly string[] | null;
+}) {
+  const segments = keywords ? emphasizeKeywords(text, keywords) : emphasize(text);
+  return <>{segments.map((s, i) => (s.strong ? <Text key={i} style={strongStyle ?? styles.strong}>{s.text}</Text> : s.text))}</>;
 }
 
 /**

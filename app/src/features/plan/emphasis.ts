@@ -38,3 +38,31 @@ export function emphasize(text: string): Segment[] {
   if (last < text.length) out.push({ text: text.slice(last), strong: false });
   return out;
 }
+
+/**
+ * AI가 고른 키워드를 원문에서 찾아 굵게 칠한다. 글자는 그대로 이어 붙는다.
+ * 긴 키워드를 먼저 찾고 겹치는 곳은 한 번만 칠한다. 띄어쓰기는 한 칸으로 맞춰 비교한다.
+ */
+export function emphasizeKeywords(text: string, keywords: readonly string[]): Segment[] {
+  const ranges: [number, number][] = [];
+  const words = [...new Set(keywords.map((k) => k.replace(/\s+/g, ' ').trim()).filter(Boolean))]
+    .sort((a, b) => b.length - a.length);
+  for (const word of words) {
+    let from = text.indexOf(word);
+    while (from >= 0) {
+      const to = from + word.length;
+      if (!ranges.some(([s, e]) => from < e && to > s)) ranges.push([from, to]);
+      from = text.indexOf(word, to);
+    }
+  }
+  ranges.sort((a, b) => a[0] - b[0]);
+  const out: Segment[] = [];
+  let last = 0;
+  for (const [start, end] of ranges) {
+    if (start > last) out.push({ text: text.slice(last, start), strong: false });
+    out.push({ text: text.slice(start, end), strong: true });
+    last = end;
+  }
+  if (last < text.length || out.length === 0) out.push({ text: text.slice(last), strong: false });
+  return out;
+}

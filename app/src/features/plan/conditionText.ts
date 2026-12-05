@@ -68,3 +68,19 @@ export function instructionPresentation(text: string, condition: string | null |
   }
   return { text: clean, condition: label };
 }
+
+// 문장 맨 앞의 ‘수술 전날 (12월 3일 목요일)’처럼 때와 괄호 속 날짜가 함께 쓰인 앞머리.
+const LEADING_WHEN = /^((?:검사|수술|시술|진료|내원|입원)\s?(?:전날|당일|전일|다음\s?날)\s*\([^()]*\d{1,2}\s*월\s*\d{1,2}\s*일[^()]*\))[\s,:·]*/;
+
+/**
+ * 문장 앞머리의 때·날짜(‘수술 전날 (12월 3일 목요일)’)를 카드 머리 칩으로 올려 보여 주기 위해 떼어 낸다.
+ * 앞머리가 정확히 이 꼴일 때만 떼고, 뗀 조각은 원문 글자 그대로다. 아니면 null.
+ * `when + ' ' + rest`는 원문과 같은 글이다(사이 공백·쉼표만 빠진다).
+ */
+export function leadingWhen(text: string): { when: string; rest: string } | null {
+  const match = LEADING_WHEN.exec(text.trimStart());
+  if (!match) return null;
+  const rest = text.trimStart().slice(match[0].length);
+  if (!rest.trim()) return null;
+  return { when: match[1], rest };
+}
