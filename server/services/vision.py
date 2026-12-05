@@ -34,8 +34,9 @@ REVIEW_REASONS = [
 # 모델에게는 코드가 붙이는 사유를 고르지 못하게 한다.
 MODEL_REVIEW_REASONS = [r for r in REVIEW_REASONS if r not in {'invalid_format', 'low_confidence'}]
 STATUSES = ['extracted', 'needs_review', 'absent']
-DOC_TYPES = ['clinic_appointment', 'exam_appointment', 'preparation_guide', 'care_guide', 'out_of_scope', 'unknown']
-EVENT_KINDS = ['clinic', 'exam', 'next_visit', 'other']
+DOC_TYPES = ['clinic_appointment', 'exam_appointment', 'admission_notice', 'preparation_guide', 'care_guide',
+             'out_of_scope', 'unknown']
+EVENT_KINDS = ['clinic', 'exam', 'next_visit', 'admission', 'other']
 TIME_KINDS = ['appointment', 'check_in', 'arrive_by', 'unknown']
 INSTRUCTION_CATEGORIES = ['arrival', 'fasting', 'medication', 'bring', 'caution', 'care', 'other']
 CANDIDATE_MARKS = ['printed', 'handwritten', 'checkbox', 'crossed_out', 'unknown']
@@ -224,7 +225,7 @@ OUTPUT_SCHEMA = _obj({
 
 SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다. 입력은 개인정보를 검게 가린 안내문 이미지와, 같은 이미지를 OCR로 읽은 줄 목록이다. 각 OCR 줄에는 근거 ID(E1, E2, ...)가 붙어 있다.
 
-목표: 진료예약·검사예약·방문 준비·퇴원 후 생활 안내문에서 일정(날짜·시각·진료과·검사명·장소), 준비사항과 생활 안내, 문의처를 찾아 정해진 JSON으로 돌려준다.
+목표: 진료예약·검사예약·입원 안내·방문 준비·퇴원 후 생활 안내문에서 일정(날짜·시각·진료과·검사명·장소), 준비사항과 생활 안내, 문의처를 찾아 정해진 JSON으로 돌려준다.
 
 반드시 지킬 규칙
 1. 문서에 실제로 있는 내용만 쓴다. 추측하거나 상식으로 채우지 않는다. 확실하지 않으면 status="needs_review"와 review_reason을 쓴다.
@@ -278,6 +279,11 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
   c. 실제 진료·검사 예약이 있지만 날짜가 비어 있거나 가려졌거나 흐린 문서는 clinic_appointment 또는 exam_appointment로 유지한다. 해당 events를 남기고 날짜 value=null, status="needs_review", review_reason은 incomplete·masked·illegible 등 원인에 맞게 쓴다. preparation_guide로 바꾸지 않는다.
   d. 예약과 준비사항이 함께 있으면 예약 문서로 분류하고, 준비사항은 12번 규칙에 따라 연결한다.
   e. 예약 없이 퇴원·검사·수술 후 생활 안내만 있으면 doc_type="care_guide", events=[]로 둔다. 생활 안내·조건·문의처·근거는 보존하고 applies_to=null로 둔다. 퇴원일·문서 발행일·"검사 후 N일"로 예약을 만들지 않는다. 실제 외래 예약도 함께 있으면 예약 문서로 분류하되 생활 안내는 다음 외래에 연결하지 않는다.
+  g. 병동·병실 배정, 입실 안내, 입원 수속·상급병실 신청서처럼 특정 환자의 입원이 정해진 문서는 doc_type="admission_notice"이고 kind="admission", basis="reservation"인 event 하나를 만든다. 15a·15e의 '발행일로 예약을 만들지 않는다'보다 이 규칙이 우선한다. basis_evidence_ids에는 입원·병동·병실 배정 근거를 넣는다.
+    - location에는 입실할 동·층·병동·병실·간호사실 원문을 넣고, department에는 진료과를 넣는다. exam_name은 absent다.
+    - 날짜: '입원일', '입원일자', '입원예정일'처럼 입원 날짜라고 명시된 날짜만 extracted로 둔다. 이름표가 없는 날짜나 '신청일자'처럼 다른 이름표가 붙은 날짜가 문서에 하나뿐이면 그 날짜를 value에 넣고 status="needs_review", review_reason="ambiguous"로 둔다. 이 날짜의 근거 ID와 원문을 그대로 인용한다. 이름표를 바꿔 쓰거나 날짜를 계산하지 않는다. 날짜가 여럿이라 어느 것인지 정할 수 없으면 모두 candidates에 넣고 ambiguous로 둔다.
+    - '오후 3:00 입실 가능'처럼 입실·수속 시각은 times에 kind="check_in"으로 넣는다. 회진 시간, 면회 시간, 주차·진료비 안내 시간은 일정 시각이 아니다.
+    - 보호자 상주·외출·면회 같은 입원 생활 수칙은 instructions에 원문대로 넣고 applies_to에 입원 event_id를 넣는다. 주차·진료비 안내도 환자 행동이 있으면 원문대로 보존한다.
   f. 진단서·결과지·영수증 등 예약이나 준비·생활 안내가 없는 문서는 doc_type="out_of_scope", events·instructions·contacts=[]로 둔다. 문서에서 병원명을 읽을 수 있으면 hospital은 채운다.
 16. OCR 필드 후보(커스텀 모델 결과)가 있으면 참고하되, 이미지·OCR 줄과 다르면 이미지·OCR 줄을 따른다.
 17. 선택표시는 이미지에서 먼저 판독한다. OCR은 글자·표·위치를 찾는 보조 자료이고, 표시 위치 후보가 없거나 인접 글자가 다르다는 이유로 needs_review로 바꾸지 않는다.

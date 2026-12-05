@@ -184,3 +184,9 @@ TC-FN-004-L을 추가했다. 같은 원문·대상의 분할 안내는 내용 �
 | 요구사항 | 유스케이스·화면 | 구현 | 테스트·상태 |
 | --- | --- | --- | --- |
 | FR-010 | UC-005 · UI-06·10 | `preparation_phase.py`, `preparation_matching.py`, `useAutomaticPreparationLinks.ts`, `preparationLinks.ts` | TC-FN-010-N. 배포 추출본 서버·평가 검사 1,235개 통과·2개 제외, 앱 378개 통과. 실제 Azure AI 비교 6개 사례와 앱 연결 데이터 검증 통과. 실기기·배포 확인 전. |
+
+### 2026-12-05 입원 안내 인식
+
+| 요구사항 | 유스케이스·설계 | 코드 | 테스트 | 상태 |
+| --- | --- | --- | --- | --- |
+| FR-003·004 | UC-002 입원 안내 · 데이터베이스설계서 `event.kind`·`document.doc_type` | `server/services/vision.py`, `event_validation.py`, `interpretation_validation.py`, `plan_builder.py`, `event_merge.py`, `app/src/features/plan/viewModel.ts`, `scheduleCategory.ts` | TC-FN-003-ADM | 자동 테스트 통과(합성 자료). 실제 안내문 판독과 실기기 검증 미실행, 팀 검토 전 |

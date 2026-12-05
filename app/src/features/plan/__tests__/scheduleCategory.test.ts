@@ -23,10 +23,12 @@ test('이름으로 알 수 없으면 일정 종류, 그다음 ‘일정’을 �
   assert.equal(scheduleCategory('다음 진료', 'next_visit'), '진료');
   assert.equal(scheduleCategory('병원 방문', 'next_visit'), '진료');
   assert.equal(scheduleCategory('병원 방문', 'exam'), '검사');
+  assert.equal(scheduleCategory('132병동', 'admission'), '입원');
   assert.equal(scheduleCategory('병원 방문'), '일정');
 });
 
 test('화면용 종류 이름도 받는다', () => {
   assert.equal(scheduleCategory('병원 방문', '다음 진료'), '진료');
   assert.equal(scheduleCategory('병원 방문', '검사'), '검사');
+  assert.equal(scheduleCategory('병원 방문', '입원'), '입원');
 });

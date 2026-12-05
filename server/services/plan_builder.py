@@ -231,7 +231,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
     instructions = distinct_instructions(instructions)
     events.sort(key=_sort_key)
     in_scope = sorted({t for t in doc_types if t in {
-        'clinic_appointment', 'exam_appointment', 'preparation_guide', 'care_guide'}})
+        'clinic_appointment', 'exam_appointment', 'admission_notice', 'preparation_guide', 'care_guide'}})
     if len(in_scope) == 1:
         doc_type = in_scope[0]
     elif in_scope:
