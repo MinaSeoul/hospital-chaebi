@@ -198,3 +198,9 @@ TC-FN-004-L을 추가했다. 같은 원문·대상의 분할 안내는 내용 �
 | 요구사항 | 유스케이스·설계 | 코드 | 테스트 | 상태 |
 | --- | --- | --- | --- | --- |
 | FR-003·004 | UC-002 입원 안내 · 데이터베이스설계서 `event.kind`·`document.doc_type` | `server/services/vision.py`, `event_validation.py`, `interpretation_validation.py`, `plan_builder.py`, `event_merge.py`, `app/src/features/plan/viewModel.ts`, `scheduleCategory.ts` | TC-FN-003-ADM | 자동 테스트 통과(합성 자료). 실제 안내문 판독과 실기기 검증 미실행, 팀 검토 전 |
+
+### 2026-12-06 다른 일정 확인 후 연결
+
+| 요구사항 | 유스케이스·설계 | 코드 | 테스트 | 상태 |
+| --- | --- | --- | --- | --- |
+| FR-010 | UC-005 다른 일정 확인 · UI-10 · API설계서 `category`·`ranked_keys` · 데이터베이스설계서 `event.kind=surgery` | `server/services/event_kinds.py`, `preparation_matching.py`, `schemas/preparation_links.py`, `vision.py`, `instruction_linking.py`, `table_instructions.py`, `event_merge.py`, `app/src/features/plan/preparationLinks.ts`, `AutomaticPreparationLinks.tsx`, `scheduleCategory.ts` | TC-FN-010-O (TC-FN-010-N 정책 변경) | 자동 테스트 통과(합성 자료). 실제 AI 비교 재평가·실기기 검증 미실행, 팀 검토 전 |

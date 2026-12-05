@@ -3,6 +3,7 @@ import re
 from dataclasses import replace
 from datetime import date
 
+from .event_kinds import EVENT_KINDS
 from .vision import CANDIDATE_MARKS, EvidenceItem
 from .validation_result import IssueKind, ReviewDecision, review_metadata
 from .reading_validation import ReadingValidator, REVIEW_THRESHOLD, _norm, _digits, _hhmm
@@ -672,5 +673,5 @@ def check_event(checker, raw, *, path):
         if checker.diagnostics is not None:
             checker.diagnostics.add(checker.document_id, f'{path}.fields.date', IssueKind.INTERPRETATION,
                                     'missing_date', [], fields['date'])
-    kind = raw.get('kind') if raw.get('kind') in {'clinic', 'exam', 'next_visit', 'admission'} else 'other'
+    kind = raw.get('kind') if raw.get('kind') in set(EVENT_KINDS) else 'other'
     return dict(kind=kind, fields=fields, times=times)

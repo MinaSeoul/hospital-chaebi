@@ -8,7 +8,7 @@ import { formatDate, formatTime, toPlanView } from '../plan/viewModel';
 import { dateLabel } from './dateUtils';
 import { scheduleCategory } from '../plan/scheduleCategory';
 import { useScheduleStore } from './scheduleStore';
-import { candidate, pendingPreparationInstructions, manualCandidate, visibleEventCandidates, withPreparationLinkReviews, type LinkCandidate } from '../plan/preparationLinks';
+import { eventCandidate, pendingPreparationInstructions, manualCandidate, visibleEventCandidates, withPreparationLinkReviews, type LinkCandidate } from '../plan/preparationLinks';
 import { usePreparationLinks } from '../plan/preparationLinkStore';
 import { candidateReadiness } from '../plan/candidateReadiness';
 import { eventReviewKeys, eventTimeLabel } from '../plan/eventDisplay';
@@ -103,15 +103,7 @@ export function useSchedules() {
           hospital: view.hospital,
           examName: e.examName && !e.examName.review.needsReview ? e.examName.text : null,
           dateNeedsReview: e.dateReview.needsReview,
-          linkCandidate: candidate({ key: `d:${planId}:${e.id}`, title: e.title, hospital: view.hospital,
-            exam_name: e.examName?.text ?? null,
-            department: e.details.find(d => d.label === '진료과')?.text ?? null,
-            identity_confirmed: e.examName?.text ? !e.examName.review.needsReview
-              : e.details.some(d => d.label === '진료과' && d.text && !d.review.needsReview),
-            date: e.dateReview.needsReview ? null : e.dateKey,
-            time: e.times.some(time => time.review.needsReview) ? null : e.startTime,
-            confirmed: !!e.dateKey && !e.dateReview.needsReview && !!e.examName?.text &&
-              !e.examName.review.needsReview }),
+          linkCandidate: eventCandidate(view, e),
           sourceLabel: '안내문',
           kindLabel: scheduleCategory(e.title, e.kindLabel),
           displayGroupKey: e.displayGroupKey ? `${planId}:${e.displayGroupKey}` : null,
