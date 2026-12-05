@@ -405,6 +405,7 @@ Vision 동시성 2개 제한은 프로세스 단위입니다. 여러 인스턴�
 - 문서: BLOB_CONNECTION_STRING, DI_ENDPOINT, DI_KEY
 - 계획: AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_KEY, AZURE_OPENAI_DEPLOYMENT
 - 쉬운 설명: AZURE_OPENAI_PLAIN_DEPLOYMENT. Vision 배포와 처리 한도를 나눠 쓰지 않도록 따로 두며, 비어 있으면 503(`plain_not_configured`)을 돌려줍니다.
+- 안내 배치(`POST /api/guide-layout`): AZURE_OPENAI_LAYOUT_DEPLOYMENT. 비어 있으면 AZURE_OPENAI_PLAIN_DEPLOYMENT, 그다음 AZURE_OPENAI_DEPLOYMENT를 씁니다. 모델은 안내 문장을 다시 쓰지 않고 묶음·묶음 제목·이모지·금지 표시만 정합니다. 모든 안내가 정확히 한 묶음에 들어가지 않거나, 제목에 숫자가 있거나, 허용 목록 밖의 이모지면 `groups: null`을 돌려주고 앱은 종류별로 묶습니다. 약 이모지에는 금지 표시를 붙이지 않습니다.
 - 선택: VISION_TIMEOUT_SECONDS, VISION_MAX_COMPLETION_TOKENS, VISION_IMAGE_DETAIL. HTTP 경로는 전체 예산과 무재시도를 우선합니다.
 
 서비스 SDK는 import만으로 Azure를 호출하지 않습니다. 서버는 `.env`를 자동 로드하지 않습니다. 기존 평가 CLI의 `run_layout.py`는 루트 `.env`, `run_vision.py`는 `server/.env`를 읽으며 실제 호출하므로 무료 검증 명령에 포함하지 않습니다.

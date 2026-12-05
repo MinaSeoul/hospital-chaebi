@@ -5,7 +5,8 @@ import { Badge } from '../../components/Badge';
 import { SectionHeader } from '../../components/Blocks';
 import { cardPadding, colors, radius, spacing, typo } from '../../theme';
 import { ConditionLine } from './ConditionLine';
-import { CategoryLabel } from './CategoryLabel';
+import { CategoryLabel, EmojiMark } from './CategoryLabel';
+import { useGuideGroups } from './useGuideLayout';
 import { instructionPresentation } from './conditionText';
 import { InstructionContentReview } from './InstructionContentReview';
 import type { InstructionView } from './viewModel';
@@ -29,25 +30,31 @@ export function OtherGuides({ items }: { items: InstructionView[] }) {
 
 /** planId를 주면 내용 확인이 붙은 안내에 ‘내용 확인’ 칩과 ‘안내 내용 확인하기’ 버튼을 함께 보여 준다(저장한 일정 상세). */
 export function GuideCard({ title, sub, items, emphasize = false, planId }: { title: string; sub: string; items: InstructionView[]; emphasize?: boolean; planId?: string }) {
+  const groups = useGuideGroups(items);
   return (
     <View style={styles.wrap}>
       <SectionHeader title={title} right={`${items.length}가지`} sub={sub} />
       <View style={styles.card}>
-        {items.map((item, index) => {
-          const presentation = instructionPresentation(item.text, item.condition);
-          return (
-            <View key={item.id} style={[styles.row, index > 0 && styles.line]}>
-              <View style={styles.head}>
-                <CategoryLabel category={item.category} label={item.categoryLabel} text={item.text}
-                  style={[styles.category, emphasize && item.important && styles.important]} />
-                {planId && item.review.needsReview && item.review.kind === 'content' ? <Badge label={item.review.label ?? '내용 확인'} tone="caution" /> : null}
-              </View>
-              {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
-              <Text style={styles.text}>{presentation.text}</Text>
-              {planId ? <InstructionContentReview planId={planId} item={item} /> : null}
-            </View>
-          );
-        })}
+        {groups.map((group, groupIndex) => (
+          <View key={group.key} style={[styles.row, groupIndex > 0 && styles.line]}>
+            <CategoryLabel mark={group} label={group.title}
+              style={[styles.category, emphasize && group.items.some(({ item }) => item.important) && styles.important]} />
+            {group.items.map(({ item, mark }) => {
+              const presentation = instructionPresentation(item.text, item.condition);
+              return (
+                <View key={item.id} style={styles.entry}>
+                  <EmojiMark mark={mark} size={20} />
+                  <View style={styles.entryBody}>
+                    {planId && item.review.needsReview && item.review.kind === 'content' ? <Badge label={item.review.label ?? '내용 확인'} tone="caution" /> : null}
+                    {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
+                    <Text style={styles.text}>{presentation.text}</Text>
+                    {planId ? <InstructionContentReview planId={planId} item={item} /> : null}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -57,7 +64,8 @@ const styles = StyleSheet.create({
   wrap: { gap: spacing.sm },
   card: { borderRadius: radius.card, backgroundColor: colors.card, overflow: 'hidden' },
   row: { gap: 4, padding: cardPadding },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  entry: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs, marginTop: spacing.xs },
+  entryBody: { flex: 1, gap: 4 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   category: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.primary },
   important: { color: colors.caution },

@@ -7,7 +7,8 @@ import { Button } from '../../components/Button';
 import { cardPadding, colors, radius, spacing, typo } from '../../theme';
 import { useScheduleStore } from '../schedule/scheduleStore';
 import { ConditionLine } from './ConditionLine';
-import { CategoryLabel } from './CategoryLabel';
+import { CategoryLabel, EmojiMark } from './CategoryLabel';
+import { useGuideGroups } from './useGuideLayout';
 import { instructionPresentation } from './conditionText';
 import { chooseInstructionTargets } from './preparationLinkStore';
 import { pendingPreparationInstructions } from './preparationLinks';
@@ -25,6 +26,7 @@ export function PendingEventGuides({ view, eventId }: { view: PlanView; eventId:
   const target = candidates.find(item => item.key === `d:${view.planId}:${eventId}`);
   const legacy = candidates.find(item => item.key === schedules.guideLinks[view.planId])?.key;
   const pending = pendingPreparationInstructions(view, links, candidates, legacy);
+  const groups = useGuideGroups(pending);
   if (!target || !pending.length) return null;
 
   const connect = async (id: string) => {
@@ -38,18 +40,25 @@ export function PendingEventGuides({ view, eventId }: { view: PlanView; eventId:
       <SectionHeader title="연결할 준비 안내" right={`${pending.length}가지`}
         sub={status === 'loading' ? '병원 일정과 맞춰 보고 있어요' : '어느 검사 안내인지 정하지 못했어요. 이 일정에 필요한 안내만 연결해 주세요'} />
       <View style={styles.card}>
-        {pending.map((item, index) => {
-          const presentation = instructionPresentation(item.text, item.condition);
-          return (
-            <View key={item.id} style={[styles.row, index > 0 && styles.line]}>
-              <CategoryLabel category={item.category} label={item.categoryLabel} text={item.text} style={styles.category} />
-              {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
-              <Text style={styles.text}>{presentation.text}</Text>
-              <Button label="이 일정에 연결하기" icon="link" variant="outline" disabled={busy !== null}
-                onPress={() => void connect(item.id)} />
-            </View>
-          );
-        })}
+        {groups.map((group, groupIndex) => (
+          <View key={group.key} style={[styles.row, groupIndex > 0 && styles.line]}>
+            <CategoryLabel mark={group} label={group.title} style={styles.category} />
+            {group.items.map(({ item, mark }) => {
+              const presentation = instructionPresentation(item.text, item.condition);
+              return (
+                <View key={item.id} style={styles.entry}>
+                  <EmojiMark mark={mark} size={20} />
+                  <View style={styles.entryBody}>
+                    {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
+                    <Text style={styles.text}>{presentation.text}</Text>
+                    <Button label="이 일정에 연결하기" icon="link" variant="outline" disabled={busy !== null}
+                      onPress={() => void connect(item.id)} />
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -58,6 +67,8 @@ export function PendingEventGuides({ view, eventId }: { view: PlanView; eventId:
 const styles = StyleSheet.create({
   wrap: { gap: spacing.sm },
   card: { borderRadius: radius.card, backgroundColor: colors.card, overflow: 'hidden' },
+  entry: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs, marginTop: spacing.xs },
+  entryBody: { flex: 1, gap: spacing.xs },
   row: { gap: 6, padding: cardPadding },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   category: { ...typo.small, fontWeight: '700', color: colors.primary },
