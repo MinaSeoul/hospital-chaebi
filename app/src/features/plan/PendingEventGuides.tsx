@@ -7,6 +7,7 @@ import { Button } from '../../components/Button';
 import { cardPadding, colors, radius, spacing, typo } from '../../theme';
 import { useScheduleStore } from '../schedule/scheduleStore';
 import { ConditionLine } from './ConditionLine';
+import { CategoryLabel } from './CategoryLabel';
 import { instructionPresentation } from './conditionText';
 import { chooseInstructionTargets } from './preparationLinkStore';
 import { pendingPreparationInstructions } from './preparationLinks';
@@ -41,7 +42,7 @@ export function PendingEventGuides({ view, eventId }: { view: PlanView; eventId:
           const presentation = instructionPresentation(item.text, item.condition);
           return (
             <View key={item.id} style={[styles.row, index > 0 && styles.line]}>
-              <Text style={styles.category}>{item.categoryLabel}</Text>
+              <CategoryLabel category={item.category} label={item.categoryLabel} style={styles.category} />
               {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
               <Text style={styles.text}>{presentation.text}</Text>
               <Button label="이 일정에 연결하기" icon="link" variant="outline" disabled={busy !== null}

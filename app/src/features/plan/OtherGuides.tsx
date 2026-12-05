@@ -5,6 +5,7 @@ import { Badge } from '../../components/Badge';
 import { SectionHeader } from '../../components/Blocks';
 import { cardPadding, colors, radius, spacing, typo } from '../../theme';
 import { ConditionLine } from './ConditionLine';
+import { CategoryLabel } from './CategoryLabel';
 import { instructionPresentation } from './conditionText';
 import { InstructionContentReview } from './InstructionContentReview';
 import type { InstructionView } from './viewModel';
@@ -37,7 +38,8 @@ export function GuideCard({ title, sub, items, emphasize = false, planId }: { ti
           return (
             <View key={item.id} style={[styles.row, index > 0 && styles.line]}>
               <View style={styles.head}>
-                <Text style={[styles.category, emphasize && item.important && styles.important]}>{item.categoryLabel}</Text>
+                <CategoryLabel category={item.category} label={item.categoryLabel}
+                  style={[styles.category, emphasize && item.important && styles.important]} />
                 {planId && item.review.needsReview && item.review.kind === 'content' ? <Badge label={item.review.label ?? '내용 확인'} tone="caution" /> : null}
               </View>
               {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
