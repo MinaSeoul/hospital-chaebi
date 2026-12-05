@@ -18,8 +18,13 @@ _NUMBER = re.compile(r'\d+(?:[.:]\d+)?')
 _SPACES = re.compile(r'\s+')
 # 앱 tidyText.ts의 MARKS와 같은 기호를 쓴다.
 _LIST_MARK = re.compile(r'^[\s■□●○◆◇▶▷►★☆※•·✓✔√☞⊙←→➔↳*\-]*(?:\d{1,2}[.)](?!\d))?\s*')
+# 줄 맨 앞이 아닌 곳의 목록 번호. "소변을 보신 후 2) 이 종이를", "1)1시간 일찍"처럼 원문 중간에 있거나
+# 줄마다 붙은 번호는 쉬운 말에서 빠지는 것이 정상이므로 숫자 비교에서 뺀다. "(30일)"처럼 괄호 안의 숫자는 남긴다.
+_LIST_NUMBER = re.compile(r'(?:^|(?<=\s))\d{1,2}\)|^[ \t]*\d{1,2}\.(?!\d)', re.MULTILINE)
+_PARENS = re.compile(r'[()]')
+# "복용하지 마시고, 메트포르민 성분 약은"처럼 '고' 뒤 쉼표가 있어도 앞뒤를 다른 절로 본다.
+_CLAUSE_COMMA = re.compile(r'(?<=[가-힣]고),(?=\s)')
 _NEGATIONS = ('않', '마세요', '마십시오', '말고', '말아', '금지', '금식', '불가', '없', '제외', '중단', '못', '멈추', '끊', '삼가', '안 ')
-_EXCEPTIONS = ('단,', '단 ', '다만', '예외', '제외', '빼고')
 _NEGATION = re.compile(r'지\s*(?:마|말)|안\s*(?:되|돼|됩)|안 |않|마세요|마십시오|말고|말아|금지|금식|불가|없|제외|빼고'
                        r'|중단|못|멈추|끊|삼가')
 _EXCEPTION = re.compile(r'(?<![가-힣])단\s*,|(?<![가-힣])단\s|다만|예외|제외|빼고')
@@ -202,11 +207,17 @@ def _exception_polarity(text: str) -> list[bool]:
 def validate(item: GuideItem, plain: str | None) -> str | None:
     if not plain or not plain.strip():
         return 'empty'
-    source = _SPACES.sub(' ', f'{_LIST_MARK.sub("", item.text)} {item.condition or ""}')
+    # 조건은 본문에서 뽑은 문구인 경우가 많다. 본문에 이미 있는 조건 줄을 다시 붙이면 숫자가 두 번 세어진다.
+    condition_lines = [line for line in (item.condition or '').splitlines() if line.strip()]
+    extra = ' '.join(line for line in condition_lines if _norm(line) not in _norm(item.text))
+    text = _LIST_MARK.sub('', item.text)
+    source = _SPACES.sub(' ', f'{text} {extra}')
+    numbered_source = _SPACES.sub(' ', f'{_LIST_NUMBER.sub(" ", text)} {extra}')
     plain = _SPACES.sub(' ', plain)
     if len(plain) > max(3 * len(source), 120):
         return 'too_long'
-    if item.condition and _norm(item.condition) not in _norm(plain):
+    # 조건이 여러 줄로 떨어져 있으면 줄마다 글자 그대로 남았는지 본다.
+    if any(_norm(line) not in _norm(plain) for line in condition_lines):
         return 'condition_missing'
     if any(_norm(term).casefold() not in _norm(plain).casefold() for term in item.protected_terms if term.strip()):
         return 'term_missing'
@@ -214,11 +225,12 @@ def validate(item: GuideItem, plain: str | None) -> str | None:
         return 'term_missing'
     if _terms(plain) - _terms(source):
         return 'term_added'
-    if _numbers(_LIST_MARK.sub('', plain)) != _numbers(source):
+    if _numbers(_LIST_NUMBER.sub(' ', _LIST_MARK.sub('', plain))) != _numbers(numbered_source):
         return 'numbers_changed'
     if any(word in source for word in _NEGATIONS) and not any(word in plain for word in _NEGATIONS):
         return 'negation_missing'
-    if any(word in source for word in _EXCEPTIONS) and not any(word in plain for word in _EXCEPTIONS):
+    # '중단 하십시오'의 '단 '처럼 낱말 가운데의 '단'은 예외 표현이 아니다.
+    if _EXCEPTION.search(source) and not _EXCEPTION.search(plain):
         return 'exception_missing'
     if any(word in source and word not in plain for word in _PERIODS):
         return 'timing_changed'
@@ -226,13 +238,15 @@ def validate(item: GuideItem, plain: str | None) -> str | None:
         return 'content_added'
     if _intake_terms(source) - _intake_terms(plain):
         return 'content_missing'
-    if _amounts(_LIST_MARK.sub('', plain)) != _amounts(source):
+    # "( 11:30 )시"와 "11:30시"처럼 괄호만 다른 숫자·단위는 같게 본다.
+    if _amounts(_PARENS.sub(' ', _LIST_MARK.sub('', plain))) != _amounts(_PARENS.sub(' ', source)):
         return 'unit_changed'
     if _medicines(source) - _medicines(plain):
         return 'medicine_missing'
     if _medicines(plain) - _medicines(source):
         return 'medicine_added'
-    body = _SPACES.sub(' ', _LIST_MARK.sub('', item.text))
+    body = _CLAUSE_COMMA.sub('', _SPACES.sub(' ', _LIST_MARK.sub('', item.text)))
+    plain = _CLAUSE_COMMA.sub('', plain)
     body_medicines, plain_medicines = _medicine_polarity(body), _medicine_polarity(plain)
     if any(plain_medicines.get(group) != polarity for group, polarity in body_medicines.items()):
         return 'negation_changed'
