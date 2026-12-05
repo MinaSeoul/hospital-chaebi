@@ -51,6 +51,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="add" options={{ title: '일정 직접 입력' }} />
             <Stack.Screen name="schedule/[id]" options={{ title: '일정' }} />
+            <Stack.Screen name="past-schedules" options={{ title: '지난 일정' }} />
             <Stack.Screen name="upload" options={{ title: '안내문 찍기' }} />
             <Stack.Screen name="review" options={{ title: '찍은 사진 확인' }} />
             <Stack.Screen name="redact" options={{ title: '개인정보 가리기' }} />
