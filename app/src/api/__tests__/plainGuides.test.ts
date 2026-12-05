@@ -5,9 +5,11 @@ import { applyDateEdits, editKey } from '../../features/plan/planEdits';
 import {
   MAX_ITEMS_PER_REQUEST,
   PlainGuideUnavailableError,
+  SAME_AS_ORIGINAL,
   createPlainGuideFetcher,
   parsePlainResponse,
   plainRequestItems,
+  sameAsOriginal,
   type PlainRequestItem,
 } from '../plainGuideCore';
 
@@ -120,4 +122,41 @@ test('exam names written in the instruction are protected', () => {
     instruction('i3', '위내시경 전날 금식하십시오.', { applies_to: null }),
   ], events);
   assert.deepEqual(items.map((i) => i.protected_terms), [['흉부 CT'], [], []]);
+});
+
+test('only a change of sentence ending counts as the same as the original', () => {
+  assert.ok(sameAsOriginal('1. 운동부하검사 전 3시간 동안 금식하시기 바랍니다.', '운동부하검사 전 3시간 동안 금식하세요.'));
+  assert.ok(sameAsOriginal('금식.', '금식하세요.'));
+  assert.ok(sameAsOriginal('◆ 예약증을 준비해 주십시오.', '예약증을 준비해 주세요.'));
+  assert.ok(sameAsOriginal('담당의료진에게 꼭 미리 알려주시기 바랍니다.', '담당 의료진에게 꼭 미리 알려 주세요.'));
+  assert.ok(sameAsOriginal('이 예약서를 제출해\n주십시오.', '이 예약서를 제출해 주세요.'));
+  assert.ok(sameAsOriginal('3) 소변이 옷에 묻지 않게 하십시오.\n검사 직전에 소변을 한 번 더 보시기 바랍니다.',
+    '소변이 옷에 묻지 않게 하세요. 검사 직전에 소변을 한 번 더 보세요.'));
+});
+
+test('a changed word, particle, number or prohibition is a real difference', () => {
+  assert.ok(!sameAsOriginal('외래 채혈시간 평일: 7:30', '외래 채혈시간은 평일 7:30이에요.'));
+  assert.ok(!sameAsOriginal('조영제 급속 주입으로 부종이 생길수도 있습니다.', '조영제를 빠르게 넣으면 부을 수도 있습니다.'));
+  assert.ok(!sameAsOriginal('3시간 동안 금식하십시오.', '4시간 동안 금식하세요.'));
+  assert.ok(!sameAsOriginal('물도 드시면 됩니다.', '물도 드시면 안 됩니다.'));
+  assert.ok(!sameAsOriginal('', ''));
+});
+
+test('a condition the plain text repeats is compared together with the text', () => {
+  assert.ok(sameAsOriginal('혈당 강하제를 복용하지 마십시오.', '당뇨환자의 경우 혈당 강하제를 복용하지 마세요.', '당뇨환자의 경우'));
+  assert.ok(sameAsOriginal('당뇨환자의 경우 혈당 강하제를 복용하지 마십시오.', '당뇨환자의 경우 혈당 강하제를 복용하지 마세요.', '당뇨환자의 경우'));
+  assert.ok(!sameAsOriginal('혈당 강하제를 복용하지 마십시오.', '혈당 강하제를 복용하지 마세요.', '당뇨환자의 경우'));
+});
+
+test('an answer that only changes the ending is kept as the original without a note', async () => {
+  const { fetchPlainGuides } = createPlainGuideFetcher(async () => ({
+    items: [{ id: 'i1', plain_text: '검사 전 3시간 동안 금식하세요.', reason: null },
+      { id: 'i2', plain_text: '검사 전 3시간 동안 아무것도 드시지 마세요.', reason: null }],
+  }));
+  const result = await fetchPlainGuides(plainRequestItems([
+    instruction('i1', '검사 전 3시간 동안 금식하시기 바랍니다.'),
+    instruction('i2', '검사 전 3시간 동안 금식 하십시오. 물도 안 됩니다.'),
+  ]));
+  assert.deepEqual(result.get('i1'), { plainText: null, reason: SAME_AS_ORIGINAL });
+  assert.equal(result.get('i2')?.plainText, '검사 전 3시간 동안 아무것도 드시지 마세요.');
 });

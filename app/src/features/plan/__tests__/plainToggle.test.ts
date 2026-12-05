@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { PlainGuide } from '../../../api/plainGuideCore';
-import { createPlainToggle, type PlainState } from '../plainToggle';
+import { createPlainToggle, hasEasyDifference, type PlainState } from '../plainToggle';
 
 function deferred() {
   let resolve!: (value: ReadonlyMap<string, PlainGuide>) => void;
@@ -70,4 +70,12 @@ test('a response that arrives while easy is still chosen is shown', async () => 
   await request;
   assert.deepEqual(toggle.state(), { status: 'on', guides });
   assert.equal(pending.length, 1);
+});
+
+test('the easy tab is offered until prefetched guides show no real change', () => {
+  assert.equal(hasEasyDifference(null), null);
+  assert.equal(hasEasyDifference(new Map([['i1', { plainText: null, reason: 'same_as_original' }],
+    ['i2', { plainText: null, reason: 'numbers_changed' }]])), false);
+  assert.equal(hasEasyDifference(new Map([['i1', { plainText: null, reason: 'same_as_original' }],
+    ['i2', { plainText: '물은 조금 드셔도 돼요.', reason: null }]])), true);
 });
