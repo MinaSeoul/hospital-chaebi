@@ -104,6 +104,13 @@ class DocumentInfo(ContractModel):
     group_id: str | None
 
 
+class PlanRetention(ContractModel):
+    policy: str
+    basis: str
+    anchor_date: str | None
+    expires_at: str
+
+
 class VisitPlan(ContractModel):
     schema_version: str
     document_id: str
@@ -112,6 +119,7 @@ class VisitPlan(ContractModel):
     instructions: list[Instruction]
     contacts: list[Contact]
     evidence: list[Evidence]
+    retention: PlanRetention | None = None
 
 
 class ApiError(ContractModel):

@@ -45,6 +45,8 @@ RUNTIME_FILES = (
     'server/services/plan_inputs.py', 'server/services/plan_repository.py',
     'server/services/vision.py', 'server/services/vision_cache.py',
     'server/services/operations.py',
+    'server/services/retention.py', 'server/services/retention_constants.py',
+    'server/services/retention_cleanup.py', 'server/services/retention_blob_json.py',
     'server/services/plain_guide.py',
     'server/data/medicine_terms.json',
     'server/services/device_access.py',

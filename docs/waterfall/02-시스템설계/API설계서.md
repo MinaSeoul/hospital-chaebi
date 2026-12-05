@@ -1,5 +1,7 @@
 # 병원채비 API 설계서
 
+2026-12-05 선택 확장 작업본: `POST/GET /api/plans`의 VisitPlan에 `retention?: { policy, basis, anchor_date, expires_at }`을 추가했다. 서버 설정이 켜진 신규 결과만 제공하며 구형 필드는 유지한다. 날짜 수정 API는 미구현이다. 규격 확정·배포·Azure 검증은 별도이며 [상세 규칙](../../event-retention.md)을 따른다.
+
 | 항목 | 내용 |
 | --- | --- |
 | 프로젝트 | 병원채비 |

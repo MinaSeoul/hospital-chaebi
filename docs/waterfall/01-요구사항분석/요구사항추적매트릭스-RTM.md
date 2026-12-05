@@ -1,5 +1,11 @@
 # 요구사항 추적 매트릭스 (RTM)
 
+2026-12-05 Azure 후속 / TC-FN-012-R: API 스키마 의존성을 제외한 정리 Function 배포·Timer 등록 확인. 실제 저장소 dry-run 1072개·후보 31개·삭제 0개. KST 03:00 일일 주기·삭제 꺼짐. 예약 실행/실제 삭제 수용과 API main 배포는 별도. [설정·비용 점검 한계](../../retention-function-setup.md) 참조.
+
+2026-12-05 FR-012·NFR-002 → TC-FN-012-R 정리 작업 보완: `retention_cleanup.py`, `test_retention_cleanup.py`, `tools/azure/retention-function/`. 정리 8개와 기존 기한 8개, 합계 16개 직접 호출 검사·ZIP 컴파일·패키지 모듈 import 통과. 사용자 보고로 기존 두 Lifecycle 규칙 비활성화 확인. 실제 Function 배포·삭제 수용 검증은 미실시다.
+
+2026-12-05 FR-012 · UC-001·002·005 · UI-04·13 → TC-FN-012-R: `server/services/retention.py`, `operations.py`, `plan_repository.py`, 앱 `guidePhotoRules.ts`·`guidePhotos.ts`·`planStore.ts`에 일정일 기준 기한을 구현했다. 자동 검증 대상은 `test_event_retention.py`, `guidePhotoRules.test.ts`, `deviceRequests.test.ts`다. Azure 전환·배포·실기기 수용은 미실시이며 [정책과 잔여 작업](../../event-retention.md)을 따른다.
+
 병원채비 · RTM-001 · 0.2 팀 검토용 · 2026-11-26
 
 ## 1. 목적과 범위
@@ -166,6 +172,7 @@ TC-FN-004-L을 추가했다. 같은 원문·대상의 분할 안내는 내용 �
 | 요구사항 | 유스케이스·설계 | 테스트 | 검증 상태 |
 | --- | --- | --- | --- |
 | FR-006·009 | UI-06 · 읽어주기 · 공유 문구 · 휴대폰 달력 메모 | TC-FN-006-S | `tidyText.ts`의 `stripListMarks`를 표시 경로 7곳에 적용하고 서버 `plain_guide.py`의 대조용 기호 목록을 맞췄다. 원문 근거와 저장 문장은 유지한다. 2026-12-05 main 기준 앱 자동 테스트 341개 통과. 실기기 확인은 남아 있다. |
+| FR-004·006 | UI-06 조건 칩 · 서버 판독 지시문 | TC-FN-006-C | `conditionText.ts`의 `instructionPresentation`이 칩 모양(대상·상황 조건)일 때만 칩을 만들고, 조건 줄의 기호를 뺀 뒤 본문과 중복을 비교한다. `Checklist.tsx` 화면 읽기 라벨을 표시 칩 기준으로 맞췄다. 서버 `vision.py`의 condition 정의를 대상·상황 조건으로 좁혔다. 2026-12-05 앱 자동 테스트 382개·서버 1035개 통과. 판독 평가 재실행과 실기기 확인은 남아 있다. |
 
 ### 2026-12-05 날짜 줄 아래 안내의 경고 분리
 

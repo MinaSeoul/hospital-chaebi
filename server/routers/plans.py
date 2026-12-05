@@ -332,6 +332,11 @@ def create_plan(request: CreatePlanRequest, device_hash: str | None = Depends(cu
     staged = False
     stage = 'stage_result'
     try:
+        from ..services.retention import for_plan
+        from ..services.operations import now
+        retention = for_plan(plan, now())
+        if retention is not None:
+            plan = plan.model_copy(update={'retention': retention})
         # Checkpoint validated data before final publication, for storage-only recovery.
         claim.stage(plan.model_dump(mode='json', exclude_unset=True),
                     result_policy=HOSPITAL_MERGE_POLICY if len(document_ids) > 1 else None)
