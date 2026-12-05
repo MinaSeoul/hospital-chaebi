@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { clearChecklist } from '../checklist/checklistStore';
-import { forgetPlan } from '../plan/planStore';
+import { forgetAllPlans, forgetPlan } from '../plan/planStore';
 import { clearReminders, clearRemindersByPrefix, rescheduleReminders, type ApplyResult } from '../reminders/reminderStore';
 import { withoutDocumentEvent } from './removeDocumentEvent';
 import { readStored, writeStored } from './storage';
@@ -182,4 +182,20 @@ export async function updateManual(id: string, input: ManualScheduleInput): Prom
   await persistence;
   const result = draftFromManual(updated);
   return rescheduleReminders(`m:${id}`, result.ok ? result.draft : null, false, `/schedule/${id}`);
+}
+
+/**
+ * 설정의 ‘내 정보 지우기’. 이 휴대폰에 저장된 일정·안내문 결과·준비사항 체크·알림·안내문 사진을 모두 지운다.
+ * 서버에 올라간 결과는 여기서 지울 수 없다. 알림을 취소하지 못하면 false를 돌려주고 멈춘다.
+ */
+export async function clearAllLocalData(): Promise<boolean> {
+  await ready;
+  const planIds = new Set([...state.planIds, ...state.archiveIds, ...Object.keys(state.selections), ...Object.keys(state.guideLinks)]);
+  for (const id of planIds) removePlan(id);
+  for (const item of [...state.manual]) if (!(await removeManual(item.id))) return false;
+  try { await clearRemindersByPrefix(''); } catch { return false; }
+  await forgetAllPlans();
+  set({ ...state, planIds: [], archiveIds: [], hiddenGuideIds: [], mergedEvents: [], selections: {}, guideLinks: {}, manual: [] });
+  await persistence;
+  return true;
 }

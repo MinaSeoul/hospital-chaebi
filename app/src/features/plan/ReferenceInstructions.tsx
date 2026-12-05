@@ -1,3 +1,4 @@
+import { tidyText } from './tidyText';
 import { StyleSheet, View } from 'react-native';
 import { InfoBox } from '../../components/Blocks';
 import { spacing } from '../../theme';

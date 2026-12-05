@@ -1,3 +1,4 @@
+import { tidyText } from './tidyText';
 import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 

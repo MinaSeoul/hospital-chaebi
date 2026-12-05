@@ -1,3 +1,4 @@
+import { tidyText } from './tidyText';
 import { useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
@@ -91,7 +92,7 @@ export function CandidatePicker({
                       {on ? <View style={styles.radioDot} /> : null}
                     </View>
                     <View style={styles.rowBody}>
-                      <Text style={styles.value}>{c.text}</Text>
+                      <Text style={styles.value}>{tidyText(c.text)}</Text>
                       <Text style={[styles.mark, c.markLabel.endsWith('손글씨') && styles.markHand]}>
                         {c.markLabel}
                         {c.rawText ? ` · 원문 "${c.rawText}"` : ''}
@@ -145,6 +146,7 @@ function initialValue(target: EditTarget, event?: VisitEvent): string | null {
   if (target.kind === 'date') return event.fields.date?.value ?? null;
   if (target.kind === 'time') return event.times[target.index]?.start ?? null;
   if (target.kind === 'location') return event.fields.location?.value ?? '';
+  if (target.kind === 'instruction') return null;
   return event.fields[target.key]?.value ?? '';
 }
 

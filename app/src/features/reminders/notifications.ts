@@ -32,6 +32,14 @@ export async function ensurePermission(): Promise<boolean> {
   return asked.granted;
 }
 
+/** 알림 권한 상태를 묻지 않고 확인만 한다. (설정 화면용) */
+export async function notificationPermission(): Promise<'granted' | 'denied' | 'undetermined' | 'unsupported'> {
+  if (!notificationsSupported) return 'unsupported';
+  const current = await Notifications.getPermissionsAsync();
+  if (current.granted) return 'granted';
+  return current.canAskAgain ? 'undetermined' : 'denied';
+}
+
 /** 안드로이드는 알림 채널이 있어야 알림이 보인다. */
 export async function ensureChannel(): Promise<void> {
   if (Platform.OS !== 'android') return;

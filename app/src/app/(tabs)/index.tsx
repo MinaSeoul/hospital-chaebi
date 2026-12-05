@@ -45,7 +45,7 @@ export default function Home() {
   const days = next ? daysUntil(next.dateKey, new Date()) : null;
   const title = incomplete ? '병원 일정을 확인해 주세요' : next && days !== null
     ? days === 0
-      ? <>오늘 <Text style={styles.highlight}>병원 가는 날</Text>이에요</>
+      ? <>오늘은{'\n'}<Text style={styles.highlight}>병원 가는 날</Text>이에요</>
       : <>다음 진료까지{'\n'}<Text style={styles.highlight}>{days}일</Text> 남았어요</>
     : '안녕하세요!';
 
@@ -101,11 +101,18 @@ export default function Home() {
 
       {upcoming.length === 0 && past.length > 0 ? (
         <View style={styles.section}>
-          <SectionHeader title="지난 일정" right={`목록 ${Math.min(past.length, 3)}개`} />
+          <SectionHeader title="지난 일정" right={`총 ${past.length}건`} />
           {past.slice(0, 3).map((item) => (
             <ScheduleRow key={item.key} item={item} onPress={() => openSchedule(item)} />
           ))}
+          {past.length > 3 ? (
+            <Button label={`지난 일정 모두 보기 (${past.length}건)`} icon="history" variant="outline" onPress={() => router.push('/past-schedules')} />
+          ) : null}
         </View>
+      ) : null}
+      {/* 다가오는 일정이 있으면 지난 일정 목록은 숨기고, 보고 싶을 때 들어갈 길만 작게 둔다. */}
+      {upcoming.length > 0 && past.length > 0 ? (
+        <Button label={`지난 일정 보기 (${past.length}건)`} icon="history" variant="link" onPress={() => router.push('/past-schedules')} />
       ) : null}
 
       {undated.length > 0 ? (

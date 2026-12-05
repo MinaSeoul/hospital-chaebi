@@ -60,9 +60,9 @@ export function Button({
       ]}
     >
       <View style={styles.row}>
-        {icon ? <Icon name={icon} size={24} color={color} /> : null}
+        {icon ? <Icon name={icon} size={20} color={color} /> : null}
         <Text style={[styles.text, large && styles.textLarge, variant === 'link' && styles.linkText, { color }]}>{label}</Text>
-        {trailingIcon ? <Icon name={trailingIcon} size={24} color={color} /> : null}
+        {trailingIcon ? <Icon name={trailingIcon} size={20} color={color} /> : null}
       </View>
     </Pressable>
   );
@@ -78,10 +78,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, flexShrink: 1 },
-  large: { minHeight: buttonHeight + 4, borderRadius: 14 },
+  large: { minHeight: buttonHeight + 4, borderRadius: radius.button },
   primary: { backgroundColor: colors.primary },
   secondary: { backgroundColor: colors.primarySoft },
-  outline: { backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.border },
+  outline: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   danger: { backgroundColor: colors.danger },
   kakao: { backgroundColor: colors.kakao },
   link: { backgroundColor: 'transparent', minHeight: 48 },

@@ -7,7 +7,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
 import { Button } from '../../components/Button';
-import { Icon } from '../../components/Icon';
 import { Card } from '../../components/Card';
 import { Notice } from '../../components/Notice';
 import { fetchSpeechFile, SERVER_TTS_ENABLED, TtsUnavailableError, type TtsVoice } from '../../api/speech';
@@ -15,6 +14,7 @@ import { PageTitle } from '../../components/PageTitle';
 import { Screen } from '../../components/Screen';
 import type { InstructionView, PlanView } from './viewModel';
 import { buildReadContent } from './readLines';
+import { updateSettings, useSettings } from '../settings/settingsStore';
 
 import { colors, radius, typo } from '../../theme';
 
@@ -36,16 +36,26 @@ const PLAY_START_TIMEOUT_MS = 3000;
 
 const HIGHLIGHT = '#FFF1A6';
 
+/**
+ * 휴대폰이 무음(진동) 모드여도 음성 안내가 들리게 한다. iOS는 소리 재생 방식을 ‘재생’으로 해 두어야 무음 스위치를 따르지 않는다.
+ * 다른 화면이나 앞선 재생이 설정을 되돌렸을 수 있으므로 소리를 낼 때마다 다시 정한다.
+ */
+async function allowSilentModePlayback(): Promise<void> {
+  try { await setAudioModeAsync({ playsInSilentMode: true }); } catch { /* 설정하지 못해도 읽기는 계속 시도한다. */ }
+}
+
 const NO_LINKED: readonly InstructionView[] = [];
 /** 서버 음성을 우선 사용하고, 사용할 수 없으면 기기 음성으로 읽는다. */
-export function PlanReader({ view, scope, inline = false, linked = NO_LINKED }: {
-  view: PlanView; scope: string; inline?: boolean; linked?: readonly InstructionView[];
+export function PlanReader({ view, scope, linked = NO_LINKED }: {
+  view: PlanView; scope: string; linked?: readonly InstructionView[];
 }) {
   const [playing, setPlaying] = useState(false);
   const [active, setActive] = useState(-1);
-  const [speed, setSpeed] = useState<Speed>('slow');
+  // 읽는 속도·목소리는 설정 탭과 같은 값을 쓴다. 여기서 바꾸면 다음에도 그대로 남는다.
+  const { speed, voice } = useSettings();
+  const setSpeed = (value: Speed) => updateSettings({ speed: value });
+  const setVoice = (value: TtsVoice) => updateSettings({ voice: value });
   const [failed, setFailed] = useState(false);
-  const [voice, setVoice] = useState<TtsVoice>('female');
   const [engine, setEngine] = useState<'server' | 'device' | null>(null);
   const [restart, setRestart] = useState(0);
 
@@ -85,12 +95,17 @@ export function PlanReader({ view, scope, inline = false, linked = NO_LINKED }: 
           try { file.delete(); } catch {}
           return;
         }
+        await allowSilentModePlayback();
+        if (session.current !== current) {
+          try { file.delete(); } catch {}
+          return;
+        }
         const player = createAudioPlayer({ uri: file.uri });
         let started = false;
         const timer = setTimeout(() => {
           if (started || session.current !== current) return;
           releasePlayer();
-          speakOnDevice(text, current);
+          void speakOnDevice(text, current);
         }, PLAY_START_TIMEOUT_MS);
         audio.current = { player, file, timer };
         player.addListener('playbackStatusUpdate', (status) => {
@@ -110,13 +125,17 @@ export function PlanReader({ view, scope, inline = false, linked = NO_LINKED }: 
         if (session.current !== current) return;
       }
     }
-    speakOnDevice(text, current);
+    void speakOnDevice(text, current);
   };
 
-  const speakOnDevice = (text: string, current: number) => {
+  const speakOnDevice = async (text: string, current: number) => {
     setEngine('device');
+    await allowSilentModePlayback();
+    if (session.current !== current) return;
     Speech.speak(text, {
       language: 'ko-KR',
+      // iOS: 앱의 소리 설정(무음에서도 재생)을 그대로 쓴다.
+      useApplicationAudioSession: true,
       voice: deviceVoiceId.current,
       rate: RATE[speedRef.current],
       onDone: () => {
@@ -195,29 +214,6 @@ export function PlanReader({ view, scope, inline = false, linked = NO_LINKED }: 
     setPlaying(false);
     setActive(-1);
   };
-
-  // 시안 ui_06_1·06_2: 일정 카드 안의 딥그린 ‘읽어주기’ 막대
-  // 글자가 버튼에 밀려 줄바꿈되지 않도록: 아이콘·제목 한 줄 → 설명 → 전체 너비 버튼
-  if (inline) return <View style={styles.bar}>
-    <View style={styles.barRow}>
-      <Icon name={playing ? 'graphic-eq' : 'volume-up'} size={28} color={colors.primarySoft} />
-      <Text style={styles.barTitle}>{playing ? '음성으로 크게 읽어주는 중' : '일정과 준비사항 음성 안내'}</Text>
-    </View>
-    <Text style={styles.barSub}>{playing ? '‘읽기 중지’로 멈출 수 있어요' : '큰 소리로 읽어 드려요'}</Text>
-    <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={playing ? '읽기 중지' : '일정과 준비사항 읽어주기'}
-        accessibilityState={{ disabled: !content.lines.length }}
-        disabled={!content.lines.length}
-        onPress={playing ? stop : start}
-        style={({ pressed }) => [styles.barButton, pressed && { opacity: 0.85 }]}
-      >
-        <Icon name={playing ? 'stop' : 'play-arrow'} size={24} color={colors.primary} />
-        <Text style={styles.barButtonText}>{playing ? '읽기 중지' : '읽기'}</Text>
-      </Pressable>
-    {playing && content.lines[active] ? <Text style={styles.barLine}>“{content.lines[active]}”</Text> : null}
-    {failed && <Notice title="소리를 내지 못했어요" message="휴대폰의 음성 설정을 확인해 주세요." />}
-  </View>;
 
   return (
     <Screen
@@ -310,13 +306,6 @@ export function PlanReader({ view, scope, inline = false, linked = NO_LINKED }: 
 }
 
 const styles = StyleSheet.create({
-  bar: { gap: 8, padding: 16, borderRadius: radius.card, backgroundColor: colors.primary },
-  barRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  barTitle: { flexShrink: 1, fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '700', color: colors.onPrimary },
-  barSub: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, color: colors.primarySoft },
-  barButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 52, marginTop: 4, paddingHorizontal: 14, borderRadius: radius.button, backgroundColor: colors.card },
-  barButtonText: { fontSize: typo.body.fontSize, fontWeight: '700', color: colors.primary },
-  barLine: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '600', color: colors.onPrimary },
   line: {
     paddingVertical: 6,
     paddingHorizontal: 6,

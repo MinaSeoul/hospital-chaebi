@@ -49,7 +49,7 @@
     "ios:device": "expo run:ios --device",
     "android:device": "expo run:android --device",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.tests.json && node --test build/tests/api/__tests__/*.test.js build/tests/features/documentCapture/__tests__/*.test.js build/tests/features/redaction/__tests__/*.test.js build/tests/utils/__tests__/*.test.js build/tests/features/plan/__tests__/*.test.js build/tests/features/share/__tests__/*.test.js build/tests/features/archive/__tests__/*.test.js"
+    "test": "tsc -p tsconfig.tests.json && node --test build/tests/api/__tests__/*.test.js build/tests/features/documentCapture/__tests__/*.test.js build/tests/features/redaction/__tests__/*.test.js build/tests/utils/__tests__/*.test.js build/tests/features/plan/__tests__/*.test.js build/tests/features/share/__tests__/*.test.js build/tests/features/archive/__tests__/*.test.js build/tests/features/settings/__tests__/*.test.js build/tests/features/reminders/__tests__/*.test.js"
   },
   "private": true,
   "overrides": {

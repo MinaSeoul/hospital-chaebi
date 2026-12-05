@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../../../../components/AppText';
 import { ReviewBadge } from '../../../../../components/Badge';
@@ -19,6 +19,7 @@ import { FieldEditor, type EditTarget } from '../../../../../features/plan/Field
 import { dial, firstDialNumber } from '../../../../../features/plan/ContactsCard';
 import { PlanLoadState } from '../../../../../features/plan/PlanLoadState';
 import { splitTitle } from '../../../../../features/plan/titleParts';
+import { tidyText } from '../../../../../features/plan/tidyText';
 import { usePlanView } from '../../../../../features/plan/usePlanView';
 import { colors, spacing, typo } from '../../../../../theme';
 
@@ -60,21 +61,22 @@ export default function ConfirmFields() {
     }
   };
 
+  // 확인할 항목이 하나도 남지 않으면 이 화면에서 멈추지 않고 일정 상세로 돌아간다. 완료 알림은 상세 화면이 보여 준다.
+  const allDone = fields.length === 0 && contacts.length === 0 && event.candidateGroups.length === 0;
+
   return <Screen footer={<>
     {phone ? <Button label={`병원에 전화하기 (${phone.value})`} icon="call" size="large" variant="secondary" onPress={() => void dial(phone.number)} /> : null}
     <Button label="나중에 확인할게요" variant="link" onPress={() => router.back()} />
   </>}>
     <Stack.Screen options={{ title: '내용 확인' }} />
     {done ? <SuccessBanner title={done} onClose={() => setDone(null)} /> : null}
-    {fields.length === 0 && contacts.length === 0 && event.candidateGroups.length === 0 ? (
-      <InfoBox tone="success" icon="check-circle" title="내용 확인을 마쳤어요" message="확인한 값은 일정 상세에 ‘내가 확인함’으로 남아요." />
-    ) : null}
+    {allDone ? <LeaveWhenDone planId={planId} eventId={eventId} /> : null}
     {contacts.map(contact => (
       <View key={contact.key} style={styles.field}>
         <Text style={styles.eyebrow}>문의처 · {contact.label}</Text>
         <View style={styles.valueRow}>
           <Text selectable style={styles.value}>{contact.value || '값을 찾지 못했어요'}</Text>
-          <ReviewBadge />
+          <BadgeSlot height={typo.display.lineHeight} />
         </View>
         <InfoBox tone="caution" icon="info-outline" title="확인이 필요한 이유" message={contact.review.message ?? '안내문에서 확인해 주세요.'} />
         <SourceEvidence evidence={contact.evidence} planId={planId} />
@@ -87,12 +89,12 @@ export default function ConfirmFields() {
         <View style={styles.valueRow}>
           {/* 날짜·시간 같은 짧은 값은 크게, 준비사항 문장은 읽기 편한 크기로 원문 그대로 둔다 */}
           <Text style={[styles.value, field.kind === 'instruction' && styles.valueSentence, !field.text && styles.valueMissing]}>
-            {!field.text ? '값을 찾지 못했어요' : field.id === 'exam_name' ? splitTitle(field.text).main : field.text}
+            {!field.text ? '값을 찾지 못했어요' : field.id === 'exam_name' ? splitTitle(tidyText(field.text)).main : tidyText(field.text)}
           </Text>
-          <ReviewBadge />
+          <BadgeSlot height={!field.text ? typo.headline.lineHeight : field.kind === 'instruction' ? typo.title.lineHeight : typo.display.lineHeight} />
         </View>
-        {field.id === 'exam_name' && field.text && splitTitle(field.text).extra ? (
-          <Text style={styles.valueExtra}>{splitTitle(field.text).extra}</Text>
+        {field.id === 'exam_name' && field.text && splitTitle(tidyText(field.text)).extra ? (
+          <Text style={styles.valueExtra}>{splitTitle(tidyText(field.text)).extra}</Text>
         ) : null}
         <InfoBox tone="caution" icon="info-outline" title="확인이 필요한 이유" message={field.review.message ?? '안내문에서 확인해 주세요.'} />
         <SourceEvidence evidence={field.evidence} planId={planId} />
@@ -103,6 +105,19 @@ export default function ConfirmFields() {
       onSaved={setDone}
       renderSource={(evidence) => <SourceEvidence evidence={evidence} planId={planId} />} />
   </Screen>;
+}
+
+function LeaveWhenDone({ planId, eventId }: { planId: string; eventId: string }) {
+  useEffect(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace(`/result/${planId}/event/${eventId}`);
+  }, [planId, eventId]);
+  return null;
+}
+
+/** ‘내용 확인’ 표시를 값의 첫 줄 높이에 맞춰 세로 가운데에 둔다. (Badge는 기본이 위쪽 정렬이라 큰 글자 옆에서 떠 보인다) */
+function BadgeSlot({ height }: { height: number }) {
+  return <View style={{ height, justifyContent: 'center' }}><ReviewBadge /></View>;
 }
 
 function ContactActions({ contact, planId, onDone }: {
@@ -168,22 +183,22 @@ function FieldActions({ field, event, onSave }: {
   };
   const confirm = () => void run({ confirmed: [field.id] }, `${field.label} 확인했어요`);
 
-  if (field.kind === 'instruction') {
+  // 금식·약·주의사항은 앱에서 고치지 않는다. 원문과 다르면 병원에 확인하게 한다.
+  if (field.kind === 'instruction' && field.important) {
     return <View style={styles.actions}>
       <Button label="원문과 같아요" icon="check" size="large" disabled={busy} onPress={confirm} />
-      <Text style={styles.photoNote}>
-        {field.important ? '금식·약 안내는 앱에서 바꾸지 않아요. 원문과 다르면 병원에 꼭 확인해 주세요.'
-          : '준비사항 문구는 원문 그대로 보여 드려요. 원문과 다르면 병원에 확인해 주세요.'}
-      </Text>
+      <Text style={styles.photoNote}>금식·약 안내는 앱에서 바꾸지 않아요. 원문과 다르면 병원에 꼭 확인해 주세요.</Text>
     </View>;
   }
 
   const time = field.kind === 'time' ? event.times[field.index ?? 0] : null;
-  const target: EditTarget = field.kind === 'date' ? { kind: 'date' }
+  const target: EditTarget = field.kind === 'instruction' ? { kind: 'instruction', id: field.id.slice('instruction:'.length) }
+    : field.kind === 'date' ? { kind: 'date' }
     : field.kind === 'time' ? { kind: 'time', index: field.index ?? 0, end: time?.end ?? null }
       : field.kind === 'location' ? { kind: 'location' }
         : { kind: 'detail', key: field.id as 'department' | 'exam_name' };
-  const initial = target.kind === 'date' ? event.fields.date?.value ?? null
+  const initial = target.kind === 'instruction' ? tidyText(field.text ?? '')
+    : target.kind === 'date' ? event.fields.date?.value ?? null
     : target.kind === 'time' ? time?.start ?? null
       : target.kind === 'location' ? event.fields.location?.value ?? ''
         : event.fields[target.key]?.value ?? '';
@@ -202,7 +217,7 @@ function FieldActions({ field, event, onSave }: {
 const styles = StyleSheet.create({
   field: { gap: spacing.sm },
   eyebrow: { paddingHorizontal: 4, fontSize: typo.body.fontSize, fontWeight: '600', color: colors.textSub },
-  valueRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 4 },
+  valueRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: spacing.sm, paddingHorizontal: 4 },
   value: { flexShrink: 1, ...typo.display, color: colors.text },
   valueExtra: { marginTop: -spacing.xs, paddingHorizontal: 4, fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
   valueSentence: { fontSize: typo.title.fontSize, lineHeight: typo.title.lineHeight },

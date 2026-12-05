@@ -19,7 +19,7 @@ export default function RedactEdit() {
     if (!page)
         return null;
     return (<Screen scrollEnabled={!drawing} footer={
-      <Button label="가림 수정 완료" icon="check-circle" size="large" disabled={drawing} onPress={() => { confirmManualReview(page.id); router.back(); }}/>
+      <Button label="가림 완료하고 돌아가기" icon="check-circle" size="large" disabled={drawing} onPress={() => { confirmManualReview(page.id); router.back(); }}/>
     }>
       <Stack.Screen options={{ title: `${index + 1}장째 가림 수정` }}/>
       <RedactionCanvas image={page.source} masks={page.masks} onChange={(masks) => setPageMasks(page.id, masks)} onDrawingChange={setDrawing}/>

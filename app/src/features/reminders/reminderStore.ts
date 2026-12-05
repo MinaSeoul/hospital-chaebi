@@ -10,6 +10,7 @@ import {
   scheduleReminder,
 } from './notifications';
 import { planReminders, type OffsetId } from './reminderPlan';
+import { reminderSignature, reminderWanted, type SyncTarget } from './reminderSyncRules';
 import { replaceNotificationIds } from './reminderReplacement';
 
 /**
@@ -23,10 +24,14 @@ interface Entry {
 }
 interface State {
   entries: Readonly<Record<string, Entry>>;
+  /** 사용자가 알림을 끈 일정 키 */
+  muted: readonly string[];
+  /** 설정 탭의 알림 시점에 맞춰 이미 알림을 만든 일정: 키 → 만들 때의 표식(reminderSignature) */
+  synced: Readonly<Record<string, string>>;
 }
 
 const FILE = 'reminders';
-let state: State = { entries: {} };
+let state: State = { entries: {}, muted: [], synced: {} };
 const listeners = new Set<() => void>();
 let persistence = Promise.resolve();
 const pending = new Map<string, Promise<unknown>>();
@@ -60,7 +65,9 @@ async function hydrate() {
     for (const [key, value] of Object.entries(parsed.entries ?? {})) {
       if (value && Array.isArray(value.offsets) && Array.isArray(value.ids)) entries[key] = value;
     }
-    state = { entries: { ...entries, ...state.entries } };
+    const muted = Array.isArray(parsed.muted) ? parsed.muted.filter((key): key is string => typeof key === 'string') : [];
+    const synced = Object.fromEntries(Object.entries(parsed.synced ?? {}).filter(([, sig]) => typeof sig === 'string'));
+    state = { entries: { ...entries, ...state.entries }, muted: [...new Set([...muted, ...state.muted])], synced: { ...synced, ...state.synced } };
     listeners.forEach((l) => l());
   } catch {
     // 저장된 내용이 깨져 있으면 비어 있는 것으로 시작한다.
@@ -88,16 +95,6 @@ export type ApplyResult =
   | { status: 'unsupported' }
   | { status: 'error' };
 
-/**
- * 이 일정의 알림을 offsets대로 다시 예약한다. (이전에 예약한 알림은 모두 취소)
- * 이미 지난 시각의 알림은 만들지 않고 skipped로 센다. offsets가 비어 있으면 알림을 모두 끈다.
- */
-export function applyReminders(
-  key: string, draft: PhoneEventDraft, needsReview: boolean, offsets: OffsetId[], route: string,
-): Promise<ApplyResult> {
-  return enqueue(key, () => replaceReminders(key, draft, needsReview, offsets, route));
-}
-
 async function replaceReminders(
   key: string, draft: PhoneEventDraft, needsReview: boolean, offsets: OffsetId[], route: string,
 ): Promise<ApplyResult> {
@@ -115,25 +112,32 @@ async function replaceReminders(
       () => {
         const entries = { ...state.entries };
         delete entries[key];
-        set({ entries });
+        set({ ...state, entries });
       },
     );
-    if (ids.length) set({ entries: { ...state.entries, [key]: { ids, offsets: planned.map(p => p.offsetId) } } });
+    if (ids.length) set({ ...state, entries: { ...state.entries, [key]: { ids, offsets: planned.map(p => p.offsetId) } } });
     return { status: 'ok', scheduled: ids.length, skipped: skipped.length };
   } catch {
     return { status: 'error' };
   }
 }
 
+function without<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
+  const next = { ...record };
+  delete next[key];
+  return next;
+}
+
 async function clearEntry(key: string): Promise<boolean> {
   await ready;
   const entry = state.entries[key];
-  if (!entry) return true;
+  if (!entry) {
+    if (state.synced[key] !== undefined) set({ ...state, synced: without(state.synced, key) });
+    return true;
+  }
   try {
     for (const id of entry.ids) await cancelReminder(id, true);
-    const entries = { ...state.entries };
-    delete entries[key];
-    set({ entries });
+    set({ ...state, entries: without(state.entries, key), synced: without(state.synced, key) });
     return true;
   } catch {
     return false;
@@ -161,4 +165,59 @@ export async function clearRemindersByPrefix(prefix: string): Promise<void> {
   for (const key of Object.keys(state.entries)) {
     if (key.startsWith(prefix)) await clearReminders(key);
   }
+  // 모두 지울 때는 끈 일정 기록도 함께 지운다.
+  if (prefix === '') set({ ...state, muted: [], synced: {} });
+}
+
+/** 이 일정의 알림을 사용자가 껐는지 */
+export function useReminderMuted(key: string): boolean {
+  return useSyncExternalStore(subscribe, () => state.muted.includes(key), () => false);
+}
+
+/** 알림을 끈 일정 키 목록. 목록이 바뀌면 자동 맞춤을 다시 돌리는 데 쓴다. */
+export function useMutedReminderKeys(): readonly string[] {
+  return useSyncExternalStore(subscribe, () => state.muted, () => state.muted);
+}
+
+/**
+ * 한 일정의 알림을 설정 탭에서 정한 시점(offsets)에 맞춘다.
+ * 만들 필요가 없거나 이미 맞춰져 있으면 null, 만들었으면 그 결과를 돌려준다. 권한이 없으면 표식을 남기지 않아 나중에 다시 시도한다.
+ */
+async function syncOne(target: SyncTarget, offsets: OffsetId[]): Promise<ApplyResult | null> {
+  await ready;
+  const { key, result, route } = target;
+  if (!reminderWanted(result, state.muted.includes(key), offsets)) {
+    if (state.entries[key] || state.synced[key] !== undefined) await clearEntry(key);
+    return null;
+  }
+  const signature = reminderSignature(result.draft, offsets);
+  if (state.synced[key] === signature) return null;
+  const applied = await replaceReminders(key, result.draft, false, offsets, route);
+  if (applied.status === 'ok') set({ ...state, synced: { ...state.synced, [key]: signature } });
+  return applied;
+}
+
+/** 저장된 모든 일정의 알림을 설정 탭의 알림 시점에 맞춘다. 사라진 일정의 알림은 건드리지 않는다. */
+export async function syncReminders(targets: readonly SyncTarget[], offsets: OffsetId[]): Promise<void> {
+  for (const target of targets) {
+    await enqueue(target.key, () => syncOne(target, offsets)).catch(() => undefined);
+  }
+}
+
+/** 일정 상세의 스위치를 끈다: 이 일정의 알림을 없애고 앞으로도 만들지 않는다. */
+export function turnOffReminder(key: string): Promise<void> {
+  return enqueue(key, async () => {
+    await ready;
+    if (!state.muted.includes(key)) set({ ...state, muted: [...state.muted, key] });
+    await clearEntry(key);
+  });
+}
+
+/** 일정 상세의 스위치를 켠다: 설정 탭의 알림 시점으로 바로 만든다. */
+export function turnOnReminder(target: SyncTarget, offsets: OffsetId[]): Promise<ApplyResult | null> {
+  return enqueue(target.key, async () => {
+    await ready;
+    set({ ...state, muted: state.muted.filter(key => key !== target.key), synced: without(state.synced, target.key) });
+    return syncOne(target, offsets);
+  });
 }

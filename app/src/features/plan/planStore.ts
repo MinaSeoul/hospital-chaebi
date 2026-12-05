@@ -7,7 +7,7 @@ import { rescheduleReminders, type ApplyResult } from '../reminders/reminderStor
 import { draftFromEvent } from '../calendar/phoneEventDraft';
 import { toPlanView, type ContactEdits } from './viewModel';
 import { readStored, writeStored } from '../schedule/storage';
-import { editKey, instructionEditKey, mergeEventEdit, validateEventEdit, type EventEdit, type DateEdits } from './planEdits';
+import { canEditInstructionText, editKey, instructionEditKey, mergeEventEdit, validateEventEdit, type EventEdit, type DateEdits } from './planEdits';
 
 /**
  * 안내문 결과를 기기에 보관한다.
@@ -105,12 +105,23 @@ export async function forgetPlan(planId: string): Promise<void> {
   set({ plans, edits, contactEdits });
 }
 
+/** 설정의 ‘내 정보 지우기’: 보관한 결과와 직접 확인한 값을 모두 지운다. */
+export async function forgetAllPlans(): Promise<void> {
+  await ready;
+  set({ plans: {}, edits: {}, contactEdits: {} });
+}
+
 export async function updateEvent(planId: string, eventId: string, patch: EventEdit): Promise<ApplyResult> {
   await ready;
   const plan = await loadPlan(planId);
   const source = plan.events.find(event => event.event_id === eventId);
   if (!source) throw new Error('이 일정을 찾을 수 없어요.');
   validateEventEdit(patch, source);
+  for (const id of Object.keys(patch.instructionTexts ?? {})) {
+    const instruction = plan.instructions.find(item => item.instruction_id === id);
+    if (!instruction) throw new Error('이 안내를 찾을 수 없어요.');
+    if (!canEditInstructionText(instruction.category)) throw new Error('금식·약 안내는 앱에서 바꿀 수 없어요. 병원에 확인해 주세요.');
+  }
   const key = editKey(planId, eventId);
   const edit = mergeEventEdit(state.edits[key], patch);
   const edits = { ...state.edits, [key]: edit };

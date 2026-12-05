@@ -227,7 +227,7 @@ export const blocks = StyleSheet.create({
   },
   handle: { width: 48, height: 5, borderRadius: 3, backgroundColor: colors.border, marginBottom: spacing.sm },
   sheetIcon: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
-  sheetTitle: { textAlign: 'center', fontSize: typo.title.fontSize + 2, lineHeight: 34, fontWeight: '700', color: colors.text },
+  sheetTitle: { textAlign: 'center', fontSize: typo.title.fontSize + 2, lineHeight: 30, fontWeight: '700', color: colors.text },
   sheetMessage: { textAlign: 'center', fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.textSub },
   sheetBody: { alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.sm },
 });

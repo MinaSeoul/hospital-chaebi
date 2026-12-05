@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { AppText as Text } from './AppText';
 
-import { colors, radius, shadow, spacing, typo } from '../theme';
+import { colors, MAX_FONT_SCALE, radius, shadow, spacing, typo } from '../theme';
 import { Badge } from './Badge';
 import { Icon, type IconName } from './Icon';
 
@@ -86,6 +86,7 @@ export function TextField({
         placeholder={placeholder}
         placeholderTextColor={colors.textSub}
         multiline={multiline}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
         maxLength={maxLength}
         style={[styles.input, multiline && styles.multiline]}
       />

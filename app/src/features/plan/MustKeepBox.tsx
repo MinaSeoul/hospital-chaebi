@@ -80,5 +80,5 @@ const styles = StyleSheet.create({
   cardBody: { flex: 1, gap: spacing.xs },
   // 번호 동그라미를 첫 줄(본문 29 / 대상 24) 가운데에 맞춘다
   number: { marginTop: 1.5, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.caution, alignItems: 'center', justifyContent: 'center' },
-  numberText: { fontSize: typo.small.fontSize, lineHeight: 20, fontWeight: '700', color: colors.onPrimary },
+  numberText: { fontSize: typo.small.fontSize, lineHeight: 21, fontWeight: '700', color: colors.onPrimary },
 });

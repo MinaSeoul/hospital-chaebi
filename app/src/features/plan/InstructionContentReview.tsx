@@ -1,3 +1,4 @@
+import { tidyText } from './tidyText';
 import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';

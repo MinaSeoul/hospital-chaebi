@@ -1,3 +1,4 @@
+import { tidyText } from './tidyText';
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, View } from 'react-native';

@@ -1,8 +1,7 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 
-import { Icon } from '../../components/Icon';
+import { Button } from '../../components/Button';
 import { Badge } from '../../components/Badge';
 import { IconRow } from '../../components/Blocks';
 import { colors, shadow, spacing, typo } from '../../theme';
@@ -11,19 +10,17 @@ import { eventTimeLabel } from './eventDisplay';
 
 /**
  * 상세 화면 맨 위의 일정 카드 (시안 ui_06_2).
- * 🏥 병원 칩 · D-day 칩 → 일정 이름(가장 크게) → 📅 날짜·시간 → 📍 장소 → 🩺 진료과 → (children: 읽어주기 막대)
+ * 🏥 병원 칩 · D-day 칩 → 일정 이름(가장 크게) → 📅 날짜·시간 → 📍 장소 → 🩺 진료과
  * 확인이 필요한 값은 로즈색과 ‘확인 필요’ 글자로 함께 알린다. 확인 필요 개수는 카드 아래 ‘확인이 필요한 내용’ 상자에서 따로 보여 준다.
  */
 export function EventHero({
   event,
   hospital,
-  onEditTitle,
-  children,
+  onEdit,
 }: {
   event: EventView;
   hospital: string | null;
-  onEditTitle: () => void;
-  children?: ReactNode;
+  onEdit: () => void;
 }) {
   const dday = ddayText(event.dateKey, new Date());
   const first = event.times[0];
@@ -40,9 +37,6 @@ export function EventHero({
 
       <View style={styles.titleRow}>
         <Text accessibilityRole="header" style={styles.title}>{event.title}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="일정 이름 수정" onPress={onEditTitle} style={styles.editTitle}>
-          <Icon name="edit" size={20} />
-        </Pressable>
       </View>
 
       <View style={styles.rows}>
@@ -61,7 +55,7 @@ export function EventHero({
           </IconRow>
         ))}
       </View>
-      {children}
+      <Button label="일정 정보 수정" icon="edit" variant="outline" onPress={onEdit} />
     </View>
   );
 }
@@ -69,8 +63,7 @@ export function EventHero({
 const styles = StyleSheet.create({
   card: { gap: spacing.sm, padding: 20, borderRadius: 20, backgroundColor: colors.card, ...shadow.card },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.xs },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  editTitle: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'center' },
   title: { flexShrink: 1, ...typo.display, color: colors.text },
   rows: { gap: spacing.xs },
 });

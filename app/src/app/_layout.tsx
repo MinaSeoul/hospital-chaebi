@@ -5,6 +5,7 @@ import { discardImageSession } from '../features/redaction/sessionFiles';
 import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { NotificationRouter } from '../features/reminders/NotificationRouter';
+import { ReminderSync } from '../features/reminders/ReminderSync';
 import { LaunchSplash } from '../components/LaunchSplash';
 import { colors } from '../theme';
 export default function RootLayout() {
@@ -33,6 +34,7 @@ export default function RootLayout() {
     return (<>
         <StatusBar style="dark" />
         <NotificationRouter />
+        <ReminderSync />
         <Stack screenOptions={{
             headerStyle: { backgroundColor: colors.background },
             headerTintColor: colors.text,
@@ -49,6 +51,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="add" options={{ title: '일정 직접 입력' }} />
             <Stack.Screen name="schedule/[id]" options={{ title: '일정' }} />
+            <Stack.Screen name="past-schedules" options={{ title: '지난 일정' }} />
             <Stack.Screen name="upload" options={{ title: '안내문 찍기' }} />
             <Stack.Screen name="review" options={{ title: '찍은 사진 확인' }} />
             <Stack.Screen name="redact" options={{ title: '개인정보 가리기' }} />

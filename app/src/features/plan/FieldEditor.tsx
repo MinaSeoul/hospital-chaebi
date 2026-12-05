@@ -5,15 +5,16 @@ import { AppText as Text } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { ScheduleDateField } from '../../components/ScheduleDateField';
 import { TimePicker } from '../../components/TimePicker';
-import { colors, radius, spacing, typo } from '../../theme';
-import type { EventEdit } from './planEdits';
+import { colors, MAX_FONT_SCALE, radius, spacing, typo } from '../../theme';
+import { MAX_INSTRUCTION_TEXT, type EventEdit } from './planEdits';
 
 /** 고칠 항목. 저장할 곳에 따라 고른다 */
 export type EditTarget =
   | { kind: 'date' }
   | { kind: 'time'; index: number; end: string | null }
   | { kind: 'location' }
-  | { kind: 'detail'; key: 'department' | 'exam_name' };
+  | { kind: 'detail'; key: 'department' | 'exam_name' }
+  | { kind: 'instruction'; id: string };
 
 /** 입력한 값을 일정 수정 기록으로 바꾼다. 날짜가 비어 있으면 저장하지 않는다(null). */
 export function patchForEdit(target: EditTarget, value: string | null): EventEdit | null {
@@ -21,6 +22,7 @@ export function patchForEdit(target: EditTarget, value: string | null): EventEdi
   if (target.kind === 'date') return text ? { dateKey: text } : null;
   if (target.kind === 'time') return { times: [{ index: target.index, start: text, end: target.end }] };
   if (target.kind === 'location') return { location: text };
+  if (target.kind === 'instruction') return text ? { instructionTexts: { [target.id]: text } } : null;
   return { details: { [target.key]: text } };
 }
 
@@ -46,11 +48,15 @@ export function FieldEditor({ target, label, initial, busy, onSubmit, onCancel }
       ) : target.kind === 'time' ? (
         <TimePicker value={draft} onChange={setDraft} />
       ) : (
-        <TextInput accessibilityLabel={`${label} 입력`} value={draft ?? ''} onChangeText={setDraft} autoFocus
+        <TextInput maxFontSizeMultiplier={MAX_FONT_SCALE} accessibilityLabel={`${label} 입력`} value={draft ?? ''} onChangeText={setDraft} autoFocus
           placeholder={target.kind === 'location' ? '예: 본관 2층 검사실' : `${label}을(를) 입력해 주세요`}
-          placeholderTextColor={colors.textSub} style={styles.input} maxLength={100} />
+          placeholderTextColor={colors.textSub} style={[styles.input, target.kind === 'instruction' && styles.inputLong]}
+          maxLength={target.kind === 'instruction' ? MAX_INSTRUCTION_TEXT : 100}
+          multiline={target.kind === 'instruction'} textAlignVertical={target.kind === 'instruction' ? 'top' : 'center'} />
       )}
-      <Text style={styles.note}>고친 값은 원문과 따로 보관하고, 일정 상세에 ‘원래 읽은 값’으로 함께 남아요.</Text>
+      <Text style={styles.note}>{target.kind === 'instruction'
+        ? '고친 문구는 원문과 따로 보관해요. 금식·약 안내는 앱에서 바꾸지 않아요.'
+        : '고친 값은 원문과 따로 보관하고, 안내문 원문은 그대로 남아요.'}</Text>
       <Button label={busy ? '저장하고 있어요' : '이 값으로 저장하기'} icon="save" size="large"
         disabled={busy || !patch} onPress={() => patch && onSubmit(patch)} />
       <Button label="취소" variant="link" disabled={busy} onPress={onCancel} />
@@ -66,4 +72,5 @@ const styles = StyleSheet.create({
     minHeight: 56, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.button, borderWidth: 1.5,
     borderColor: '#71877D', backgroundColor: colors.surface, fontSize: typo.body.fontSize, color: colors.text, fontFamily: 'Pretendard',
   },
+  inputLong: { minHeight: 140, lineHeight: typo.body.lineHeight },
 });
