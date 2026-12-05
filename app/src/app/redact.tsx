@@ -11,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { PageTitle } from '../components/PageTitle';
 import { Screen } from '../components/Screen';
 import { MaskLayer } from '../features/redaction/MaskLayer';
-import { canFinalizePages, getImageSession, retryPageOcr, retryPageBarcodes, isPageProcessing, needsManualReview,
+import { canFinalizePages, confirmManualReview, getImageSession, retryPageOcr, retryPageBarcodes, isPageProcessing, needsManualReview,
   setPagePreview, useImageSession, type CapturedPage } from '../features/redaction/imageSession';
 import { deleteWorkingCopy, saveRedactedPreview } from '../features/redaction/fileCleanup';
 import { processPendingPages } from '../features/redaction/processOcr';
@@ -24,7 +24,7 @@ function foundKinds(pages: CapturedPage[]) {
     mask.kind !== 'stroke' && mask.source === 'automatic' && mask.reason ? [mask.reason.split(':')[0]] : [])))];
 }
 function ocrMessage(page: CapturedPage) {
-  if (page.manualReviewConfirmed) return '직접 확인한 사진이에요.';
+  if (page.manualReviewConfirmed) return page.masks.length ? '직접 확인한 사진이에요.' : '가릴 개인정보가 없다고 확인했어요.';
   if (page.ocrStatus === 'empty') return '글씨를 찾지 못했어요. 가릴 곳이 없는지 직접 확인해 주세요.';
   if (page.ocrStatus !== 'failed') return null;
   if (page.ocrError === 'language') return '한국어 인식을 사용할 수 없어요. 가릴 곳을 직접 확인해 주세요.';
@@ -167,6 +167,7 @@ export default function Redact() {
       {pages.map((page, index) => {
         const height = cardWidth * page.source.height / page.source.width;
         const message = ocrMessage(page);
+        const reviewRequired = needsManualReview(page) && !page.manualReviewConfirmed;
         return <View key={page.id} style={styles.pageCard}>
           <View style={styles.pageHead}>
             <Text style={styles.pageLabel}>{pages.length > 1 ? `${index + 1}장 / ${pages.length}장` : '사진'}</Text>
@@ -182,7 +183,15 @@ export default function Redact() {
           {barcodeMessage(page) ? <Text style={styles.noticeText}>{barcodeMessage(page)}</Text> : null}
           {['failed', 'empty'].includes(page.ocrStatus) ? <Button label="글씨 다시 읽기" variant="secondary" disabled={blacking} onPress={() => retryPageOcr(page.id)}/> : null}
           {page.barcodeStatus === 'failed' ? <Button label="QR·바코드 다시 찾기" variant="secondary" disabled={blacking} onPress={() => retryPageBarcodes(page.id)}/> : null}
-          <Button label={needsManualReview(page) ? '직접 확인하고 가리기' : '빠진 곳 직접 가리기'}
+          {!page.masks.length && !page.manualReviewConfirmed ? <>
+            <Text style={styles.pageHint}>{reviewRequired
+              ? '가릴 개인정보가 없다면 아래 버튼을 눌러 주세요.'
+              : '가릴 개인정보가 없으면 그대로 다음으로 넘어가세요.'}</Text>
+            {reviewRequired ? <Button label="가릴 개인정보가 없어요" icon="check-circle" variant="secondary"
+              disabled={blacking || loaded.current.get(page.id) !== page.source.uri}
+              onPress={() => confirmManualReview(page.id)}/> : null}
+          </> : null}
+          <Button label={reviewRequired ? '직접 확인하고 가리기' : '빠진 곳 직접 가리기'}
             icon="add-box" variant="outline" disabled={blacking}
             onPress={() => router.push({ pathname: '/redact-edit', params: { pageId: page.id } })}/>
         </View>;
@@ -216,6 +225,7 @@ const styles = StyleSheet.create({
     noticeText: { color: colors.caution, fontSize: fontSize.caption, lineHeight: 21 },
     pageCard: { backgroundColor: colors.card, borderRadius: 20, padding: spacing.sm, paddingTop: spacing.md, gap: spacing.sm },
     pageLabel: { color: colors.text, fontSize: fontSize.body, fontWeight: '800' },
+    pageHint: { ...typo.small, color: colors.textSub },
     description: { ...typo.body, color: colors.textSub },
     footNote: { color: colors.textSub, fontSize: fontSize.caption, lineHeight: 21, textAlign: 'center' },
 });
