@@ -106,13 +106,14 @@ export function ReviewEventCard({
         </Pressable>
       </View>
 
-      {match && selected ? (
+      {/* 날짜가 비어 있는 일정도 기존 일정과 합칠 수 있다. 합치면 기존 일정의 날짜를 쓴다. */}
+      {match && (selected || needsDate) ? (
         <View style={styles.merge}>
           <IconRow icon="info-outline" tone="primary" strong>이미 등록한 일정과 같아 보여요</IconRow>
           <View style={styles.compare}>
             <View style={styles.compareCol}>
               <Text style={styles.compareLabel}>새로 찾은 일정</Text>
-              <Text style={styles.compareValue}>{[event.dateText, times[0]].filter(Boolean).join('\n')}</Text>
+              <Text style={styles.compareValue}>{[event.dateText ?? '날짜 확인 필요', times[0]].filter(Boolean).join('\n')}</Text>
               <Text style={styles.compareSub}>{event.title}</Text>
             </View>
             <View style={[styles.compareCol, styles.compareMine]}>
@@ -124,7 +125,7 @@ export function ReviewEventCard({
           <Button label={mergeChoice === match.key ? '같은 일정으로 합칠게요' : '같은 일정이에요 (합치기)'}
             icon={mergeChoice === match.key ? 'check-circle' : undefined}
             variant={mergeChoice === match.key ? 'primary' : 'secondary'} onPress={() => onMerge(match.key)} />
-          <Button label={mergeChoice === null ? '따로 저장할게요' : '다른 일정이에요'}
+          <Button label={mergeChoice === null ? (needsDate ? '다른 일정이에요 (날짜를 정해 주세요)' : '따로 저장할게요') : '다른 일정이에요'}
             icon={mergeChoice === null ? 'check-circle' : undefined}
             variant={mergeChoice === null ? 'primary' : 'outline'} onPress={() => onMerge(null)} />
         </View>

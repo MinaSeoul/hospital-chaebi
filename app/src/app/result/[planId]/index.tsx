@@ -24,6 +24,7 @@ import { PlanLoadState } from '../../../features/plan/PlanLoadState';
 import { ReviewDayGroup } from '../../../features/plan/ReviewDayGroup';
 import { usePlanView } from '../../../features/plan/usePlanView';
 import { ddayText, formatTime } from '../../../features/plan/viewModel';
+import { sameScheduleCandidate } from '../../../features/schedule/sameSchedule';
 import { useSchedules } from '../../../features/schedule/useSchedules';
 import { archivePlan, savePlanSelection, useScheduleStore, removePlan } from '../../../features/schedule/scheduleStore';
 import { spacing } from '../../../theme';
@@ -87,18 +88,18 @@ export default function ScheduleScreen() {
   const selected = events.filter(event => !excluded.includes(event.id) && !!event.dateKey);
   const groups = displayGroups(events);
   const reviewing = store.hydrated && !saved && events.length > 0;
-  const matches = new Map(events.map(event => {
-    const place = event.details.find(field => field.label === '장소')?.text;
-    const candidates = items.filter(item => item.kind === 'document' && item.planId !== planId &&
-      !!view.hospital && item.hospital === view.hospital && !!place && item.place === place &&
-      !!event.dateKey && event.dateKey === item.dateKey && !!event.startTime && formatTime(event.startTime) === item.timeText &&
-      event.title !== event.kindLabel && event.title === item.title && !event.reviewCount && !event.sharedReviewCount && !item.reviewCount);
-    return [event.id, candidates.length === 1 ? candidates[0] : null];
-  }));
-  const merges = selected.flatMap(event => {
+  // 이미 저장한 일정과 같은 예약으로 보이면 합칠지 묻는다. 이름이 조금 달라도(갑상선 수술 ↔ 갑상선 절제술) 종류·날짜가 맞으면 묻고,
+  // 날짜가 비어 있는 일정(수술 후 안내문 속 수술 날짜 등)도 묻는다. 자동으로 합치지는 않는다.
+  const matches = new Map(events.map(event => [event.id, sameScheduleCandidate({
+    title: event.title, kind: event.kindLabel, dateKey: event.dateKey,
+    timeText: event.startTime ? formatTime(event.startTime) : null, hospital: view.hospital,
+  }, items.filter(item => item.kind === 'document'), planId)]));
+  const merges = events.filter(event => !excluded.includes(event.id)).flatMap(event => {
     const target = matches.get(event.id);
     return target && mergeChoices[event.id] === target.key ? [{ planId, eventId: event.id, targetKey: target.key }] : [];
   });
+  // 날짜가 없는 일정도 기존 일정과 합치면 저장한다.
+  const saveIds = [...new Set([...selected.map(event => event.id), ...merges.map(merge => merge.eventId)])];
   const openConfirm = (eventId: string) => router.push(`/result/${planId}/event/${eventId}/confirm`);
   const sameDay = events.length > 1 && events.every(e => e.dateKey && e.dateKey === events[0].dateKey);
   const dday = ddayText(events[0]?.dateKey ?? null, new Date());
@@ -121,8 +122,8 @@ export default function ScheduleScreen() {
   if (reviewing) {
     return (
       <Screen footer={<>
-        <Button label={`일정 ${selected.length}개 저장하기`} icon="save" size="large" disabled={!selected.length}
-          onPress={() => { savePlanSelection(planId, selected.map(event => event.id), merges); setJustSaved(selected.length); }} />
+        <Button label={`일정 ${saveIds.length}개 저장하기`} icon="save" size="large" disabled={!saveIds.length}
+          onPress={() => { savePlanSelection(planId, saveIds, merges); setJustSaved(saveIds.length); }} />
         <Button label="처음부터 다시 찍기" variant="link" onPress={() => { router.dismissAll(); router.push('/upload'); }} />
       </>}>
         <Stack.Screen options={{ title: '찾은 일정 확인' }} />
