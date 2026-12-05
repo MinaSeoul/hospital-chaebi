@@ -20,7 +20,7 @@ import { InstructionContentReview } from './InstructionContentReview';
 import { GuideCard } from './OtherGuides';
 import { CategoryLabel, EmojiMark } from './CategoryLabel';
 import { useGuideGroups } from './useGuideLayout';
-import type { LayoutMark } from '../../api/guideLayoutCore';
+import type { GuideEntry } from './guideGroups';
 
 /**
  * 카드 본문을 읽기 쉽게 나눈다. 글자는 바꾸지 않고 자리만 옮긴다.
@@ -65,7 +65,7 @@ export function Checklist({
   const groups = useGuideGroups(checkable);
 
   // 상자 안의 세부 안내 한 줄. 세부 안내마다 체크칸과 내용에 맞는 이모지를 둔다.
-  const renderItem = (item: InstructionView, mark: LayoutMark, groupTitle: string, first: boolean) => {
+  const renderItem = ({ item, mark, keywords: aiKeywords }: GuideEntry, groupTitle: string, first: boolean) => {
     const checked = isDone(item.id);
     const guide = plain?.get(item.id);
     const contentReview = item.contentReview?.needsReview ?? (item.review.needsReview && item.review.kind === 'content');
@@ -73,6 +73,9 @@ export function Checklist({
     const presentation = instructionPresentation(easy ?? item.text, item.condition);
     const shown = presentation.text;
     const card = cardBody(shown);
+    // AI가 고른 키워드가 보여 주는 문장에 있으면 그것만 칠하고, 없으면(쉬운 말 등) 기존 강조 규칙을 쓴다.
+    const squash = (t: string) => t.replace(/\s+/g, ' ');
+    const keywords = aiKeywords && aiKeywords.some((k) => squash(shown).includes(squash(k).trim())) ? aiKeywords : null;
     const open = original.isOpen(item.id);
     const confirm = grouped && item.group !== 'prepare';
     const badges = item.review.needsReview || checked;
@@ -89,7 +92,7 @@ export function Checklist({
           <View style={[styles.box, checked && styles.boxOn]}>
             <Icon name="check" size={24} color={checked ? colors.primary : colors.border} />
           </View>
-          <EmojiMark mark={mark} size={22} />
+          {mark ? <EmojiMark mark={mark} size={22} /> : null}
           <View style={styles.content}>
             {badges ? (
               <View style={styles.badges}>
@@ -98,10 +101,10 @@ export function Checklist({
                 {checked ? <Badge label={confirm ? '확인함' : '완료'} tone="success" /> : null}
               </View>
             ) : null}
-            {card.when ? <WhenLine>{checked ? card.when : <EmphasizedText text={card.when} strongStyle={styles.keyword} />}</WhenLine> : null}
+            {card.when ? <WhenLine>{checked ? card.when : <EmphasizedText text={card.when} strongStyle={styles.keyword} keywords={keywords} />}</WhenLine> : null}
             {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
             <Text style={[styles.text, checked && styles.textDone]}>
-              {checked ? card.body : <EmphasizedText text={card.body} strongStyle={styles.keyword} />}
+              {checked ? card.body : <EmphasizedText text={card.body} strongStyle={styles.keyword} keywords={keywords} />}
             </Text>
           </View>
         </Pressable>
@@ -132,7 +135,7 @@ export function Checklist({
           <CategoryLabel mark={group} label={group.title}
             style={[styles.category, !grouped && group.items.some(({ item }) => item.important) && styles.categoryImportant]} />
           <View style={styles.divider} />
-          {group.items.map(({ item, mark }, index) => renderItem(item, mark, group.title, index === 0))}
+          {group.items.map((entry, index) => renderItem(entry, group.title, index === 0))}
         </View>
       ))}
       {reference.length ? <GuideCard title="참고 안내" sub="알아 두면 좋은 안내예요. 따로 확인하지 않아도 돼요" items={reference} planId={sourcePlanId} /> : null}

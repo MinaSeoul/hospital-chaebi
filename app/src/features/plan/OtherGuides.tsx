@@ -43,7 +43,7 @@ export function GuideCard({ title, sub, items, emphasize = false, planId }: { ti
               const presentation = instructionPresentation(item.text, item.condition);
               return (
                 <View key={item.id} style={styles.entry}>
-                  <EmojiMark mark={mark} size={20} />
+                  {mark ? <EmojiMark mark={mark} size={20} /> : null}
                   <View style={styles.entryBody}>
                     {planId && item.review.needsReview && item.review.kind === 'content' ? <Badge label={item.review.label ?? '내용 확인'} tone="caution" /> : null}
                     {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}

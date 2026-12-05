@@ -23,11 +23,11 @@ def answer(**overrides):
             {'title': '주의사항', 'emoji': '⚠️', 'prohibited': False, 'item_ids': ['c1', 'c2']},
         ],
         'items': [
-            {'id': 'a1', 'emoji': '⏰', 'prohibited': False},
-            {'id': 'a2', 'emoji': '🏥', 'prohibited': False},
-            {'id': 'f1', 'emoji': '🍚', 'prohibited': True},
-            {'id': 'c1', 'emoji': '👩‍⚕️', 'prohibited': False},
-            {'id': 'c2', 'emoji': '💄', 'prohibited': True},
+            {'id': 'a1', 'emoji': '⏰', 'prohibited': False, 'keywords': ['30분 전까지']},
+            {'id': 'a2', 'emoji': '', 'prohibited': False, 'keywords': ['원무과']},
+            {'id': 'f1', 'emoji': '🍚', 'prohibited': True, 'keywords': ['수술 전날', '금식']},
+            {'id': 'c1', 'emoji': '👩‍⚕️', 'prohibited': False, 'keywords': ['담당 의료진']},
+            {'id': 'c2', 'emoji': '💄', 'prohibited': True, 'keywords': ['지우고 오십시오']},
         ],
     }
     base.update(overrides)
@@ -46,8 +46,28 @@ class ValidateLayoutTests(unittest.TestCase):
         layout = validate_layout(ITEMS, answer())
         self.assertIsNotNone(layout)
         self.assertEqual(layout.groups[0].item_ids, ('a1', 'a2'))
-        self.assertEqual(layout.items['c1'].emoji, '👩‍⚕️')
-        self.assertTrue(layout.items['c2'].prohibited)
+        self.assertEqual(layout.items['a1'].mark.emoji, '⏰')
+        self.assertIsNone(layout.items['a2'].mark)
+        self.assertEqual(layout.items['c1'].mark.emoji, '👩‍⚕️')
+        self.assertTrue(layout.items['c2'].mark.prohibited)
+
+    def test_item_emoji_same_as_group_emoji_is_not_repeated(self):
+        layout = validate_layout(ITEMS, answer())
+        # 금식 묶음(🍚) 안의 금식 안내에 다시 🍚를 붙이지 않는다.
+        self.assertIsNone(layout.items['f1'].mark)
+
+    def test_keywords_must_appear_verbatim_in_source(self):
+        bad = answer()
+        bad['items'][2]['keywords'] = ['수술 전날', '자정', '금식하십시오', ITEMS[2].text]
+        layout = validate_layout(ITEMS, bad)
+        self.assertEqual(layout.items['f1'].keywords, ('수술 전날', '금식하십시오'))
+
+    def test_keywords_are_short_and_few(self):
+        long = answer()
+        long['items'][3]['keywords'] = ['환자별로 다를 수 있으므로', '담당 의료진', '확인해', '금식', '시작']
+        layout = validate_layout(ITEMS, long)
+        # 12자를 넘는 구절은 버리고, 3개까지만 남긴다.
+        self.assertEqual(layout.items['c1'].keywords, ('담당 의료진', '확인해', '금식'))
 
     def test_every_item_must_appear_exactly_once(self):
         missing = answer(groups=[{'title': '접수·도착', 'emoji': '🏥', 'prohibited': False, 'item_ids': ['a1', 'a2']}])
@@ -70,15 +90,22 @@ class ValidateLayoutTests(unittest.TestCase):
         bad = answer()
         bad['items'][0]['emoji'] = '🎉'
         self.assertIsNone(validate_layout(ITEMS, bad))
+        missing = answer()
+        missing['items'] = missing['items'][:-1]
+        self.assertIsNone(validate_layout(ITEMS, missing))
 
     def test_medicine_never_gets_red_x(self):
         items = [LayoutItem('m1', 'medication', '약은 임의로 중단하거나 복용하지 마세요.')]
         layout = validate_layout(items, {
+            'groups': [{'title': '주의사항', 'emoji': '⚠️', 'prohibited': False, 'item_ids': ['m1']}],
+            'items': [{'id': 'm1', 'emoji': '💊', 'prohibited': True, 'keywords': []}],
+        })
+        self.assertFalse(layout.items['m1'].mark.prohibited)
+        layout = validate_layout(items, {
             'groups': [{'title': '복약', 'emoji': '💊', 'prohibited': True, 'item_ids': ['m1']}],
-            'items': [{'id': 'm1', 'emoji': '💊', 'prohibited': True}],
+            'items': [{'id': 'm1', 'emoji': '', 'prohibited': False, 'keywords': []}],
         })
         self.assertFalse(layout.groups[0].prohibited)
-        self.assertFalse(layout.items['m1'].prohibited)
 
 
 @patch.dict('os.environ', {'AZURE_OPENAI_LAYOUT_DEPLOYMENT': 'layout-test'})
@@ -105,7 +132,7 @@ class ArrangeTests(unittest.TestCase):
         client = fake_client(answer())
         arrange(ITEMS, client)
         schema = client.chat.completions.create.call_args.kwargs['response_format']['json_schema']['schema']
-        self.assertNotIn('text', json.dumps(schema['properties']['items']))
+        self.assertNotIn('text', json.dumps(schema['properties']['items']['items']['properties']))
 
 
 if __name__ == '__main__':

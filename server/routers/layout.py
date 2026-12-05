@@ -24,8 +24,11 @@ class LayoutRequest(BaseModel):
 
 class MarkResponse(BaseModel):
     id: str
+    # 묶음 이모지와 다른 세부 이모지. 없으면 빈 문자열
     emoji: str
     prohibited: bool
+    # 로즈색으로 칠할 원문 속 낱말
+    keywords: list[str]
 
 
 class GroupResponse(BaseModel):
@@ -59,6 +62,7 @@ async def create_guide_layout(body: LayoutRequest):
     return LayoutResponse(
         groups=[GroupResponse(title=g.title, emoji=g.emoji, prohibited=g.prohibited, item_ids=list(g.item_ids))
                 for g in layout.groups],
-        items=[MarkResponse(id=k, emoji=m.emoji, prohibited=m.prohibited) for k, m in layout.items.items()],
+        items=[MarkResponse(id=k, emoji=m.mark.emoji if m.mark else '', prohibited=bool(m.mark and m.mark.prohibited),
+                            keywords=list(m.keywords)) for k, m in layout.items.items()],
         cached=cached,
     )

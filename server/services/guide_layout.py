@@ -1,8 +1,10 @@
-"""AI layout for preparation cards: grouping, group titles and emoji only.
+"""AI layout for preparation cards: grouping, group titles, emoji and keywords only.
 
 The model never rewrites instruction text. It decides which instructions belong in one box, a short
-title for that box, and an emoji for the box and for each instruction (with a red X when the instruction
-forbids something). Anything that fails validation is rejected so the app falls back to grouping by category.
+title and representative emoji for that box, an optional emoji for each instruction that differs from the
+box emoji (with a red X when the instruction forbids something), and the keywords to colour in each
+instruction. Keywords are kept only when they appear verbatim in the instruction. A layout that fails
+validation is rejected so the app falls back to grouping by category.
 """
 import hashlib
 import json
@@ -17,6 +19,10 @@ from openai import APIConnectionError, APIError, APITimeoutError, OpenAI
 MAX_ITEMS = 40
 MAX_TEXT_CHARS = 1200
 MAX_TITLE_CHARS = 12
+MAX_KEYWORDS = 3
+MAX_KEYWORD_CHARS = 12
+# 칠한 글자가 문장의 이 비율을 넘으면 강조가 강조 구실을 못 하므로 뒤의 키워드는 버린다.
+MAX_KEYWORD_SHARE = 0.35
 CACHE_MAX_ITEMS = 500
 
 # 고를 수 있는 이모지. 이 밖의 값은 받지 않는다.
@@ -30,8 +36,8 @@ NEVER_PROHIBITED = {'💊', '💉', '👩‍⚕️', '⚠️', '📌', '📞', '
 # 제목에 숫자를 쓰지 않는다. 날짜·시각·용량은 원문 본문에서만 보여 준다.
 TITLE_PATTERN = re.compile(r'^[가-힣·\s/()]+$')
 
-SYSTEM_PROMPT = """너는 병원 준비 안내 목록을 고령 환자가 한눈에 보도록 화면에 배치하는 도우미다.
-안내 문장은 절대 바꾸거나 다시 쓰지 않는다. 너는 묶음, 묶음 제목, 이모지만 정한다.
+SYSTEM_PROMPT = """너는 병원 검사·수술·진료 준비 안내문 목록을 고령 환자가 한눈에 보도록 화면에 배치하는 도우미다.
+안내 문장은 절대 바꾸거나 다시 쓰지 않는다. 너는 묶음, 묶음 제목, 이모지, 강조할 키워드만 정한다.
 
 1. 묶음(groups): 같은 주제의 안내를 한 상자로 묶는다. 주어진 category는 참고만 하고 문장의 실제 뜻으로 판단한다.
    - 예: ‘금식 시작 시간, 당일 약 복용 등은 환자별로 다를 수 있으므로 담당 의료진의 별도 안내를 확인해 주십시오’는
@@ -40,10 +46,26 @@ SYSTEM_PROMPT = """너는 병원 준비 안내 목록을 고령 환자가 한눈
    - 모든 id는 정확히 한 묶음에 한 번만 넣는다. 묶음 안 순서는 입력 순서를 따른다.
    - 묶음은 환자가 챙길 순서(접수·도착, 금식, 복약, 준비물, 주의사항, 그 밖)로 놓는다.
 2. 묶음 제목(title): 한국어 2~10자. 숫자·날짜·시각을 쓰지 않는다. 예: 접수·도착, 금식, 복약, 준비물, 주의사항, 의료진 확인.
-3. 이모지(emoji): 주어진 목록에서만 고른다. 문장의 핵심 대상에 맞춘다(신분증 🪪, 보험증 💳, 보호자 동반 🧑‍🤝‍🧑, 의료진 확인 👩‍⚕️, 금식 🍚).
-4. 금지 표시(prohibited): 그 안내가 이모지의 대상을 ‘하지 말라·빼라·지우라’고 할 때만 true.
+3. 묶음 이모지(groups.emoji): 그 묶음을 대표하는 이모지 하나. 상자 맨 위 제목 옆에 한 번만 보인다.
+   예: 접수·도착 🏥, 금식 🍚(prohibited true), 복약 💊, 준비물 🎒, 주의사항 ⚠️, 의료진 확인 👩‍⚕️.
+4. 세부 이모지(items.emoji): 그 안내의 핵심 대상이 묶음 이모지와 ‘다르고’ 딱 맞는 이모지가 있을 때만 고른다.
+   묶음 이모지와 같아지거나 딱 맞는 것이 없으면 빈 문자열 ""로 둔다. 같은 이모지가 줄마다 반복되면 안 된다.
+   예: 준비물 묶음(🎒) 안의 ‘신분증 지참’ 🪪, ‘복용하시는 약 가져오세요’ 💊.
+       접수·도착 묶음(🏥) 안의 ‘예약 시각 30분 전까지 도착’ ⏰, ‘원무과에서 접수’ "".
+       금식 묶음(🍚) 안의 금식 안내 "", 복약 묶음(💊) 안의 약 안내 "", 의료진 확인 묶음(👩‍⚕️) 안의 안내 "".
+       주의사항 묶음(⚠️) 안의 ‘화장과 매니큐어는 지우고 오십시오’ 💄, ‘금주하십시오’ 🍺.
+5. 금지 표시(prohibited): 그 이모지의 대상을 ‘하지 말라·빼라·지우라’는 안내일 때만 true.
    예: 금식 🍚 true, 금주 🍺 true, 화장·매니큐어를 지우고 오세요 💄 true, 운전하지 마세요 🚗 true.
-   허용하거나 가져오라는 안내는 false. 약(💊 💉)은 언제나 false.
+   허용하거나 가져오라는 안내는 false. 약(💊 💉)은 언제나 false. 세부 이모지가 ""이면 false.
+6. 키워드(keywords): 병원 안내문을 읽는 환자가 놓치면 안 되는 핵심 낱말을 1~3개만 고른다. 화면에서 로즈색으로 칠해진다.
+   - 안내 문장(text)에 있는 글자를 띄어쓰기까지 ‘그대로’ 복사한다. 바꾸거나 줄이거나 새로 만들지 않는다.
+   - 하나에 2~8글자 정도의 짧은 낱말이다. 구절·문장·괄호 속 날짜 전체를 고르지 않는다.
+   - 칠한 글자가 문장의 3분의 1을 넘지 않게 한다. 덜 중요한 말은 빼고 가장 중요한 것만 남긴다.
+   - 고를 것: 언제(‘수술 전날’, ‘30분 전까지’), 하지 말 것(‘금식’, ‘중단’, ‘복용하지 마세요’, ‘금주’),
+     꼭 챙길 대상(‘신분증’, ‘원무과’). 고르지 말 것: ‘해 주십시오’, ‘안내에 따르세요’ 같은 어미나 흔한 말.
+   예: ‘수술 전날 (12월 3일 목요일) 평소 복용 중인 약과 건강기능식품을 담당간호사에게 알려주세요. 약은 임의로 중단하거나 복용하지 마세요.’
+       → [‘수술 전날’, ‘중단’, ‘복용하지 마세요’]
+       ‘신분증을 지참해 주십시오.’ → [‘신분증’]
 """
 
 OUTPUT_SCHEMA = {
@@ -63,11 +85,12 @@ OUTPUT_SCHEMA = {
         }},
         'items': {'type': 'array', 'items': {
             'type': 'object', 'additionalProperties': False,
-            'required': ['id', 'emoji', 'prohibited'],
+            'required': ['id', 'emoji', 'prohibited', 'keywords'],
             'properties': {
                 'id': {'type': 'string'},
-                'emoji': {'type': 'string', 'enum': EMOJI},
+                'emoji': {'type': 'string', 'enum': ['', *EMOJI]},
                 'prohibited': {'type': 'boolean'},
+                'keywords': {'type': 'array', 'items': {'type': 'string'}},
             },
         }},
     },
@@ -89,6 +112,14 @@ class LayoutMark:
 
 
 @dataclass(frozen=True)
+class ItemLayout:
+    # 묶음 이모지와 다른 세부 이모지. 없으면 None
+    mark: LayoutMark | None
+    # 원문에 글자 그대로 있는 키워드만
+    keywords: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class LayoutGroup:
     title: str
     emoji: str
@@ -99,7 +130,7 @@ class LayoutGroup:
 @dataclass(frozen=True)
 class Layout:
     groups: tuple[LayoutGroup, ...]
-    items: dict[str, LayoutMark]
+    items: dict[str, ItemLayout]
 
 
 class GuideLayoutError(Exception):
@@ -114,6 +145,20 @@ def _mark(emoji, prohibited) -> LayoutMark | None:
     if emoji not in EMOJI or not isinstance(prohibited, bool):
         return None
     return LayoutMark(emoji, prohibited and emoji not in NEVER_PROHIBITED)
+
+
+def _keywords(text: str, raw) -> tuple[str, ...]:
+    """원문에 글자 그대로 있는 키워드만 남긴다. 어긋난 키워드는 버리고 배치 전체는 살린다."""
+    if not isinstance(raw, list):
+        return ()
+    kept: list[str] = []
+    budget = max(MAX_KEYWORD_CHARS, len(text) * MAX_KEYWORD_SHARE)
+    for word in raw:
+        if (isinstance(word, str) and word.strip() and len(word) <= MAX_KEYWORD_CHARS
+                and word in text and word != text and word not in kept and len(kept) < MAX_KEYWORDS
+                and sum(map(len, kept)) + len(word) <= budget):
+            kept.append(word)
+    return tuple(kept)
 
 
 def validate_layout(items: list[LayoutItem], answer: dict) -> Layout | None:
@@ -143,14 +188,22 @@ def validate_layout(items: list[LayoutItem], answer: dict) -> Layout | None:
         groups.append(LayoutGroup(title.strip(), mark.emoji, mark.prohibited, tuple(sorted(ids, key=order.__getitem__))))
     if seen != set(order):
         return None
-    marks: dict[str, LayoutMark] = {}
+    texts = {item.id: item.text for item in items}
+    group_emoji = {item_id: group.emoji for group in groups for item_id in group.item_ids}
+    marks: dict[str, ItemLayout] = {}
     for row in raw_items:
         if not isinstance(row, dict) or row.get('id') not in order or row['id'] in marks:
             return None
-        mark = _mark(row.get('emoji'), row.get('prohibited'))
-        if mark is None:
-            return None
-        marks[row['id']] = mark
+        item_id = row['id']
+        emoji, prohibited = row.get('emoji'), row.get('prohibited')
+        if emoji == '' or emoji == group_emoji[item_id]:
+            # 묶음 제목과 같은 이모지는 줄마다 되풀이하지 않는다.
+            mark = None
+        else:
+            mark = _mark(emoji, prohibited)
+            if mark is None:
+                return None
+        marks[item_id] = ItemLayout(mark, _keywords(texts[item_id], row.get('keywords')))
     if set(marks) != set(order):
         return None
     return Layout(tuple(groups), marks)

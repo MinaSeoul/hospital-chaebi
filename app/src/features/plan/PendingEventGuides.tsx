@@ -47,7 +47,7 @@ export function PendingEventGuides({ view, eventId }: { view: PlanView; eventId:
               const presentation = instructionPresentation(item.text, item.condition);
               return (
                 <View key={item.id} style={styles.entry}>
-                  <EmojiMark mark={mark} size={20} />
+                  {mark ? <EmojiMark mark={mark} size={20} /> : null}
                   <View style={styles.entryBody}>
                     {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
                     <Text style={styles.text}>{presentation.text}</Text>

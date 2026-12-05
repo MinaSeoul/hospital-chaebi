@@ -3,7 +3,7 @@ import { withTimeout } from '../utils/withTimeout';
 import { deviceRequestHeaders } from './deviceToken';
 import { parseGuideLayout, type GuideLayout, type LayoutRequestItem } from './guideLayoutCore';
 
-export type { GuideLayout, LayoutGroup, LayoutMark, LayoutRequestItem } from './guideLayoutCore';
+export type { GuideLayout, ItemLayout, LayoutGroup, LayoutMark, LayoutRequestItem } from './guideLayoutCore';
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
 const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';

@@ -2,10 +2,18 @@ import type { GuideLayout, LayoutMark } from '../../api/guideLayoutCore';
 import { categoryMark } from './categoryEmoji';
 import type { InstructionView } from './viewModel';
 
+export interface GuideEntry {
+  item: InstructionView;
+  /** 묶음 이모지와 다른 세부 이모지. 없으면 null */
+  mark: LayoutMark | null;
+  /** AI가 고른 키워드. AI 배치가 없으면 null(기존 강조 규칙을 쓴다) */
+  keywords: string[] | null;
+}
+
 export interface GuideGroup extends LayoutMark {
   key: string;
   title: string;
-  items: { item: InstructionView; mark: LayoutMark }[];
+  items: GuideEntry[];
 }
 
 const CATEGORY_ORDER = ['arrival', 'fasting', 'medication', 'bring', 'caution', 'care'];
@@ -27,7 +35,11 @@ export function guideGroups(items: readonly InstructionView[], layout: GuideLayo
       items: g.itemIds
         .map((id) => byId.get(id)!)
         .sort((a, b) => a.index - b.index)
-        .map(({ item }) => ({ item, mark: layout.marks.get(item.id) ?? categoryMark(item.category) })),
+        .map(({ item }) => {
+          const found = layout.items.get(item.id);
+          const mark = found?.mark && found.mark.emoji !== g.emoji ? found.mark : null;
+          return { item, mark, keywords: found ? found.keywords : null };
+        }),
     }));
   }
   const groups = new Map<string, GuideGroup>();
@@ -38,7 +50,8 @@ export function guideGroups(items: readonly InstructionView[], layout: GuideLayo
       group = { key, title: item.categoryLabel, ...categoryMark(item.category), items: [] };
       groups.set(key, group);
     }
-    group.items.push({ item, mark: categoryMark(item.category) });
+    // 종류별로 묶을 때 세부 이모지는 제목 이모지와 같으므로 붙이지 않는다.
+    group.items.push({ item, mark: null, keywords: null });
   }
   const rank = (g: GuideGroup) => {
     const r = CATEGORY_ORDER.indexOf(g.key);

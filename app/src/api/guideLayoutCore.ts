@@ -9,9 +9,16 @@ export interface LayoutGroup extends LayoutMark {
   itemIds: string[];
 }
 
+export interface ItemLayout {
+  /** 묶음 이모지와 다른 세부 이모지. 없으면 null(글만 보여 준다) */
+  mark: LayoutMark | null;
+  /** 로즈색으로 칠할 원문 속 낱말(AI가 병원 안내문 맥락으로 고른 것) */
+  keywords: string[];
+}
+
 export interface GuideLayout {
   groups: LayoutGroup[];
-  marks: ReadonlyMap<string, LayoutMark>;
+  items: ReadonlyMap<string, ItemLayout>;
 }
 
 export interface LayoutRequestItem {
@@ -46,13 +53,19 @@ export function parseGuideLayout(raw: unknown, ids: readonly string[]): GuideLay
     out.push({ title: title.trim(), emoji: g.emoji, prohibited: safeProhibited(g), itemIds: itemIds as string[] });
   }
   if (seen.size !== wanted.size) return null;
-  const marks = new Map<string, LayoutMark>();
+  const groupEmoji = new Map(out.flatMap((g) => g.itemIds.map((id) => [id, g.emoji] as const)));
+  const layouts = new Map<string, ItemLayout>();
   for (const row of items) {
     const id = (row as { id?: unknown })?.id;
     if (!isMark(row) || typeof id !== 'string' || !wanted.has(id)) return null;
-    marks.set(id, { emoji: row.emoji, prohibited: safeProhibited(row) });
+    const raw = (row as { keywords?: unknown }).keywords;
+    const keywords = Array.isArray(raw) ? raw.filter((k): k is string => typeof k === 'string' && k.trim() !== '') : [];
+    // 묶음 제목과 같은 이모지는 줄마다 되풀이하지 않는다.
+    const mark = row.emoji && row.emoji !== groupEmoji.get(id) ? { emoji: row.emoji, prohibited: safeProhibited(row) } : null;
+    layouts.set(id, { mark, keywords });
   }
-  return { groups: out, marks };
+  if (layouts.size !== wanted.size) return null;
+  return { groups: out, items: layouts };
 }
 
 const NEVER_PROHIBITED = new Set(['💊', '💉']);
