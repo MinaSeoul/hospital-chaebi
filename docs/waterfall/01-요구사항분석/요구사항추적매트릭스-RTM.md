@@ -228,3 +228,9 @@ TC-FN-004-L을 추가했다. 같은 원문·대상의 분할 안내는 내용 �
 | 요구사항 | 유스케이스·설계 | 코드 | 테스트 | 상태 |
 | --- | --- | --- | --- | --- |
 | FR-010 | UC-005 · UI-10 · 데이터베이스설계서 `document.title` | `server/services/vision.py`(규칙 18 `title`), `plan_builder.py`(`document_title`·`plan_title`), `schemas/visit_plan.py`, `app/src/types/visitPlan.ts`, `features/plan/viewModel.ts`, `LinkedGuides.tsx` | TC-FN-010-Q | 자동 테스트 통과(합성 자료). 실제 판독·실기기 확인 미실행 |
+
+### 2026-12-06 예약지와 준비 안내 혼합 결과의 연결 확인
+
+| 요구사항 | 유스케이스·설계 | 코드 | 테스트 | 상태 |
+| --- | --- | --- | --- | --- |
+| FR-010·011 | UC-005 · UI-10·12 | `app/src/app/result/[planId]/index.tsx`, `AutomaticPreparationLinks.tsx`, `PendingEventGuides.tsx` | TC-FN-010-R | 앱 429개·타입 검사 및 서버 혼합 사례 통과(합성 자료·모의 응답). 실제 사진 재분석·실기기·배포 미실행 |

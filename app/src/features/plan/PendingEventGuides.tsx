@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText as Text } from '../../components/AppText';
-import { SectionHeader } from '../../components/Blocks';
+import { InfoBox, SectionHeader } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { cardPadding, colors, radius, spacing, typo } from '../../theme';
 import { useScheduleStore } from '../schedule/scheduleStore';
@@ -11,7 +12,7 @@ import { CategoryLabel, EmojiMark } from './CategoryLabel';
 import { useGuideGroups } from './useGuideLayout';
 import { instructionPresentation } from './conditionText';
 import { chooseInstructionTargets } from './preparationLinkStore';
-import { pendingPreparationInstructions } from './preparationLinks';
+import { linkSuggestions, pendingPreparationInstructions } from './preparationLinks';
 import { useAutomaticPreparationLinks } from './useAutomaticPreparationLinks';
 import type { PlanView } from './viewModel';
 
@@ -20,13 +21,21 @@ import type { PlanView } from './viewModel';
  * 이 일정에 필요한 안내라면 그 자리에서 연결한다. 연결한 안내는 이 일정의 준비사항으로 옮겨 가고, 이 목록에서는 사라진다.
  */
 export function PendingEventGuides({ view, eventId }: { view: PlanView; eventId: string }) {
-  const { candidates, links, status } = useAutomaticPreparationLinks(view);
+  const { candidates, links, status, result } = useAutomaticPreparationLinks(view);
   const schedules = useScheduleStore();
   const [busy, setBusy] = useState<string | null>(null);
   const target = candidates.find(item => item.key === `d:${view.planId}:${eventId}`);
   const legacy = candidates.find(item => item.key === schedules.guideLinks[view.planId])?.key;
   const pending = pendingPreparationInstructions(view, links, candidates, legacy);
-  const groups = useGuideGroups(pending);
+  const elsewhere = new Set(pending.filter(item => {
+    if (status !== 'idle' || links[item.id]?.mode === 'manual') return false;
+    const decision = result?.decisions.find(d => d.instruction_id === item.id);
+    if (decision?.status !== 'confirm') return false;
+    const { recommended } = linkSuggestions(decision, candidates);
+    return recommended.length > 0 && !recommended.some(c => c.key === target?.key);
+  }).map(item => item.id));
+  const forThisEvent = pending.filter(item => !elsewhere.has(item.id));
+  const groups = useGuideGroups(forThisEvent);
   if (!target || !pending.length) return null;
 
   const connect = async (id: string) => {
@@ -37,7 +46,13 @@ export function PendingEventGuides({ view, eventId }: { view: PlanView; eventId:
 
   return (
     <View style={styles.wrap}>
-      <SectionHeader title="연결할 준비 안내" right={`${pending.length}가지`}
+      {elsewhere.size > 0 ? <>
+        <InfoBox tone="info" icon="link" message="다른 일정에 맞는 준비 안내가 있어요. 연결할 일정을 확인해 주세요." />
+        <Button label="준비 안내 연결하기" variant="secondary"
+          onPress={() => router.push({ pathname: '/guide-link', params: { planId: view.planId } })} />
+      </> : null}
+      {forThisEvent.length > 0 ? <>
+      <SectionHeader title="연결할 준비 안내" right={`${forThisEvent.length}가지`}
         sub={status === 'loading' ? '병원 일정과 맞춰 보고 있어요' : '어느 검사 안내인지 정하지 못했어요. 이 일정에 필요한 안내만 연결해 주세요'} />
       <View style={styles.card}>
         {groups.map((group, groupIndex) => (
@@ -61,6 +76,7 @@ export function PendingEventGuides({ view, eventId }: { view: PlanView; eventId:
           </View>
         ))}
       </View>
+      </> : null}
     </View>
   );
 }

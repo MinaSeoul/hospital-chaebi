@@ -24,7 +24,7 @@ function scheduleName(c: LinkCandidate) {
   return `${c.date ? dateLabel(c.date) ?? c.date : '날짜 미정'} ${c.title}`;
 }
 
-export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
+export function AutomaticPreparationLinks({ view, pendingOnly = false }: { view: PlanView | null; pendingOnly?: boolean }) {
   const { status, candidates, links, result, retry, canRetry, incomplete } = useAutomaticPreparationLinks(view);
   const schedules = useScheduleStore();
   const [selecting, setSelecting] = useState<string | null>(null);
@@ -32,6 +32,7 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
   const [expanded, setExpanded] = useState(false);
   const [showConnected, setShowConnected] = useState(false);
   const [showExcluded, setShowExcluded] = useState(false);
+  const [connectedHere, setConnectedHere] = useState(false);
   if (!view?.linkableInstructions.length) return null;
   const legacy = candidates.find(c => c.key === schedules.guideLinks[view.planId]);
   const effectiveLink = (id: string) => {
@@ -44,6 +45,10 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
   const excluded = view.linkableInstructions.filter(i => excludedInstruction(links[i.id], candidates));
   const targets = [...new Set(connected.flatMap(i => validTargets(effectiveLink(i.id), candidates).map(t => t.key)))];
   const options = comparisonCandidates(candidates, view, todayKey());
+  const hasPending = view.linkableInstructions.some(i => !excludedInstruction(links[i.id], candidates) &&
+    !validLink(effectiveLink(i.id), candidates));
+  // 일정표에서는 이미 끝난 자동 연결을 반복해 알리지 않는다. 방금 연결했다면 이동 버튼은 남긴다.
+  if (pendingOnly && !hasPending && !connectedHere) return null;
 
   // 안내문 한 장에 한 번 묻는다: 아직 고르지 않은 안내들이 가장 많이 가리키는 일정
   const waiting = view.linkableInstructions.filter(i => !excludedInstruction(links[i.id], candidates) &&
@@ -74,6 +79,7 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
       linkGuide(view.planId, null);
     }
     for (const id of ids) await chooseInstructionTargets(view.planId, id, candidates.filter(c => keys.includes(c.key)));
+    if (ids.length && keys.length) setConnectedHere(true);
     setSelecting(null);
   }
   const chosen = selected.filter(k => listed.some(c => c.key === k));
