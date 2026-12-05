@@ -32,7 +32,8 @@ export function stripListMarks(text: string): string {
 }
 
 // 줄 끝 낱말이 조사·어미로 끝나면 낱말이 끝난 것이다(‘금식이라도⏎복용’, ‘심장병 등⏎과거’).
-const WORD_END = /(?:[은는이가을를에도와과로고며면서요다등게지만]|하고|라도)$/;
+// ‘안내에 따라⏎함께’, ‘회복실을 거쳐⏎병실로’처럼 연결 어미로 끝난 줄도 다음 줄과 띄어 쓴다.
+const WORD_END = /(?:[은는이가을를에도와과로고며면서요다등게지만]|하고|라도|따라|거쳐|하여|위해|대해|통해|여서|아서|어서)$/;
 const FULL_LINE_MIN = 20;
 const FULL_LINE_RATIO = 0.8;
 

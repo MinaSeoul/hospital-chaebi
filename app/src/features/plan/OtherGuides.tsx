@@ -10,6 +10,8 @@ import { useGuideGroups } from './useGuideLayout';
 import { instructionPresentation } from './conditionText';
 import { InstructionContentReview } from './InstructionContentReview';
 import type { InstructionView } from './viewModel';
+import { cardBody, itemWhen, usableKeywords } from './cardBody';
+import { EmphasizedText } from './MustKeepBox';
 
 /**
  * 일정 저장 전에 보여 주는 ‘그 밖의 안내’. 체크나 확인 없이 읽기만 한다. 항목별 체크는 저장한 뒤 일정 화면에서 한다.
@@ -39,16 +41,28 @@ export function GuideCard({ title, sub, items, emphasize = false, planId }: { ti
           <View key={group.key} style={[styles.row, groupIndex > 0 && styles.line]}>
             <CategoryLabel mark={group} label={group.title}
               style={[styles.category, emphasize && group.items.some(({ item }) => item.important) && styles.important]} />
-            {group.items.map(({ item, mark }) => {
-              const presentation = instructionPresentation(item.text, item.condition);
+            {group.items.map((entry) => {
+              const { item, mark, part } = entry;
+              const presentation = instructionPresentation(part?.text ?? item.text, item.condition);
+              // 체크리스트와 같은 표시 규칙: 맨 앞 번호를 떼고, 때·날짜를 위 줄로 올리고, 문장마다 줄을 나눈다.
+              const card = cardBody(presentation.text);
+              const when = card.when ?? (part && part.index > 0 ? itemWhen(item.text) : null);
+              const keywords = usableKeywords(entry.keywords, presentation.text);
+              const first = !part || part.index === 0;
               return (
-                <View key={item.id} style={styles.entry}>
+                <View key={entry.key} style={styles.entry}>
                   {mark ? <EmojiMark mark={mark} size={20} /> : null}
                   <View style={styles.entryBody}>
-                    {planId && item.review.needsReview && item.review.kind === 'content' ? <Badge label={item.review.label ?? '내용 확인'} tone="caution" /> : null}
+                    {first && planId && item.review.needsReview && item.review.kind === 'content' ? <Badge label={item.review.label ?? '내용 확인'} tone="caution" /> : null}
+                    {when ? <Text style={[styles.when, entry.info && styles.info]}>
+                      {keywords && card.when && !entry.info ? <EmphasizedText text={when} strongStyle={styles.keyword} keywords={keywords} /> : when}
+                    </Text> : null}
                     {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
-                    <Text style={styles.text}>{presentation.text}</Text>
-                    {planId ? <InstructionContentReview planId={planId} item={item} /> : null}
+                    {/* 설명(할 일이 없는 문장)은 숨기지 않고 회색으로 한 단계 낮춘다. 로즈 키워드는 AI가 고른 것만 칠한다. */}
+                    <Text style={[styles.text, entry.info && styles.info]}>
+                      {keywords && !entry.info ? <EmphasizedText text={card.body} strongStyle={styles.keyword} keywords={keywords} /> : card.body}
+                    </Text>
+                    {first && planId ? <InstructionContentReview planId={planId} item={item} /> : null}
                   </View>
                 </View>
               );
@@ -64,10 +78,13 @@ const styles = StyleSheet.create({
   wrap: { gap: spacing.sm },
   card: { borderRadius: radius.card, backgroundColor: colors.card, overflow: 'hidden' },
   row: { gap: 4, padding: cardPadding },
-  entry: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs, marginTop: spacing.xs },
+  entry: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs, marginTop: spacing.sm },
   entryBody: { flex: 1, gap: 4 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   category: { fontSize: typo.small.fontSize, lineHeight: typo.small.lineHeight, fontWeight: '700', color: colors.primary },
   important: { color: colors.caution },
   text: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, color: colors.text },
+  when: { fontSize: typo.body.fontSize, lineHeight: typo.body.lineHeight, fontWeight: '800', color: colors.text },
+  keyword: { fontWeight: '800', color: colors.caution },
+  info: { color: colors.textSub, fontWeight: '400' },
 });

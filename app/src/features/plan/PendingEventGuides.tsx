@@ -43,7 +43,8 @@ export function PendingEventGuides({ view, eventId }: { view: PlanView; eventId:
         {groups.map((group, groupIndex) => (
           <View key={group.key} style={[styles.row, groupIndex > 0 && styles.line]}>
             <CategoryLabel mark={group} label={group.title} style={styles.category} />
-            {group.items.map(({ item, mark }) => {
+            {/* 연결은 안내 단위로 하므로 여기서는 자르지 않고 첫 조각 자리에 안내를 통째로 보여 준다. */}
+            {group.items.filter(({ part }) => !part || part.index === 0).map(({ item, mark }) => {
               const presentation = instructionPresentation(item.text, item.condition);
               return (
                 <View key={item.id} style={styles.entry}>

@@ -7,12 +7,12 @@ import { Icon } from '../../components/Icon';
 import { Button } from '../../components/Button';
 import { cardPadding, colors, radius, shadow, spacing, typo } from '../../theme';
 import { ConditionLine, WhenLine } from './ConditionLine';
-import { instructionPresentation, leadingWhen } from './conditionText';
+import { instructionPresentation } from './conditionText';
 import { EmphasizedText } from './MustKeepBox';
 import type { InstructionView } from './viewModel';
 import type { PlainGuide } from '../../api/plainGuides';
 import { SAME_AS_ORIGINAL } from '../../api/plainGuideCore';
-import { splitSentences, stripLeadingNumber, tidyText } from './tidyText';
+import { tidyText } from './tidyText';
 import { OriginalToggle, originalStyles, useOpenSet } from './OriginalToggle';
 import { isChecklistTask } from './instructionAttention';
 import { ReferenceInstructions } from './ReferenceInstructions';
@@ -21,16 +21,8 @@ import { GuideCard } from './OtherGuides';
 import { CategoryLabel, EmojiMark } from './CategoryLabel';
 import { useGuideGroups } from './useGuideLayout';
 import type { GuideEntry } from './guideGroups';
-
-/**
- * 카드 본문을 읽기 쉽게 나눈다. 글자는 바꾸지 않고 자리만 옮긴다.
- * 맨 앞 목록 번호는 떼고, 앞머리의 때·날짜는 카드 머리로 올리고, 문장마다 줄을 나눈다.
- */
-function cardBody(text: string): { when: string | null; body: string } {
-  const plain = stripLeadingNumber(text);
-  const head = leadingWhen(plain);
-  return { when: head?.when ?? null, body: splitSentences(head ? head.rest : plain).join('\n') };
-}
+import { cardBody, itemWhen, usableKeywords } from './cardBody';
+import { partDone, partToggles } from './partChecks';
 
 /** 준비 완료와 원문 내용 확인을 별도로 처리한다. */
 export function Checklist({
@@ -64,29 +56,53 @@ export function Checklist({
 
   const groups = useGuideGroups(checkable);
 
-  // 상자 안의 세부 안내 한 줄. 세부 안내마다 체크칸과 내용에 맞는 이모지를 둔다.
-  const renderItem = ({ item, mark, keywords: aiKeywords }: GuideEntry, groupTitle: string, first: boolean) => {
-    const checked = isDone(item.id);
-    const guide = plain?.get(item.id);
+  const easyText = (item: InstructionView) => {
     const contentReview = item.contentReview?.needsReview ?? (item.review.needsReview && item.review.kind === 'content');
-    const easy = contentReview ? null : guide?.plainText ?? null;
-    const presentation = instructionPresentation(easy ?? item.text, item.condition);
+    return contentReview ? null : plain?.get(item.id)?.plainText ?? null;
+  };
+  // 쉬운 말을 보여 주는 안내는 자르지 않고 첫 조각 자리에 통째로 보여 준다(쉬운 말은 원문 조각과 글자가 다르다).
+  const visible = (entry: GuideEntry) => !(entry.part && entry.part.index > 0 && easyText(entry.item));
+
+  // 상자 안의 한 줄. 할 일이면 체크칸, 설명이면 회색 글자. 묶음 이모지와 다른 이모지가 맞을 때만 이모지를 둔다.
+  const renderItem = (entry: GuideEntry, groupTitle: string, first: boolean) => {
+    const { item, mark } = entry;
+    const easy = easyText(item);
+    const part = easy ? null : entry.part;
+    const guide = plain?.get(item.id);
+    const presentation = instructionPresentation(easy ?? part?.text ?? item.text, item.condition);
     const shown = presentation.text;
     const card = cardBody(shown);
-    // AI가 고른 키워드가 보여 주는 문장에 있으면 그것만 칠하고, 없으면(쉬운 말 등) 기존 강조 규칙을 쓴다.
-    const squash = (t: string) => t.replace(/\s+/g, ' ');
-    const keywords = aiKeywords && aiKeywords.some((k) => squash(shown).includes(squash(k).trim())) ? aiKeywords : null;
+    // 자른 뒤 조각에는 원문 앞머리의 때·날짜를 그대로 붙여, 다른 상자로 옮겨져도 언제 할 일인지 보이게 한다.
+    const when = card.when ?? (part && part.index > 0 ? itemWhen(item.text) : null);
+    const keywords = usableKeywords(entry.keywords, shown);
+    const checked = part ? partDone(isDone, item.id, part.index) : isDone(item.id);
+    const toggle = () => (part ? partToggles(isDone, item.id, part.index, part.count) : [item.id]).forEach(onToggle);
     const open = original.isOpen(item.id);
     const confirm = grouped && item.group !== 'prepare';
     const badges = item.review.needsReview || checked;
+    const lineStyle = [styles.entry, !first && styles.entryLine];
+    if (entry.info) {
+      // 환자가 할 일이 없는 설명: 숨기지 않고, 체크칸 없이 한 단계 낮춰 보여 준다.
+      return (
+        <View key={entry.key} style={lineStyle}>
+          <View style={styles.row}>
+            {mark ? <EmojiMark mark={mark} size={22} /> : null}
+            <View style={styles.content}>
+              {when ? <Text style={styles.infoText}>{when}</Text> : null}
+              <Text style={styles.infoText}>{card.body}</Text>
+            </View>
+          </View>
+        </View>
+      );
+    }
     return (
-      <View key={item.id} style={[styles.entry, !first && styles.entryLine]}>
+      <View key={entry.key} style={lineStyle}>
         <Pressable
           accessibilityRole="checkbox"
           accessibilityState={{ checked }}
-          accessibilityLabel={`${groupTitle}${item.review.needsReview ? `, ${item.review.label ?? '내용 확인'}` : ''}, ${presentation.condition ? `해당하는 경우 ${presentation.condition}, ` : ''}${shown}`}
+          accessibilityLabel={`${groupTitle}${item.review.needsReview ? `, ${item.review.label ?? '내용 확인'}` : ''}, ${presentation.condition ? `해당하는 경우 ${presentation.condition}, ` : ''}${when && !shown.includes(when) ? `${when}, ` : ''}${shown}`}
           accessibilityHint={checked ? '누르면 확인을 취소해요' : confirm ? '누르면 읽고 확인했다고 표시해요' : '누르면 챙겼다고 표시해요'}
-          onPress={() => onToggle(item.id)}
+          onPress={toggle}
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         >
           <View style={[styles.box, checked && styles.boxOn]}>
@@ -101,20 +117,23 @@ export function Checklist({
                 {checked ? <Badge label={confirm ? '확인함' : '완료'} tone="success" /> : null}
               </View>
             ) : null}
-            {card.when ? <WhenLine>{checked ? card.when : <EmphasizedText text={card.when} strongStyle={styles.keyword} keywords={keywords} />}</WhenLine> : null}
+            {when ? <WhenLine>{checked ? when : <EmphasizedText text={when} strongStyle={styles.keyword} keywords={card.when ? keywords : null} />}</WhenLine> : null}
             {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
             <Text style={[styles.text, checked && styles.textDone]}>
               {checked ? card.body : <EmphasizedText text={card.body} strongStyle={styles.keyword} keywords={keywords} />}
             </Text>
           </View>
         </Pressable>
-        {easy ? <OriginalToggle open={open} onPress={() => original.toggle(item.id)} /> : null}
-        {easy && open ? <Text style={originalStyles.original}>{tidyText(item.text)}</Text> : null}
-        {guide && !easy && guide.reason !== SAME_AS_ORIGINAL ? <Text style={originalStyles.kept}>원문 그대로예요</Text> : null}
-        {item.review.needsReview && item.review.message ? <Text style={styles.review}>{item.review.message}</Text> : null}
-        {sourcePlanId ? <InstructionContentReview planId={sourcePlanId} item={item} /> : null}
-        {item.review.needsReview && onReview && (!sourcePlanId || item.linkReview?.needsReview)
-          ? <Button label={item.review.kind === 'link' ? '일정 선택하기' : '안내 내용 확인하기'} variant="outline" onPress={onReview} /> : null}
+        {/* 원문 보기·내용 확인은 안내 하나에 한 번만(첫 조각 자리에) 둔다. */}
+        {part && part.index > 0 ? null : <>
+          {easy ? <OriginalToggle open={open} onPress={() => original.toggle(item.id)} /> : null}
+          {easy && open ? <Text style={originalStyles.original}>{tidyText(item.text)}</Text> : null}
+          {guide && !easy && guide.reason !== SAME_AS_ORIGINAL ? <Text style={originalStyles.kept}>원문 그대로예요</Text> : null}
+          {item.review.needsReview && item.review.message ? <Text style={styles.review}>{item.review.message}</Text> : null}
+          {sourcePlanId ? <InstructionContentReview planId={sourcePlanId} item={item} /> : null}
+          {item.review.needsReview && onReview && (!sourcePlanId || item.linkReview?.needsReview)
+            ? <Button label={item.review.kind === 'link' ? '일정 선택하기' : '안내 내용 확인하기'} variant="outline" onPress={onReview} /> : null}
+        </>}
       </View>
     );
   };
@@ -130,14 +149,18 @@ export function Checklist({
           sub="터치해서 챙긴 항목을 체크해 보세요" />
       ) : null}
       {/* 같은 묶음(예: 접수·도착)의 안내는 제목 하나 아래 한 상자로 모은다. 묶음은 서버 AI가 정하고, 못 받으면 종류별로 묶는다. */}
-      {groups.map((group) => (
-        <View key={group.key} style={styles.item}>
-          <CategoryLabel mark={group} label={group.title}
-            style={[styles.category, !grouped && group.items.some(({ item }) => item.important) && styles.categoryImportant]} />
-          <View style={styles.divider} />
-          {group.items.map((entry, index) => renderItem(entry, group.title, index === 0))}
-        </View>
-      ))}
+      {groups.map((group) => {
+        const entries = group.items.filter(visible);
+        if (!entries.length) return null;
+        return (
+          <View key={group.key} style={styles.item}>
+            <CategoryLabel mark={group} label={group.title}
+              style={[styles.category, !grouped && entries.some(({ item }) => item.important) && styles.categoryImportant]} />
+            <View style={styles.divider} />
+            {entries.map((entry, index) => renderItem(entry, group.title, index === 0))}
+          </View>
+        );
+      })}
       {reference.length ? <GuideCard title="참고 안내" sub="알아 두면 좋은 안내예요. 따로 확인하지 않아도 돼요" items={reference} planId={sourcePlanId} /> : null}
     </View>
   );
@@ -164,4 +187,5 @@ const styles = StyleSheet.create({
   keyword: { fontWeight: '800', color: colors.caution },
   textDone: { color: colors.textSub },
   review: { ...typo.body, color: colors.textSub },
+  infoText: { ...typo.body, color: colors.textSub },
 });
