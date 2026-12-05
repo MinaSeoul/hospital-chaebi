@@ -35,7 +35,7 @@ export function PendingEventGuides({ view, eventId }: { view: PlanView; eventId:
   return (
     <View style={styles.wrap}>
       <SectionHeader title="연결할 준비 안내" right={`${pending.length}가지`}
-        sub={status === 'loading' ? '예정된 일정과 맞춰 보고 있어요' : '어느 검사 안내인지 정하지 못했어요. 이 일정에 필요한 안내만 연결해 주세요'} />
+        sub={status === 'loading' ? '병원 일정과 맞춰 보고 있어요' : '어느 검사 안내인지 정하지 못했어요. 이 일정에 필요한 안내만 연결해 주세요'} />
       <View style={styles.card}>
         {pending.map((item, index) => {
           const presentation = instructionPresentation(item.text, item.condition);

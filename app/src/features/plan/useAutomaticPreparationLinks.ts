@@ -6,7 +6,7 @@ import { todayKey } from '../schedule/dateUtils';
 import { useScheduleStore } from '../schedule/scheduleStore';
 import { useSchedules } from '../schedule/useSchedules';
 import { acceptLinkResult, usePreparationLinks } from './preparationLinkStore';
-import { eventCandidates, type LinkResult } from './preparationLinks';
+import { comparisonCandidates, eventCandidates, type LinkResult } from './preparationLinks';
 import type { PlanView } from './viewModel';
 
 const comparisons = new RetryCache<LinkResult>(snapshot => {
@@ -30,9 +30,9 @@ export function useAutomaticPreparationLinks(view: PlanView | null) {
   const excluded = view && schedules.selections[planId] ? view.events.filter(e =>
     !schedules.selections[planId].includes(e.id) || schedules.mergedEvents.some(m => m.planId === planId && m.eventId === e.id))
     .map(e => `d:${planId}:${e.id}`) : [];
-  const requestCandidates = candidates.filter(c => !c.date || c.date >= today || c.key.startsWith(`d:${planId}:`));
+  const requestCandidates = comparisonCandidates(candidates, view, today);
   const visibleCandidates = candidates.filter(c => !excluded.includes(c.key));
-  const snapshot = JSON.stringify({ policy: 'preparation-links-5', planId, candidates: requestCandidates, today, excluded,
+  const snapshot = JSON.stringify({ policy: 'preparation-links-6', planId, candidates: requestCandidates, today, excluded,
     instructions: view?.linkableInstructions.map(i => [i.id, i.text, i.condition, i.originalTargetKeys]) });
   const latest = useRef(snapshot);
   latest.current = snapshot;

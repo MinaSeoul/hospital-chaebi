@@ -72,6 +72,13 @@ export function candidateSnapshot(candidates: LinkCandidate[]) {
     .sort((a, b) => a[0].localeCompare(b[0])));
 }
 
+export function comparisonCandidates(candidates: LinkCandidate[], view: PlanView | null, today: string): LinkCandidate[] {
+  const aftercare = view?.linkableInstructions.some(item => item.category === 'care' ||
+    /(?:수술|시술|검사|마취|퇴원|귀가)\s*후|퇴원\s*(?:안내|주의|생활)|회복기/.test(
+      [item.text, item.condition, ...item.evidence.map(e => e.text)].filter(Boolean).join('\n')));
+  return candidates.filter(c => aftercare || !c.date || c.date >= today || c.key.startsWith(`d:${view?.planId}:`));
+}
+
 export function excludedInstruction(link: InstructionLink | undefined, candidates: LinkCandidate[]) {
   return link?.mode === 'automatic' && link.excludedFor === candidateSnapshot(candidates);
 }
@@ -129,7 +136,7 @@ export function withPreparationLinkReviews(view: PlanView, links: Record<string,
   const events = withInstructionReviewCounts(view.events.map(event => {
     const key = `d:${view.planId}:${event.id}`;
     const retained = event.instructions.filter(i => !excluded.has(i.id) &&
-      !(links[i.id]?.mode === 'manual' || validLink(links[i.id], candidates)));
+      !(links[i.id]?.mode === 'manual' || links[i.id]?.targets?.length === 0 || validLink(links[i.id], candidates)));
     const added = view.linkableInstructions.filter(i => links[i.id] &&
       validTargets(links[i.id], candidates).some(t => t.key === key)).map(clearLinkReview);
     const instructions = [...new Map([...retained, ...added].map(i => [i.id, i])).values()];
@@ -159,6 +166,8 @@ export function applyAutomaticLinks(current: Record<string, InstructionLink>, re
     if (decision.status === 'automatic' && targets.length && new Set(targets.map(t => t.key)).size === targets.length &&
       targets.every(t => candidates.some(c => c.key === t.key && c.revision === t.revision))) {
       next[id] = { targets, mode: 'automatic' };
+    } else if (decision.reason === 'aftercare_target_mismatch') {
+      next[id] = { targets: [], mode: 'automatic' };
     } else delete next[id];
   }
   return next;
@@ -176,7 +185,10 @@ export function linkReason(reason: string): string {
     excluded_target: '이 검사에는 적용하지 않는다는 안내가 있어요. 대상을 확인해 주세요.',
     unconfirmed_schedule: '어떤 진료나 검사인지 확인해 주세요.',
     hospital_unconfirmed: '어느 병원 안내인지 확인해 주세요.',
-    no_candidates: '연결할 예정 일정이 없어요. 예약을 먼저 추가해 주세요.',
+    no_candidates: '연결할 일정이 없어요. 해당 일정을 먼저 추가해 주세요.',
+    aftercare_required: '지난 일정에는 해당 검사·수술 후 안내를 연결할 수 있어요.',
+    unproven_aftercare: '어느 검사·수술 후 안내인지 확인해 주세요.',
+    aftercare_target_mismatch: '이 안내에 해당하는 검사·수술 일정을 골라 주세요.',
     comparison_limit: '비교할 일정이 많아요. 적용할 일정을 직접 골라 주세요.',
   };
   return messages[reason] ?? '어느 일정에 필요한 안내인지 골라 주세요.';

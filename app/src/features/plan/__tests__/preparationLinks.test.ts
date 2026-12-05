@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyAutomaticLinks, candidate, eventCandidates, excludedInstruction, linkTargets, pendingPreparationInstructions, validTargets, withoutTarget, validLink, withPreparationLinkReviews, type LinkResult } from '../preparationLinks';
+import { applyAutomaticLinks, candidate, comparisonCandidates, eventCandidates, excludedInstruction, linkTargets, pendingPreparationInstructions, validTargets, withoutTarget, validLink, withPreparationLinkReviews, type LinkResult } from '../preparationLinks';
 import type { PlanView } from '../viewModel';
 import { candidateReadiness } from '../candidateReadiness';
 import { changeChecklist, checklistDone, checklistKey } from '../../checklist/checklistScope';
@@ -65,6 +65,46 @@ test('an uncertain exam cannot be identified from its clear department alone', (
 function preparationView(): PlanView {
   return toPlanView(JSON.parse(readFileSync(resolve(process.cwd(), '../schema/examples/EX_PREPARATION_GUIDE_001_v1.json'), 'utf8')));
 }
+
+test('aftercare compares past operations; ordinary preparation keeps future candidates', () => {
+  const view = preparationView();
+  const past = candidate({ ...target, key: 'm:operation', title: '백내장 수술', exam_name: '백내장 수술', date: '2026-12-01' });
+  assert.deepEqual(comparisonCandidates([past, target], view, '2026-12-05'), [target]);
+  view.linkableInstructions[0].category = 'care';
+  assert.deepEqual(comparisonCandidates([past, target], view, '2026-12-05'), [past, target]);
+  view.linkableInstructions[0].category = 'caution';
+  view.linkableInstructions[0].evidence[0].text = '백내장 수술 후 안내';
+  assert.deepEqual(comparisonCandidates([past, target], view, '2026-12-05'), [past, target]);
+});
+
+test('past operation link remains valid and removes only the linking request', () => {
+  const view = preparationView();
+  const past = candidate({ ...target, key: 'm:operation', date: '2026-12-01' });
+  const response: LinkResult = { ...result, plan_id: view.planId, decisions: [{ ...result.decisions[0],
+    instruction_id: view.linkableInstructions[0].id, target_key: past.key, target_revision: past.revision }] };
+  const links = applyAutomaticLinks({}, response, [past, target]);
+  const resolved = withPreparationLinkReviews(view, links, [past, target]);
+  assert.ok(validLink(links[view.linkableInstructions[0].id], [past, target]));
+  assert.equal(resolved.linkableInstructions[0].linkReview?.needsReview, false);
+  assert.equal(resolved.linkableInstructions[0].text, view.linkableInstructions[0].text);
+  assert.ok(!pendingPreparationInstructions(resolved, links, [past, target]).some(i => i.id === view.linkableInstructions[0].id));
+});
+
+test('a rejected postoperative outpatient link cannot reappear from the original AI link', () => {
+  const plan = JSON.parse(readFileSync(resolve(process.cwd(), '../schema/examples/EX_NORMAL_001_v1_final_evidence_review.json'), 'utf8'));
+  const initial = toPlanView(plan);
+  const event = initial.events.find(e => e.instructions.length)!;
+  const item = event.instructions[0];
+  const targets = eventCandidates(initial);
+  const rejected: LinkResult = { ...result, plan_id: initial.planId, decisions: [{ ...result.decisions[0],
+    instruction_id: item.id, status: 'confirm', reason: 'aftercare_target_mismatch', target_key: null, target_revision: null }] };
+  const links = applyAutomaticLinks({}, rejected, targets);
+  const resolved = withPreparationLinkReviews(initial, links, targets);
+  assert.ok(!resolved.events.find(e => e.id === event.id)!.instructions.some(i => i.id === item.id));
+  assert.ok(pendingPreparationInstructions(resolved, links, targets).some(i => i.id === item.id));
+  const manual = { [item.id]: { targets: [{ key: targets[0].key, revision: targets[0].revision }], mode: 'manual' as const } };
+  assert.deepEqual(applyAutomaticLinks(manual, rejected, targets), manual);
+});
 
 test('hospital reference guidance stays visible while undated appointments receive shared preparation and care', () => {
   const plan = JSON.parse(readFileSync(resolve(process.cwd(), '../schema/examples/EX_PREPARATION_GUIDE_001_v1.json'), 'utf8'));
