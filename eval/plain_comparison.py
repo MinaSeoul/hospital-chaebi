@@ -9,7 +9,7 @@ import subprocess
 
 from server.services import plain_guide as plain
 
-VERSION = 'plain-model-comparison-v1.1'
+VERSION = 'plain-model-comparison-v1.2'
 
 
 def digest(value):
