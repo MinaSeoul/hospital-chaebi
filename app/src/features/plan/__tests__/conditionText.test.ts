@@ -8,7 +8,7 @@ test('condition labels drop trailing particles but keep the target', () => {
   assert.equal(conditionLabel('천식이 있으신 분은'), '천식이 있으신 분');
   assert.equal(conditionLabel('항응고제를 드시는 분께서는'), '항응고제를 드시는 분');
   assert.equal(conditionLabel('인슐린을 맞는 경우에는'), '인슐린을 맞는 경우');
-  assert.equal(conditionLabel('■ 조영제\n부작용이 있었던 분'), '조영제부작용이 있었던 분');
+  assert.equal(conditionLabel('■ 조영제\n부작용이 있었던 분'), '조영제 부작용이 있었던 분');
 });
 
 test('a condition label never becomes empty', () => {

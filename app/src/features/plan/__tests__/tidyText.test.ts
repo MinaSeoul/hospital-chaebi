@@ -2,8 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { stripListMarks, tidyText } from '../tidyText';
 
-test('line breaks inside a Korean word are joined', () => {
-  assert.equal(tidyText('심한 부작\n용이 유발될 수 있으며'), '심한 부작용이 유발될 수 있으며');
+test('글 상자 폭을 채운 줄 끝에서 잘린 낱말은 붙인다', () => {
+  assert.equal(tidyText('조영제 주사 후 드물게 두드러기나 호흡곤란 같은 심한 부작\n용이 유발될 수 있으며'),
+    '조영제 주사 후 드물게 두드러기나 호흡곤란 같은 심한 부작용이 유발될 수 있으며');
+  assert.equal(tidyText('부작용에 대한 준비가 갖추어져 있어 두려워 하실 필요는 전혀 없으며 만약의 경\n우를 대비하여'),
+    '부작용에 대한 준비가 갖추어져 있어 두려워 하실 필요는 전혀 없으며 만약의 경우를 대비하여');
+});
+
+test('제목·목록처럼 짧은 줄과 조사·어미로 끝난 줄 뒤의 한글은 한 칸 띄운다', () => {
+  assert.equal(tidyText('보호자 출입기준\n병동 환자 면회 전면 금지'), '보호자 출입기준 병동 환자 면회 전면 금지');
+  assert.equal(tidyText('당일 ( 11:30 )시 부터 금식\n소량의 물은 섭취하셔도 됩니다.'), '당일 ( 11:30 )시 부터 금식 소량의 물은 섭취하셔도 됩니다.');
+  assert.equal(tidyText('메트폴민 성분 포함 당뇨약\n총 5일 복용 중단'), '메트폴민 성분 포함 당뇨약 총 5일 복용 중단');
+  assert.equal(tidyText('혈압약, 심장약, 천식약, 간질약은 수술 당일 금식이라도\n복용 하세요.'), '혈압약, 심장약, 천식약, 간질약은 수술 당일 금식이라도 복용 하세요.');
+  assert.equal(tidyText('조영제에 의한 부작용이 있을 수 있습니다. 특히 알레르기, 천식환자, 심장병 등\n과거 약품 부작용의 경험이 있는 분'),
+    '조영제에 의한 부작용이 있을 수 있습니다. 특히 알레르기, 천식환자, 심장병 등 과거 약품 부작용의 경험이 있는 분');
 });
 
 test('other line breaks become a space', () => {

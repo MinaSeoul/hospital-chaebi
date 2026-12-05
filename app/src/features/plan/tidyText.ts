@@ -31,11 +31,35 @@ export function stripListMarks(text: string): string {
     .trim();
 }
 
+// 줄 끝 낱말이 조사·어미로 끝나면 낱말이 끝난 것이다(‘금식이라도⏎복용’, ‘심장병 등⏎과거’).
+const WORD_END = /(?:[은는이가을를에도와과로고며면서요다등게지만]|하고|라도)$/;
+const FULL_LINE_MIN = 20;
+const FULL_LINE_RATIO = 0.8;
+
+/**
+ * 한글과 한글 사이 줄바꿈은 낱말이 줄 끝에서 잘린 것이 분명할 때만 붙이고, 나머지는 한 칸 띄운다.
+ * 잘렸다고 보는 경우: 앞 줄이 글 상자 폭을 채웠고(가장 긴 줄의 80% 이상, 20자 이상) 조사·어미로 끝나지 않을 때.
+ * 짧은 줄은 제목·목록 항목이라 다음 줄과 다른 낱말이다(‘보호자 출입기준⏎병동’, ‘금식⏎소량의 물은’).
+ * 잘못 띄운 ‘경 우’는 읽을 수 있지만 잘못 붙인 ‘출입기준병동’은 뜻이 흐려지므로, 애매하면 띄운다.
+ */
+function joinKoreanLines(text: string): string {
+  const lines = text.split('\n');
+  if (lines.length < 2) return text;
+  const longest = Math.max(...lines.map(line => line.trim().length));
+  const full = Math.max(FULL_LINE_MIN, longest * FULL_LINE_RATIO);
+  return lines.reduce((out, line, i) => {
+    if (i === 0) return line;
+    const prev = lines[i - 1].trim();
+    const broken = /[가-힣]$/.test(prev) && /^\s*[가-힣]/.test(line)
+      && prev.length >= full && !WORD_END.test(prev);
+    return broken ? out.replace(/\s+$/, '') + line.trimStart() : `${out}\n${line}`;
+  }, '');
+}
+
 export function tidyText(text: string): string {
-  return text
+  return joinKoreanLines(text
     .replace(LEADING_MARKS, '')
-    .replace(MARK_AFTER_BREAK, ' ')
-    .replace(/([가-힣])\s*\n\s*([가-힣])/g, '$1$2')
+    .replace(MARK_AFTER_BREAK, ' '))
     .replace(/\s*\n\s*/g, ' ')
     .replace(DECORATIONS, ' ')
     .replace(LEADING_STARS, '$1')
