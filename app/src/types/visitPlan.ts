@@ -126,6 +126,8 @@ export interface DocumentInfo {
   doc_type: Loose<'exam_appointment' | 'admission_notice'>;
   source_type: Loose<'paper_photo'>;
   hospital: string | null;
+  /** AI가 안내문 전체 맥락으로 정한 짧은 제목(예: ‘갑상선 수술 후 주의사항’). 예전 결과에는 없다. */
+  title?: string | null;
   pages: DocumentPage[];
   completeness: Loose<'partial_crop'>;
   group_id: string | null;

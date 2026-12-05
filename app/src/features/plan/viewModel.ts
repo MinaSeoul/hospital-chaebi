@@ -145,6 +145,8 @@ export interface ContactView {
 export interface PlanView {
   planId: string;
   hospital: string | null;
+  /** 안내문 제목. 없으면 null */
+  title?: string | null;
   events: EventView[];
   /** 특정 일정에 연결하지 않은 준비·공통·생활 안내 */
   unlinkedInstructions: InstructionView[];
@@ -539,6 +541,7 @@ export function toPlanView(source: VisitPlan, edits?: DateEdits, contactEdits?: 
   return {
     planId: plan.document_id,
     hospital: plan.document.hospital,
+    title: plan.document.title ?? null,
     events,
     unlinkedInstructions,
     linkableInstructions,
