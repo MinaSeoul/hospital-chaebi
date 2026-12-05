@@ -1,4 +1,5 @@
 import { formatTime, type ContactView, type EventView } from '../plan/viewModel';
+import { stripListMarks } from '../plan/tidyText';
 import { manualLocation, type ManualSchedule } from '../schedule/manualSchedule';
 
 /**
@@ -40,7 +41,7 @@ export function draftFromEvent(
   const notes: string[] = ['병원채비에서 넣은 일정이에요.'];
   if (event.instructions.length > 0) {
     notes.push('', '[준비사항]');
-    for (const i of event.instructions) notes.push(`- ${i.categoryLabel}: ${i.text}`);
+    for (const i of event.instructions) notes.push(`- ${i.categoryLabel}: ${stripListMarks(i.text)}`);
   }
   const phone = contacts.find((c) => c.value);
   if (phone) notes.push('', `[문의] ${phone.label} ${phone.value}`);

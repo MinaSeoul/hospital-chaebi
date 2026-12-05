@@ -1,4 +1,4 @@
-import { tidyText } from './tidyText';
+import { stripListMarks, tidyText } from './tidyText';
 
 const TRAILING_PUNCT = /[\s,.:·]+$/;
 
@@ -30,9 +30,12 @@ export function withoutLeadingCondition(text: string, condition: string | null |
 // ‘…가입자로’, ‘…하고’처럼 문장이 이어지다 잘린 조각은 조건이 아니라 본문의 앞부분이라 칩으로 따로 떼지 않는다.
 const DANGLING_END = /(?:으?로|이?며|하고|이고|해서|하여|이라|인데|지만|거나)$/;
 
+// 줄바꿈을 공백으로 바꾸기 전에 각 줄 앞의 목록 기호를 먼저 뺀다. 순서가 바뀌면 둘째 줄의 기호가 문장 가운데에 남는다.
+const oneLine = (s: string) => stripListMarks(s).replace(/\n+/g, ' ');
+
 export function instructionPresentation(text: string, condition: string | null | undefined) {
-  if (!condition || DANGLING_END.test(base(condition.replace(/\n+/g, ' ')))) return { text: tidyText(text), condition: null };
-  const clean = tidyText(text.replace(/\n+/g, ' ')), label = base(condition.replace(/\n+/g, ' '));
+  if (!condition || DANGLING_END.test(base(oneLine(condition)))) return { text: tidyText(text), condition: null };
+  const clean = tidyText(oneLine(text)), label = base(oneLine(condition));
   const stripped = withoutLeadingCondition(clean, label);
   if (stripped !== clean) return { text: stripped, condition: label };
   // 본문에 흩어진 조건·시각을 칩으로 다시 나열하지 않는다. 원문은 그대로 남긴다.
