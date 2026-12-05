@@ -21,7 +21,7 @@ import { GuideCard } from './OtherGuides';
 import { CategoryLabel, EmojiMark } from './CategoryLabel';
 import { useGuideGroups } from './useGuideLayout';
 import type { GuideEntry } from './guideGroups';
-import { cardBody, itemWhen, usableKeywords } from './cardBody';
+import { cardBody, itemWhen, usableKeywords, whenRuns } from './cardBody';
 import { checkEntries, entryDone, partToggles } from './partChecks';
 
 /** 준비 완료와 원문 내용 확인을 별도로 처리한다. */
@@ -65,24 +65,32 @@ export function Checklist({
   const checks = checkEntries(groups).filter(visible);
   const done = checks.filter((e) => entryDone(isDone, e)).length;
 
-  // 상자 안의 한 줄. 할 일이면 체크칸, 설명이면 회색 글자. 묶음 이모지와 다른 이모지가 맞을 때만 이모지를 둔다.
-  const renderItem = (entry: GuideEntry, groupTitle: string, first: boolean) => {
-    const { item, mark } = entry;
+  // 한 줄에 보여 줄 글. 쉬운 말이 있으면 자르지 않은 쉬운 말, 아니면 원문 조각.
+  const lineOf = (entry: GuideEntry) => {
+    const { item } = entry;
     const easy = easyText(item);
     const part = easy ? null : entry.part;
-    const guide = plain?.get(item.id);
     const presentation = instructionPresentation(easy ?? part?.text ?? item.text, item.condition);
-    const shown = presentation.text;
-    const card = cardBody(shown);
+    const card = cardBody(presentation.text);
     // 자른 뒤 조각에는 원문 앞머리의 때·날짜를 그대로 붙여, 다른 상자로 옮겨져도 언제 할 일인지 보이게 한다.
     const when = card.when ?? (part && part.index > 0 ? itemWhen(item.text) : null);
+    return { easy, part, presentation, card, when };
+  };
+
+  // 상자 안의 한 줄. 준비물이면 체크칸, 아니면 글머리 기호. 설명은 회색 글자. 묶음 이모지와 다른 이모지가 맞을 때만 이모지를 둔다.
+  // 때·날짜 줄은 같은 때끼리 묶어 위에 한 번만 쓰므로 여기서는 그리지 않는다.
+  const renderItem = (entry: GuideEntry, groupTitle: string) => {
+    const { item, mark } = entry;
+    const { easy, part, presentation, card, when } = lineOf(entry);
+    const guide = plain?.get(item.id);
+    const shown = presentation.text;
     const keywords = usableKeywords(entry.keywords, shown);
     const checkable = entry.bring && !entry.info;
     const checked = checkable && entryDone(isDone, { ...entry, part });
     const toggle = () => (part ? partToggles(isDone, item.id, part.index, part.count) : [item.id]).forEach(onToggle);
     const open = original.isOpen(item.id);
     const badges = item.review.needsReview || checked;
-    const lineStyle = [styles.entry, !first && styles.entryLine];
+    const lineStyle = styles.entry;
     const a11y = `${groupTitle}${item.review.needsReview ? `, ${item.review.label ?? '내용 확인'}` : ''}, ${presentation.condition ? `해당하는 경우 ${presentation.condition}, ` : ''}${when && !shown.includes(when) ? `${when}, ` : ''}${shown}`;
     const content = (
       <>
@@ -90,7 +98,7 @@ export function Checklist({
           <View style={[styles.box, checked && styles.boxOn]}>
             <Icon name="check" size={24} color={checked ? colors.primary : colors.border} />
           </View>
-        ) : null}
+        ) : <Text style={styles.bullet} importantForAccessibility="no">•</Text>}
         {mark ? <EmojiMark mark={mark} size={22} /> : null}
         <View style={styles.content}>
           {badges ? (
@@ -100,7 +108,6 @@ export function Checklist({
               {checked ? <Badge label="완료" tone="success" /> : null}
             </View>
           ) : null}
-          {when ? <WhenLine>{checked ? when : <EmphasizedText text={when} strongStyle={styles.keyword} keywords={card.when ? keywords : null} />}</WhenLine> : null}
           {presentation.condition ? <ConditionLine condition={presentation.condition} /> : null}
           <Text style={[styles.text, checked && styles.textDone]}>
             {checked ? card.body : <EmphasizedText text={card.body} strongStyle={styles.keyword} keywords={keywords} />}
@@ -113,9 +120,9 @@ export function Checklist({
       return (
         <View key={entry.key} style={lineStyle}>
           <View style={styles.row}>
+            <Text style={[styles.bullet, styles.infoText]} importantForAccessibility="no">•</Text>
             {mark ? <EmojiMark mark={mark} size={22} /> : null}
             <View style={styles.content}>
-              {when ? <Text style={styles.infoText}>{when}</Text> : null}
               <Text style={styles.infoText}>{card.body}</Text>
             </View>
           </View>
@@ -169,7 +176,20 @@ export function Checklist({
             <CategoryLabel mark={group} label={group.title}
               style={[styles.category, !grouped && entries.some(({ item }) => item.important) && styles.categoryImportant]} />
             <View style={styles.divider} />
-            {entries.map((entry, index) => renderItem(entry, group.title, index === 0))}
+            {/* 때·날짜가 같은 안내(‘수술 전날’ 두 줄)는 때 줄을 한 번만 쓰고 그 아래에 글머리 기호로 나열한다. */}
+            {whenRuns(entries, (e) => lineOf(e).when).map((run, runIndex) => {
+              const keywords = run.when ? run.entries.flatMap((e) => e.keywords ?? []) : [];
+              const allInfo = run.entries.every((e) => e.info);
+              return (
+                <View key={run.entries[0].key} style={[styles.run, runIndex > 0 && styles.entryLine]}>
+                  {run.when ? (
+                    <WhenLine>{allInfo ? <Text style={styles.infoText}>{run.when}</Text>
+                      : <EmphasizedText text={run.when} strongStyle={styles.keyword} keywords={usableKeywords(keywords, run.when)} />}</WhenLine>
+                  ) : null}
+                  {run.entries.map((entry) => renderItem(entry, group.title))}
+                </View>
+              );
+            })}
           </View>
         );
       })}
@@ -188,7 +208,9 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.85 },
   box: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: colors.successBg },
+  run: { gap: spacing.sm },
   entry: { gap: spacing.sm },
+  bullet: { ...typo.body, width: 16, textAlign: 'center', fontWeight: '800', color: colors.text },
   entryLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
   content: { flex: 1, gap: spacing.xs },

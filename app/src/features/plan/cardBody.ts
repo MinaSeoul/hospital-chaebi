@@ -24,3 +24,22 @@ export function usableKeywords(keywords: readonly string[] | null, shown: string
   const squash = (t: string) => t.replace(/\s+/g, ' ');
   return keywords && keywords.some((k) => squash(shown).includes(squash(k).trim())) ? keywords : null;
 }
+
+/** 한 상자 안에서 때·날짜 줄이 같은 줄 묶음. 때 줄은 묶음 위에 한 번만 쓰고, 안내는 그 아래 글머리 기호로 나열한다. */
+export interface WhenRun<T> {
+  when: string | null;
+  entries: T[];
+}
+
+/** 이어지는 줄 중 때·날짜가 같은 것(띄어쓰기 차이는 같게 본다)을 하나로 모은다. 순서는 바꾸지 않는다. */
+export function whenRuns<T>(entries: readonly T[], whenOf: (entry: T) => string | null): WhenRun<T>[] {
+  const same = (a: string | null, b: string | null) => (a ?? '').replace(/\s+/g, '') === (b ?? '').replace(/\s+/g, '');
+  const runs: WhenRun<T>[] = [];
+  for (const entry of entries) {
+    const when = whenOf(entry);
+    const last = runs[runs.length - 1];
+    if (last && when && same(last.when, when)) last.entries.push(entry);
+    else runs.push({ when, entries: [entry] });
+  }
+  return runs;
+}
