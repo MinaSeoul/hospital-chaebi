@@ -68,7 +68,10 @@ test('수납·운영시간·생활 안내는 일정 선택을 강요하지 않�
     status: index ? 'needs_review' : 'extracted',
   }));
   const view = toPlanView(plan);
-  assert.equal(view.linkableInstructions.length, 0);
+  assert.equal(view.linkableInstructions.length, 1);
+  assert.equal(view.linkableInstructions[0].id, plan.instructions[1].instruction_id);
+  assert.equal(view.unlinkedInstructions[0].group, 'know');
+  assert.ok(view.linkableInstructions.every(i => i.review.kind !== 'link'));
   assert.equal(view.unlinkedInstructions.length, 2);
   assert.equal(view.unlinkedInstructions[1].review.kind, 'content');
 });
@@ -81,6 +84,28 @@ test('원문에 명시된 복수 일정 연결을 보존하며 다른 일정에 
   const view = toPlanView(plan);
   assert.deepEqual(view.events.map(e => e.instructions.length), [1, 1, 0]);
   assert.deepEqual(view.linkableInstructions[0].originalTargetKeys, [`d:${plan.document_id}:a`, `d:${plan.document_id}:b`]);
+});
+
+test('참고 안내는 일정 선택 개수에서 제외하고 실제 내용 확인과 원문은 유지한다', () => {
+  const plan = guide();
+  plan.instructions = [{ ...plan.instructions[0], category: 'other', text: '접수창구 평일 08:30~17:30',
+    condition: null, timing: null, applies_to: null, needs_review: true, status: 'needs_review',
+    review_reason: 'unclear_event_link', review_details: { content: null, linking: 'unclear_event_link' } }];
+  const before = structuredClone(plan);
+  const view = toPlanView(plan);
+  assert.equal(view.linkableInstructions.length, 0);
+  assert.equal(view.unlinkedInstructions[0].group, 'know');
+  assert.equal(view.unlinkedInstructions[0].review.needsReview, false);
+  assert.equal(view.reviewCount, 0);
+  assert.deepEqual(plan, before);
+
+  plan.instructions[0].review_details = { content: 'illegible', linking: 'unclear_event_link' };
+  plan.instructions[0].review_reason = 'illegible';
+  const unreadable = toPlanView(plan);
+  assert.equal(unreadable.reviewCount, 1);
+  assert.equal(unreadable.unlinkedInstructions[0].review.kind, 'content');
+  assert.equal(unreadable.unlinkedInstructions[0].linkReview?.needsReview, false);
+  assert.equal(unreadable.unlinkedInstructions[0].text, plan.instructions[0].text);
 });
 
 test('연결이 불명확한 후보는 확정 준비사항으로 표시하지 않는다', () => {

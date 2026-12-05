@@ -96,7 +96,8 @@ def validate_hospital_merge(results: list[VisionResult]) -> None:
         result = resolve_readings(result)
         raw = result.output.get('hospital') or {}
         checker = _Checker(result.evidence, result.output.get('mark_roles'),
-                           selections=result.output.get('selections'), image_pages=result.image_pages)
+                           selections=result.output.get('selections'), image_pages=result.image_pages,
+                           source_confirmations=result.reading_check.get('source_confirmations', []))
         checked = _check_field(checker, raw, 'hospital')
         key = None
         if checked and checked[0] and not checked[1]['needs_review']:
@@ -139,7 +140,8 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
     for index, result in enumerate(results):
         checker = _Checker(result.evidence, result.output.get('mark_roles'),
                            selections=result.output.get('selections'), image_pages=result.image_pages,
-                           document_id=result.document_id, diagnostics=diagnostics)
+                           document_id=result.document_id, diagnostics=diagnostics,
+                           source_confirmations=result.reading_check.get('source_confirmations', []))
         out = result.output
         if diagnostics is not None:
             for resolution in result.reading_check.get('resolved_sources', []):

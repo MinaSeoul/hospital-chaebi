@@ -16,9 +16,15 @@ CACHE_MAX_ITEMS = 500
 
 _NUMBER = re.compile(r'\d+(?:[.:]\d+)?')
 _SPACES = re.compile(r'\s+')
-_LIST_MARK = re.compile(r'^[\s■□●○◆◇▶▷►★☆※•·*\-]*(?:\d{1,2}[.)](?!\d))?\s*')
+# 앱 tidyText.ts의 MARKS와 같은 기호를 쓴다.
+_LIST_MARK = re.compile(r'^[\s■□●○◆◇▶▷►★☆※•·✓✔√☞⊙←→➔↳*\-]*(?:\d{1,2}[.)](?!\d))?\s*')
+# 줄 맨 앞이 아닌 곳의 목록 번호. "소변을 보신 후 2) 이 종이를", "1)1시간 일찍"처럼 원문 중간에 있거나
+# 줄마다 붙은 번호는 쉬운 말에서 빠지는 것이 정상이므로 숫자 비교에서 뺀다. "(30일)"처럼 괄호 안의 숫자는 남긴다.
+_LIST_NUMBER = re.compile(r'(?:^|(?<=\s))\d{1,2}\)|^[ \t]*\d{1,2}\.(?!\d)', re.MULTILINE)
+_PARENS = re.compile(r'[()]')
+# "복용하지 마시고, 메트포르민 성분 약은"처럼 '고' 뒤 쉼표가 있어도 앞뒤를 다른 절로 본다.
+_CLAUSE_COMMA = re.compile(r'(?<=[가-힣]고),(?=\s)')
 _NEGATIONS = ('않', '마세요', '마십시오', '말고', '말아', '금지', '금식', '불가', '없', '제외', '중단', '못', '멈추', '끊', '삼가', '안 ')
-_EXCEPTIONS = ('단,', '단 ', '다만', '예외', '제외', '빼고')
 _NEGATION = re.compile(r'지\s*(?:마|말)|안\s*(?:되|돼|됩)|안 |않|마세요|마십시오|말고|말아|금지|금식|불가|없|제외|빼고'
                        r'|중단|못|멈추|끊|삼가')
 _EXCEPTION = re.compile(r'(?<![가-힣])단\s*,|(?<![가-힣])단\s|다만|예외|제외|빼고')
@@ -69,8 +75,8 @@ SYSTEM_PROMPT = """너는 병원 준비 안내문을 고령 환자가 이해하�
 4. 금지·부정 표현(하지 마세요, 드시면 안 됩니다 등)은 뜻이 바뀌지 않게 분명히 남긴다.
 5. 조건(condition)이 주어지면 그 조건 문구를 바꾸지 않고 문장 앞에 그대로 쓴다.
 6. "단", "다만", "제외", "예외" 같은 예외 표현은 빠뜨리지 않는다.
-7. 어려운 한자어·의학 용어는 쉬운 말로 바꾸되, 약 이름·검사 이름과 영어로 적힌 말(CT, Metformin 등)은 그대로 둔다. protected_terms에 있는 말은 글자 그대로 쓴다.
-8. 존댓말(~하세요, ~해 주세요)로 짧게 쓴다. 한 항목은 1~3문장. 문장 앞 목록 번호(1., 2.)와 기호(■, ★, •)는 쓰지 않는다.
+7. 일반인이 뜻을 알기 어려운 의학 전문용어(예: 부종, 과민성, 항응고제)만 쉬운 말로 바꾸거나 괄호로 짧게 풀이한다. 금식·복용·채혈·수납·접수·내원·지참처럼 병원에서 흔히 쓰는 말은 풀어 쓰지 않고 그대로 둔다. 약 이름·검사 이름·수술 이름과 영어로 적힌 말(CT, Metformin 등)은 그대로 둔다. protected_terms에 있는 말은 글자 그대로 쓴다.
+8. 존댓말(~하세요, ~해 주세요)로 짧게 쓴다. 원문보다 길게 늘이지 않는다. 바꿀 전문용어가 없으면 딱딱한 어미(~하십시오, ~바랍니다)만 다듬는다. 한 항목은 1~3문장. 문장 앞 목록 번호(1., 2.)와 기호(■, ★, •)는 쓰지 않는다.
 9. 원문이 잘려 있거나 뜻을 알 수 없으면 plain_text를 null로 둔다.
 10. 숫자와 단위는 원문 그대로 쓴다. 48시간을 이틀로, 30분을 반 시간으로 바꾸지 않는다.
 11. 약 이름과 검사 이름은 원문 표기 그대로 쓴다. 메트폴민을 메트포민으로 고치지 않는다. 쉬운 풀이가 필요하면 이름을 남기고 괄호 안에 덧붙인다. 예: 혈당 강하제(혈당을 낮추는 약)
@@ -81,8 +87,8 @@ SYSTEM_PROMPT = """너는 병원 준비 안내문을 고령 환자가 이해하�
 
 예시
 입력: {"text": "당뇨환자의 경우 혈당 강하제를 복용하지 마십시오. 단, 다른 약은 소량의 물과 함께 드십시오.", "condition": "당뇨환자의 경우"}
-출력: "당뇨환자의 경우 혈당을 낮추는 약은 드시지 마세요. 단, 다른 약은 물을 조금만 마시면서 드세요."
-(condition "당뇨환자의 경우"를 글자 하나 바꾸지 않고 맨 앞에 그대로 썼다.)"""
+출력: "당뇨환자의 경우 혈당 강하제(혈당을 낮추는 약)는 복용하지 마세요. 단, 다른 약은 소량의 물과 함께 드세요."
+(condition "당뇨환자의 경우"를 글자 하나 바꾸지 않고 맨 앞에 그대로 썼다. 전문용어인 혈당 강하제만 괄호로 풀이하고, 흔히 쓰는 복용은 그대로 두었다.)"""
 
 OUTPUT_SCHEMA = {
     'type': 'object',
@@ -201,11 +207,17 @@ def _exception_polarity(text: str) -> list[bool]:
 def validate(item: GuideItem, plain: str | None) -> str | None:
     if not plain or not plain.strip():
         return 'empty'
-    source = _SPACES.sub(' ', f'{_LIST_MARK.sub("", item.text)} {item.condition or ""}')
+    # 조건은 본문에서 뽑은 문구인 경우가 많다. 본문에 이미 있는 조건 줄을 다시 붙이면 숫자가 두 번 세어진다.
+    condition_lines = [line for line in (item.condition or '').splitlines() if line.strip()]
+    extra = ' '.join(line for line in condition_lines if _norm(line) not in _norm(item.text))
+    text = _LIST_MARK.sub('', item.text)
+    source = _SPACES.sub(' ', f'{text} {extra}')
+    numbered_source = _SPACES.sub(' ', f'{_LIST_NUMBER.sub(" ", text)} {extra}')
     plain = _SPACES.sub(' ', plain)
     if len(plain) > max(3 * len(source), 120):
         return 'too_long'
-    if item.condition and _norm(item.condition) not in _norm(plain):
+    # 조건이 여러 줄로 떨어져 있으면 줄마다 글자 그대로 남았는지 본다.
+    if any(_norm(line) not in _norm(plain) for line in condition_lines):
         return 'condition_missing'
     if any(_norm(term).casefold() not in _norm(plain).casefold() for term in item.protected_terms if term.strip()):
         return 'term_missing'
@@ -213,11 +225,12 @@ def validate(item: GuideItem, plain: str | None) -> str | None:
         return 'term_missing'
     if _terms(plain) - _terms(source):
         return 'term_added'
-    if _numbers(_LIST_MARK.sub('', plain)) != _numbers(source):
+    if _numbers(_LIST_NUMBER.sub(' ', _LIST_MARK.sub('', plain))) != _numbers(numbered_source):
         return 'numbers_changed'
     if any(word in source for word in _NEGATIONS) and not any(word in plain for word in _NEGATIONS):
         return 'negation_missing'
-    if any(word in source for word in _EXCEPTIONS) and not any(word in plain for word in _EXCEPTIONS):
+    # '중단 하십시오'의 '단 '처럼 낱말 가운데의 '단'은 예외 표현이 아니다.
+    if _EXCEPTION.search(source) and not _EXCEPTION.search(plain):
         return 'exception_missing'
     if any(word in source and word not in plain for word in _PERIODS):
         return 'timing_changed'
@@ -225,13 +238,15 @@ def validate(item: GuideItem, plain: str | None) -> str | None:
         return 'content_added'
     if _intake_terms(source) - _intake_terms(plain):
         return 'content_missing'
-    if _amounts(_LIST_MARK.sub('', plain)) != _amounts(source):
+    # "( 11:30 )시"와 "11:30시"처럼 괄호만 다른 숫자·단위는 같게 본다.
+    if _amounts(_PARENS.sub(' ', _LIST_MARK.sub('', plain))) != _amounts(_PARENS.sub(' ', source)):
         return 'unit_changed'
     if _medicines(source) - _medicines(plain):
         return 'medicine_missing'
     if _medicines(plain) - _medicines(source):
         return 'medicine_added'
-    body = _SPACES.sub(' ', _LIST_MARK.sub('', item.text))
+    body = _CLAUSE_COMMA.sub('', _SPACES.sub(' ', _LIST_MARK.sub('', item.text)))
+    plain = _CLAUSE_COMMA.sub('', plain)
     body_medicines, plain_medicines = _medicine_polarity(body), _medicine_polarity(plain)
     if any(plain_medicines.get(group) != polarity for group, polarity in body_medicines.items()):
         return 'negation_changed'

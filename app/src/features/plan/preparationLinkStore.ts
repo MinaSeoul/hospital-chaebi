@@ -26,7 +26,8 @@ const ready = (async () => {
         ['manual', 'automatic'].includes(value.mode) &&
         (Array.isArray(value.targets) || value.target === null || typeof value.target === 'string') &&
         linkTargets(value).every(t => typeof t.key === 'string' && (t.revision === null || typeof t.revision === 'string')))
-        .map(([id, value]) => [id, { targets: linkTargets(value), mode: value.mode }]);
+        .map(([id, value]) => [id, { targets: linkTargets(value), mode: value.mode,
+          ...(typeof value.excludedFor === 'string' ? { excludedFor: value.excludedFor } : {}) }]);
       links[plan] = Object.fromEntries(valid);
     }
     for (const [id, item] of Object.entries(parsed.results ?? {}) as [string, State['results'][string]][]) {

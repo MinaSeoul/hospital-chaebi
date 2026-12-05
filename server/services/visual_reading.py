@@ -78,10 +78,12 @@ def disagreement_affects(item, quote):
     positions = [i for i in range(len(source)) if source.startswith(needle, i)]
     if not positions:
         return True
-    edits = [(a,b) for op,a,b,_,_ in SequenceMatcher(None,source,transcript,autojunk=False).get_opcodes()
+    edits = [(a,b,transcript[c:d]) for op,a,b,c,d in SequenceMatcher(None,source,transcript,autojunk=False).get_opcodes()
              if op != 'equal']
-    return any((start <= a <= start+len(needle) if a == b else a < start+len(needle) and start < b)
-               for start in positions for a,b in edits)
+    return any((start <= a <= start+len(needle)
+                and (start < a < start+len(needle) or any(char.isalnum() for char in inserted))
+                if a == b else a < start+len(needle) and start < b)
+               for start in positions for a,b,inserted in edits)
 
 
 def confirms_quote(item, quote, *, require_all=False):

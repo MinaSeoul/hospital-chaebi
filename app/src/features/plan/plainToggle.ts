@@ -9,6 +9,11 @@ export interface PlainState {
 
 export const PLAIN_OFF: PlainState = { status: 'off', guides: null };
 
+/** 미리 받은 쉬운 말 중 원문과 실제로 다른 것이 하나라도 있는가. 아직 모르면 null. */
+export function hasEasyDifference(guides: ReadonlyMap<string, PlainGuide> | null): boolean | null {
+  return guides ? [...guides.values()].some((guide) => !!guide.plainText) : null;
+}
+
 export function createPlainToggle(
   load: () => Promise<ReadonlyMap<string, PlainGuide>>,
   publish: (state: PlainState) => void,

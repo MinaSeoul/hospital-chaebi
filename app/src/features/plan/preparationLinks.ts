@@ -8,6 +8,8 @@ export interface LinkCandidate {
   title: string;
   hospital: string | null;
   exam_name: string | null;
+  department?: string | null;
+  identity_confirmed?: boolean;
   date: string | null;
   time: string | null;
   confirmed: boolean;
@@ -15,7 +17,7 @@ export interface LinkCandidate {
 }
 export interface LinkDecision {
   instruction_id: string;
-  status: 'automatic' | 'confirm' | 'unresolved' | 'unchanged';
+  status: 'automatic' | 'confirm' | 'unresolved' | 'unchanged' | 'not_applicable';
   targets?: LinkTarget[];
   target_key: string | null;
   target_revision: string | null;
@@ -34,12 +36,13 @@ export interface InstructionLink {
   target?: string | null;
   revision?: string | null;
   mode: 'automatic' | 'manual';
+  excludedFor?: string;
 }
 export type InstructionLinks = Record<string, Record<string, InstructionLink>>;
 
 export function candidate(value: Omit<LinkCandidate, 'revision'>): LinkCandidate {
-  const { key, title, hospital, exam_name, date, time, confirmed } = value;
-  const fields = { key, title, hospital, exam_name, date, time, confirmed };
+  const { key, title, hospital, exam_name, department, identity_confirmed, date, time, confirmed } = value;
+  const fields = { key, title, hospital, exam_name, department, identity_confirmed, date, time, confirmed };
   return { ...fields, revision: JSON.stringify(fields) };
 }
 
@@ -49,13 +52,28 @@ export function manualCandidate(item: ManualSchedule): LinkCandidate {
 }
 
 export function eventCandidates(view: PlanView): LinkCandidate[] {
-  return view.events.map(event => candidate({
-    key: `d:${view.planId}:${event.id}`, title: event.title, hospital: view.hospital,
-    exam_name: event.examName?.text ?? null, date: event.dateKey,
-    time: event.times.some(time => time.review.needsReview) ? null : event.startTime,
-    confirmed: !!event.dateKey && !event.dateReview.needsReview && !!event.examName?.text &&
-      !event.examName.review.needsReview,
-  }));
+  return view.events.map(event => {
+    const department = event.details.find(field => field.label === '진료과');
+    return candidate({
+      key: `d:${view.planId}:${event.id}`, title: event.title, hospital: view.hospital,
+      exam_name: event.examName?.text ?? null, department: department?.text ?? null,
+      identity_confirmed: event.examName?.text ? !event.examName.review.needsReview
+        : !!department?.text && !department.review.needsReview,
+      date: event.dateReview.needsReview ? null : event.dateKey,
+      time: event.times.some(time => time.review.needsReview) ? null : event.startTime,
+      confirmed: !!event.dateKey && !event.dateReview.needsReview && !!event.examName?.text &&
+        !event.examName.review.needsReview,
+    });
+  });
+}
+
+export function candidateSnapshot(candidates: LinkCandidate[]) {
+  return JSON.stringify([...new Map(candidates.map(c => [c.key, c.revision])).entries()]
+    .sort((a, b) => a[0].localeCompare(b[0])));
+}
+
+export function excludedInstruction(link: InstructionLink | undefined, candidates: LinkCandidate[]) {
+  return link?.mode === 'automatic' && link.excludedFor === candidateSnapshot(candidates);
 }
 
 export function linkTargets(link: InstructionLink | undefined): LinkTarget[] {
@@ -83,6 +101,7 @@ export function originalLink(item: PlanView['linkableInstructions'][number], can
 export function pendingPreparationInstructions(view: PlanView, links: Record<string, InstructionLink>,
   candidates: LinkCandidate[], legacyTarget?: string) {
   return view.linkableInstructions.filter(item => {
+    if (excludedInstruction(links[item.id], candidates)) return false;
     if (item.originalTargetKeys?.length && !links[item.id]) return false;
     const link = legacyTarget && !item.originalTargetKeys?.length
       ? { target: legacyTarget, mode: 'manual' as const } : links[item.id];
@@ -102,22 +121,27 @@ export function visibleEventCandidates(view: PlanView, selected: string[] | unde
 }
 
 export function withPreparationLinkReviews(view: PlanView, links: Record<string, InstructionLink>, candidates: LinkCandidate[]): PlanView {
+  const excluded = new Set(view.linkableInstructions.filter(i => excludedInstruction(links[i.id], candidates)).map(i => i.id));
   const resolved = new Set(view.linkableInstructions.filter(i => (i.linkReview?.needsReview || i.review.kind === 'link') &&
     validLink(links[i.id], candidates)).map(i => i.id));
   const clearLinkReview = (item: PlanView['linkableInstructions'][number]) => resolved.has(item.id)
     ? resolveInstructionLink(item) : item;
   const events = withInstructionReviewCounts(view.events.map(event => {
     const key = `d:${view.planId}:${event.id}`;
-    const retained = event.instructions.filter(i => !links[i.id]);
+    const retained = event.instructions.filter(i => !excluded.has(i.id) &&
+      !(links[i.id]?.mode === 'manual' || validLink(links[i.id], candidates)));
     const added = view.linkableInstructions.filter(i => links[i.id] &&
       validTargets(links[i.id], candidates).some(t => t.key === key)).map(clearLinkReview);
     const instructions = [...new Map([...retained, ...added].map(i => [i.id, i])).values()];
     return { ...event, instructions };
   }));
-  const cleared = view.linkableInstructions.filter(i => resolved.has(i.id) && !clearLinkReview(i).review.needsReview).length;
-  return { ...view, events, reviewCount: Math.max(0, view.reviewCount - cleared),
-    linkableInstructions: view.linkableInstructions.map(clearLinkReview),
-    unlinkedInstructions: view.unlinkedInstructions.map(clearLinkReview) };
+  const cleared = view.linkableInstructions.filter(i => (resolved.has(i.id) && !clearLinkReview(i).review.needsReview) ||
+    (excluded.has(i.id) && !i.notApplicable && i.review.needsReview)).length;
+  const restored = view.linkableInstructions.filter(i => i.notApplicable && !excluded.has(i.id) && i.review.needsReview).length;
+  return { ...view, events, reviewCount: Math.max(0, view.reviewCount - cleared + restored),
+    linkableInstructions: view.linkableInstructions.map(i => excluded.has(i.id)
+      ? { ...i, notApplicable: true } : clearLinkReview(i.notApplicable ? { ...i, notApplicable: false } : i)),
+    unlinkedInstructions: view.unlinkedInstructions.filter(i => !excluded.has(i.id)).map(clearLinkReview) };
 }
 
 export function applyAutomaticLinks(current: Record<string, InstructionLink>, result: LinkResult,
@@ -127,6 +151,10 @@ export function applyAutomaticLinks(current: Record<string, InstructionLink>, re
     const id = decision.instruction_id;
     if (current[id]?.mode === 'manual') continue;
     if (decision.status === 'unchanged') continue;
+    if (decision.status === 'not_applicable' && decision.evidence_ids.length && candidates.length) {
+      next[id] = { targets: [], mode: 'automatic', excludedFor: candidateSnapshot(candidates) };
+      continue;
+    }
     const targets = decision.targets ?? (decision.target_key ? [{ key: decision.target_key, revision: decision.target_revision }] : []);
     if (decision.status === 'automatic' && targets.length && new Set(targets.map(t => t.key)).size === targets.length &&
       targets.every(t => candidates.some(c => c.key === t.key && c.revision === t.revision))) {
@@ -146,7 +174,7 @@ export function linkReason(reason: string): string {
     date_conflict: '안내문과 일정의 날짜가 달라요.',
     time_condition: '오전·오후 검사 조건과 예약 시간을 확인해 주세요.',
     excluded_target: '이 검사에는 적용하지 않는다는 안내가 있어요. 대상을 확인해 주세요.',
-    unconfirmed_schedule: '예약의 검사명과 날짜를 먼저 확인해 주세요.',
+    unconfirmed_schedule: '어떤 진료나 검사인지 확인해 주세요.',
     hospital_unconfirmed: '어느 병원 안내인지 확인해 주세요.',
     no_candidates: '연결할 예정 일정이 없어요. 예약을 먼저 추가해 주세요.',
     comparison_limit: '비교할 일정이 많아요. 적용할 일정을 직접 골라 주세요.',

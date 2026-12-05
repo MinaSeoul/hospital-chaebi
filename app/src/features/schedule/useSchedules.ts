@@ -104,7 +104,11 @@ export function useSchedules() {
           examName: e.examName && !e.examName.review.needsReview ? e.examName.text : null,
           dateNeedsReview: e.dateReview.needsReview,
           linkCandidate: candidate({ key: `d:${planId}:${e.id}`, title: e.title, hospital: view.hospital,
-            exam_name: e.examName?.text ?? null, date: e.dateKey,
+            exam_name: e.examName?.text ?? null,
+            department: e.details.find(d => d.label === '진료과')?.text ?? null,
+            identity_confirmed: e.examName?.text ? !e.examName.review.needsReview
+              : e.details.some(d => d.label === '진료과' && d.text && !d.review.needsReview),
+            date: e.dateReview.needsReview ? null : e.dateKey,
             time: e.times.some(time => time.review.needsReview) ? null : e.startTime,
             confirmed: !!e.dateKey && !e.dateReview.needsReview && !!e.examName?.text &&
               !e.examName.review.needsReview }),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyAutomaticLinks, candidate, linkTargets, pendingPreparationInstructions, validTargets, withoutTarget, validLink, withPreparationLinkReviews, type LinkResult } from '../preparationLinks';
+import { applyAutomaticLinks, candidate, eventCandidates, excludedInstruction, linkTargets, pendingPreparationInstructions, validTargets, withoutTarget, validLink, withPreparationLinkReviews, type LinkResult } from '../preparationLinks';
 import type { PlanView } from '../viewModel';
 import { candidateReadiness } from '../candidateReadiness';
 import { changeChecklist, checklistDone, checklistKey } from '../../checklist/checklistScope';
@@ -14,9 +14,94 @@ const result: LinkResult = { plan_id: 'guide', fingerprint: 'input-v1', decision
   status: 'automatic', target_key: target.key, target_revision: target.revision, candidate_keys: [target.key],
   evidence_ids: ['e1'], reason: 'supported_target' }] };
 
+test('inapplicable instructions do not ask for a target and are reconsidered after schedules change', () => {
+  const excluded: LinkResult = { ...result, decisions: [{ ...result.decisions[0], status: 'not_applicable',
+    target_key: null, target_revision: null, reason: 'different_target' }] };
+  const links = applyAutomaticLinks({}, excluded, [target]);
+  assert.ok(excludedInstruction(links.i1, [target]));
+  assert.equal(excludedInstruction(links.i1, [candidate({ ...target, date: '2027-03-17' })]), false);
+  const manual = { i1: { targets: [], mode: 'manual' as const } };
+  assert.deepEqual(applyAutomaticLinks(manual, excluded, [target]), manual);
+  assert.deepEqual(applyAutomaticLinks({}, { ...excluded, decisions: [{ ...excluded.decisions[0], evidence_ids: [] }] }, [target]), {});
+});
+
+test('a named clinic without a date is still identifiable for preparation links', () => {
+  const plan = JSON.parse(readFileSync(resolve(process.cwd(), '../schema/examples/EX_NORMAL_001_v1_final_evidence_review.json'), 'utf8'));
+  const view = toPlanView(plan);
+  const event = view.events[0];
+  event.examName = null;
+  event.dateKey = null;
+  event.dateReview = { needsReview: true, kind: 'content', label: '확인', message: '날짜 없음' };
+  const candidates = eventCandidates(view);
+  assert.equal(candidates[0].identity_confirmed, true);
+  assert.equal(candidates[0].confirmed, false);
+  assert.equal(candidates[0].date, null);
+});
+
+test('inapplicable guidance remains inspectable and exclusion is idempotent with duplicate candidates', () => {
+  const view = preparationView();
+  const item = view.linkableInstructions[0];
+  const excluded: LinkResult = { ...result, decisions: [{ ...result.decisions[0], instruction_id: item.id,
+    status: 'not_applicable', target_key: null, target_revision: null }] };
+  const links = applyAutomaticLinks({}, excluded, [target]);
+  const resolved = withPreparationLinkReviews(view, links, [target, target]);
+  assert.ok(resolved.linkableInstructions.find(i => i.id === item.id)?.notApplicable);
+  assert.ok(!resolved.unlinkedInstructions.some(i => i.id === item.id));
+  assert.deepEqual(withPreparationLinkReviews(resolved, links, [target]), resolved);
+  assert.equal(pendingPreparationInstructions(resolved, links, [target]).some(i => i.id === item.id), false);
+  const restored = withPreparationLinkReviews(view, links, [candidate({ ...target, date: '2027-03-17' })]);
+  assert.ok(!restored.linkableInstructions.find(i => i.id === item.id)?.notApplicable);
+  assert.equal(view.linkableInstructions[0].notApplicable, undefined);
+});
+
+test('an uncertain exam cannot be identified from its clear department alone', () => {
+  const plan = JSON.parse(readFileSync(resolve(process.cwd(), '../schema/examples/EX_NORMAL_001_v1_final_evidence_review.json'), 'utf8'));
+  const view = toPlanView(plan);
+  view.events[0].examName = { key: 'exam_name', label: '검사명', text: 'MRI 또는 CT',
+    review: { needsReview: true, kind: 'content', label: '확인', message: null }, evidence: [] };
+  assert.equal(eventCandidates(view)[0].identity_confirmed, false);
+});
+
 function preparationView(): PlanView {
   return toPlanView(JSON.parse(readFileSync(resolve(process.cwd(), '../schema/examples/EX_PREPARATION_GUIDE_001_v1.json'), 'utf8')));
 }
+
+test('hospital reference guidance stays visible while undated appointments receive shared preparation and care', () => {
+  const plan = JSON.parse(readFileSync(resolve(process.cwd(), '../schema/examples/EX_PREPARATION_GUIDE_001_v1.json'), 'utf8'));
+  plan.document.doc_type = 'care_guide';
+  plan.events = ['first', 'second'].map(event_id => ({ event_id, kind: 'exam', times: [], fields: {
+    exam_name: { value: 'MRI', status: 'extracted', needs_review: false, review_reason: null, evidence_ids: [] },
+    date: { value: null, status: 'needs_review', needs_review: true, review_reason: 'incomplete', evidence_ids: [] },
+  } }));
+  const source = { ...plan.instructions[0], applies_to: null, timing: null,
+    status: 'extracted', needs_review: false, review_reason: null };
+  plan.instructions = [
+    { ...source, instruction_id: 'hours', category: 'other', text: '접수창구 평일 08:30~17:30', condition: null },
+    { ...source, instruction_id: 'arrival', category: 'arrival', text: '검사 30분 전 도착하세요', condition: null },
+    { ...source, instruction_id: 'care', category: 'care', text: '검사 후에는 충분히 쉬세요', condition: '검사 후' },
+    { ...source, instruction_id: 'bring', category: 'bring', text: '신분증을 가져오세요', condition: null },
+  ];
+  const original = structuredClone(plan);
+  const view = toPlanView(plan);
+  assert.deepEqual(view.linkableInstructions.map(i => i.id), ['arrival', 'care', 'bring']);
+  assert.equal(view.unlinkedInstructions.find(i => i.id === 'hours')?.group, 'know');
+  const candidates = eventCandidates(view);
+  assert.ok(candidates.every(c => c.identity_confirmed && c.date === null));
+  const response: LinkResult = { plan_id: view.planId, fingerprint: 'combined-ui', decisions:
+    view.linkableInstructions.map(i => ({ instruction_id: i.id, status: 'automatic',
+      targets: candidates.map(c => ({ key: c.key, revision: c.revision })), target_key: null,
+      target_revision: null, candidate_keys: candidates.map(c => c.key), evidence_ids: ['e1'], reason: 'common_visit' })) };
+  const links = applyAutomaticLinks({}, response, candidates);
+  const connected = withPreparationLinkReviews(view, links, candidates);
+  assert.equal(pendingPreparationInstructions(connected, links, candidates).length, 0);
+  for (const event of connected.events) {
+    assert.deepEqual(event.instructions.map(i => i.id), ['arrival', 'care', 'bring']);
+    assert.equal(event.instructions.find(i => i.id === 'care')?.condition, '검사 후');
+    assert.equal(event.dateKey, null);
+  }
+  assert.ok(connected.unlinkedInstructions.some(i => i.id === 'hours' && i.group === 'know'));
+  assert.deepEqual(plan, original);
+});
 
 test('postponed preparations remain available for linking without creating appointments', () => {
   const view = preparationView();

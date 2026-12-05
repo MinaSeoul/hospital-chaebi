@@ -25,6 +25,13 @@ from .evidence_text import (
     _box, name_supported, same_image, selection_links, selection_supported,
 )
 
+# A date-only visit heading: optional list mark, a visit-date label, then date characters only.
+# Digits may be misread ('/2월'), so the value itself stays under review on the event.
+_DATE_HEADING = re.compile(
+    r'[^\w\s]?\s*(?:(?:수술|시술|검사|진료|예약|입원|내원|방문)\s*(?:일시|일자|일|날짜)|일시|날짜)?\s*[:：]?\s*'
+    r'(?=[^가-힣]*\d)[\d/.\-\s]*(?:년[\d/.\-\s]*)?월?[\d/.\-\s]*일?\s*(?:\(\s*[월화수목금토일](?:요일)?\s*\))?')
+
+
 def _valid_date(value: str) -> bool:
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
         return False
@@ -37,7 +44,7 @@ def _valid_date(value: str) -> bool:
 
 class EvidenceContext:
     def __init__(self, evidence: dict[str, EvidenceItem], mark_roles=None, *, document_id=None, diagnostics=None,
-                 selections=None, image_pages=()):
+                 selections=None, image_pages=(), source_confirmations=()):
         self.evidence = evidence
         self.reading = ReadingValidator(evidence, image_pages=image_pages)
         self.document_id = document_id
@@ -46,6 +53,12 @@ class EvidenceContext:
         self.selection_links = selection_links(evidence)
         self.list_markers = confirmed_list_markers(evidence, mark_roles, self.selection_links)
         self.selections = SelectionValidator(evidence, selections, image_pages or ())
+        self.source_confirmations = frozenset(source_confirmations)
+        self.selection_observations = selections or []
+
+    def image_confirmed(self, raw):
+        from .source_confirmation import confirmed
+        return confirmed(raw, self.evidence, self.image_pages, self.source_confirmations, self.selection_observations)
 
     def ids(self, raw_ids: list) -> list[str]:
         seen: list[str] = []
@@ -243,6 +256,8 @@ class EvidenceContext:
                                          for c in common) for ref in refs)):
                 common_targets.add(key)
             proven = self._event_context_groups(event, 'body_evidence_ids' in raw)
+            if explicit:
+                proven = proven + [{ref} for ref in self._event_date_heading_ids(event) if ref in declared]
             targets[key] = ([projected for group in proven
                              if (projected := self.selections.structure.project(group, declared))
                              and not projected <= neutral]
@@ -278,10 +293,38 @@ class EvidenceContext:
                   if (projected := self.selections.structure.project(group, context))]
         headings = preparation_heading_ids(self.evidence, context, [key for key in ids if key not in context])
         headings |= self._neutral_instruction_heading_ids(raw, context)
-        covered = headings | set().union(*(group for group in groups if group <= context))
+        covered = (headings | set().union(*(group for group in groups if group <= context))
+                   | (context & self._linked_date_heading_ids(raw, events)))
         valid = (bool(body) and covered == context
                  and all(any(same_image(self.evidence[key], item) for item in body) for key in context))
         return (context, True) if valid else (set(), False)
+
+    def _event_date_heading_ids(self, event):
+        """Printed lines that hold only this event's date, such as '☆ 수술일 12월 8일'.
+
+        Such a line tells which visit a guide belongs to even when the date itself still needs
+        review (no year, a misread digit). The date warning stays on the event; it must not
+        become a content or link warning on every guide printed under that line.
+        Lines that mix the date with prose are left to the regular checks.
+        """
+        field = (event.get('fields') or {}).get('date') or {}
+        # Only when no date value was settled: a line that disagrees with a read date, or a date
+        # under conflict or with several candidates, is not a proven heading.
+        if (field.get('value') or field.get('review_reason') in {'conflict', 'ambiguous'}
+                or len(field.get('candidates') or []) > 1):
+            return set()
+        result = set()
+        for key in self.ids(field.get('evidence_ids')):
+            item = self.evidence[key]
+            if (item.kind in {'line', 'table_cell'} and not item.input_needs_review and not item.handwritten
+                    and _DATE_HEADING.fullmatch(item.text.strip())):
+                result.add(key)
+        return result
+
+    def _linked_date_heading_ids(self, raw, events):
+        scope = raw.get('applies_to') or []
+        return set().union(*(self._event_date_heading_ids(event) for event in events
+                             if event.get('event_id') in scope))
 
     def _instruction_quotes(self, instructions: list[dict], events: list[dict]):
         order = {key: index for index, key in enumerate(self.evidence)}
@@ -467,17 +510,20 @@ def check_field(checker: EvidenceContext, item: dict, target: str, *, path=None,
         return None
     ids = checker.ids(item.get('evidence_ids'))
     decision = ReviewDecision.from_model(item, evidence_ids=ids)
+    image_confirmed = checker.image_confirmed(item)
     if target == 'date' and value is not None and not _valid_date(value):
         value = None
         decision.require(IssueKind.INTERPRETATION, 'invalid_date', 'invalid_format', ids)
     elif not ids or any(key not in checker.evidence for key in item.get('evidence_ids') or []):
         decision.require(IssueKind.INTERPRETATION, 'missing_evidence', 'insufficient_evidence', ids, preserve_reason=True)
-    elif target == 'date' and not checker.contains(ids, raw_text):
+    elif target == 'date' and not image_confirmed and not checker.contains(ids, raw_text):
         decision.require(IssueKind.INTERPRETATION, 'quote_mismatch', 'insufficient_evidence', ids)
-    elif target != 'date' and not name_supported(checker.evidence, ids, raw_text, value,
+    elif target != 'date' and not image_confirmed and not name_supported(checker.evidence, ids, raw_text, value,
                                                target=target, anchor_ids=anchor_ids):
         decision.require(IssueKind.INTERPRETATION, 'value_mismatch', 'insufficient_evidence', ids, preserve_reason=True)
-    if target == 'date' and value is not None and not checker.date_supported(ids, raw_text, value):
+    if target == 'date' and value is not None and not (
+            dates_for_quote(raw_text, raw_text) == {value} if image_confirmed
+            else checker.date_supported(ids, raw_text, value)):
         value = None
         decision.require(IssueKind.INTERPRETATION, 'date_not_supported', 'insufficient_evidence', ids)
     if value is None and decision.status == 'extracted':
@@ -485,7 +531,10 @@ def check_field(checker: EvidenceContext, item: dict, target: str, *, path=None,
     candidates = _candidates(checker, item.get('candidates'), 'date' if target == 'date' else 'text')
     checker.check_selection(decision, item, ids, candidates, target=target)
     value, keep = resolve_candidates(value, decision, candidates, ids)
-    confidence = checker.reading.apply_score(decision, ids, target, value, raw_text)
+    confidence = (checker.reading.confidence(target, value) if image_confirmed
+                  else checker.reading.apply_score(decision, ids, target, value, raw_text))
+    if image_confirmed:
+        decision.observe(IssueKind.READING, 'full_image_source_confirmed', ids)
     meta = decision.metadata(ids, confidence)
     if keep:
         meta['candidates'] = candidates
@@ -566,6 +615,8 @@ def check_contact(checker, raw, *, path=None):
 
 
 def check_event(checker, raw, *, path):
+    from .reservation_date import recover_event_date
+    raw = recover_event_date(checker.evidence, raw, structure=checker.selections.structure)
     if context_only_event(checker.evidence, raw):
         return None
     current_day = same_visit_date(checker.evidence, raw)

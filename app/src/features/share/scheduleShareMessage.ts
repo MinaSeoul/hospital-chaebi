@@ -1,5 +1,6 @@
 import { stripDecorations } from '../plan/tidyText';
 import { formatDate, formatTime, type EventView, type InstructionView } from '../plan/viewModel';
+import { stripListMarks } from '../plan/tidyText';
 import { manualLocation, type ManualSchedule } from '../schedule/manualSchedule';
 
 /** 공유 문구에 넣는 준비사항 한 줄 */
@@ -49,7 +50,7 @@ function shareInstructions(items: readonly InstructionView[]): ShareInstruction[
   const seen = new Set<string>();
   const result: ShareInstruction[] = [];
   for (const item of items) {
-    const text = oneLine(item.text);
+    const text = oneLine(stripListMarks(item.text));
     if (!text || item.review.needsReview) continue;
     const condition = oneLine(item.condition);
     const key = `${text}\u0000${condition ?? ''}`;

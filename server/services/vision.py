@@ -232,7 +232,7 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
   a. 병원명은 발행 기관의 이름으로 판단한다. 같은 병원명이 로고·본문·하단에 반복되면 작은 로고 한 곳만 인용하지 말고 같은 전체 이름을 확인할 수 있는 본문·하단 근거도 함께 인용한다. 다른 병원 방문 안내나 지점명이 다른 이름은 같은 근거로 합치지 않는다. 이미지에서 발행 기관을 구분할 수 없으면 확인 필요로 남긴다.
 3. raw_text에는 이미지에서 읽은 원문을 그대로 옮긴다. 이미지가 없으면 OCR 원문을 쓴다. OCR과 다르더라도 이미지에서 분명하면 보이는 글자를 쓰고 같은 위치의 OCR 근거 ID를 유지한다. 근거 줄 전체가 아니라 값에 해당하는 부분만 옮겨도 된다. 철자·의학 지식으로 보정하지 않는다.
   a. 병원명·진료과·검사명·장소의 value도 원문의 명칭을 보존한다. 같은 이름의 줄바꿈과 항목명 접두어만 정리할 수 있다. 의학 지식으로 번역·확장하거나 원문에 없는 신체 부위·검사 방식을 덧붙이지 않는다. 쉬운말 풀이는 추출 이후의 별도 단계가 담당한다.
-4. 날짜 value는 YYYY-MM-DD. 연·월·일이 문서에 모두 있을 때만 채운다. 연도가 없으면 value=null, status="needs_review", review_reason="incomplete". 오늘 날짜나 올해를 넣지 않는다.
+4. 날짜 value는 YYYY-MM-DD. 연·월·일이 문서에 모두 있을 때만 채운다. 연도가 없으면 value=null, status="needs_review", review_reason="incomplete". 오늘 날짜나 올해를 넣지 않는다. 날짜를 없다고 정하기 전에 해당 예약 행의 진료일시 칸·줄바꿈·표 머리글을 확인한다. 아래쪽 다음 진료일은 그 외래 예약에 연결하고, 위쪽 현재 진료일이나 다른 검사의 날짜와 구분한다. 시각이 없다는 이유만으로 명확한 날짜에 확인 필요를 붙이지 않는다.
 5. 시각 start/end는 24시간제 HH:MM. "오후 2시"는 14:00이다. 범위("10:00~10:30")면 start와 end를 모두 쓴다.
   a. "오후3시15분~3시30분"처럼 하나의 순방향 범위에 붙은 오전·오후는 양 끝에 적용한다. 단독 "3시", "3시~4시", "오후11시~1시"처럼 오전·오후나 날짜 경계가 불분명하면 임의 확정하지 않는다. 서로 다른 문장의 오전·오후를 빌려 쓰지 않는다.
 6. 시각 종류: 예약·진료·검사 시각은 appointment, 접수 시각은 check_in, "8시까지 오세요" 같은 도착 기한은 arrive_by, 알 수 없으면 unknown.
@@ -261,7 +261,7 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
   d-3. 표에서 본문 줄의 포함 칸·열 제목·행을 함께 확인한다. 순서 열의 번호는 그 행의 순서를 뜻하며 검사 선택을 뜻하지 않는다. 일반적인 구역 제목은 탐색용이므로 context_evidence_ids에 넣지 않는다. 대상·조건을 실제로 제한하는 제목만 해당 역할로 인용하고, 적용 대상은 각 일정의 검사명·예약일 근거로 연결한다.
   d-4. 선택·강조·목록 기호의 의미는 selections에 기록하고 해당 안내의 selection_ids에서 참조한다. selection_evidence_ids는 위치를 보여줄 OCR 표시 ID만 담으며 없어도 된다. 관계없는 인접 표시는 인용하지 않는다. condition은 원문 조건을 그대로 복사하고, text에도 조건·예외 전체를 남긴다.
 12. 준비사항 applies_to에는 해당 일정의 event_id를 넣는다. 어느 일정에 해당하는지 불명확하면 applies_to=null, status="needs_review", review_reason="unclear_event_link". 대상이 불명확한 메모를 모든 일정에 적용하지 않는다.
-  a. 수납 방법·신분증 지참처럼 특정 검사와 무관한 문서 공통 행정 안내는 applies_to=null로 보존한다. 원문이 명확하면 연결 일정이 없다는 이유만으로 확인 필요로 만들지 않는다. 금식·복약·검사 준비·선택 항목의 대상이 불명확한 경우에는 이 예외를 적용하지 않는다.
+  a. 수납 방법·신분증 지참 같은 방문 공통 안내는 문서의 해당 방문 일정들에 함께 연결한다. '공통'이라는 글자가 없어도 구역과 내용으로 적용 범위가 명확하면 연결한다. 검사 행의 특정 지시를 다른 행에 확대하지 않는다. 날짜가 미정이어도 대상 검사·진료가 분명하면 안내를 연결하고, 날짜의 불확실성을 안내 본문에 전파하지 않는다. 다른 검사에만 해당하는 미선택 안내는 환자의 준비사항으로 추출하지 않는다. 연결할 예약 자체가 없을 때만 applies_to=null로 두고 후속 일정 비교에 맡긴다.
 13. 체크·손글씨·수정 표시 (일정 필드와 시각의 candidates)
   a. 특별한 표시 없이 인쇄된 값 하나만 있으면 candidates는 빈 목록 []으로 둔다.
   b. 체크박스·동그라미·✓로 여러 선택지 중 하나를 고른 경우: 고른 선택지만 value로 쓰고, candidates에 mark="checkbox"로 넣는다. 선택지 글자 줄을 인용하고 selection_ids에 이미지에서 판독한 해당 선택의 ID를 연결한다. OCR 표시의 상태·점수는 선택을 확정하는 조건이 아니다. 체크가 둘 이상이거나 어느 것을 골랐는지 불확실하면 고른 것으로 보이는 선택지를 모두 candidates에 넣고 status="needs_review", review_reason="ambiguous".
@@ -544,6 +544,13 @@ def interpret_document(document: DocumentInput, client: OpenAI | None = None) ->
             logger.info('Vision reading document_id=%s attempted=%s confirmed=%s status=%s',
                         document.document_id, result.reading_check['attempted_lines'],
                         result.reading_check['confirmed_lines'], result.reading_check['status'])
+        from .extraction_repair import repair_extraction
+        result, repair = repair_extraction(result, document, client, deployment,
+            timeout=max(0, timeout - (time.perf_counter() - started) - 1))
+        result.reading_check['source_repair'] = repair
+        for key, value in repair['usage'].items():
+            result.usage[key] = (result.usage.get(key) or 0) + value
+        result.elapsed_seconds = round(time.perf_counter() - started, 2)
     logger.info('Vision done document_id=%s seconds=%.2f tokens=%s',
                 document.document_id, result.elapsed_seconds, result.usage.get('total_tokens'))
     return result

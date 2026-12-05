@@ -2,6 +2,7 @@
 from copy import deepcopy
 from dataclasses import replace
 import math
+import re
 
 from .evidence_text import EvidenceStructure, _covered, name_supported, same_image, selection_links
 from .evidence_validation import dates_for_quote, times_in
@@ -35,7 +36,8 @@ def _endorses(item, target, source, transcript, evidence, structure):
         return False
     if target == 'instruction':
         return comparison_text(transcript) in comparison_text(quote)
-    if comparison_text(quote) not in {comparison_text(source.text), comparison_text(transcript)}:
+    if (comparison_text(quote) not in {comparison_text(source.text), comparison_text(transcript)}
+            and comparison_text(quote) not in comparison_text(transcript)):
         return False
     if target == 'date':
         return dates_for_quote(transcript, transcript) == {item.get('value')}
@@ -88,6 +90,23 @@ def _complete_cell_source(source, structure):
     return not parents or len(parents) == 1 and comparison_text(parents[0].text) == comparison_text(source.text)
 
 
+def _cell_replacements(source, transcript, structure):
+    """Replace one complete OCR line inside a cell, preserving every surrounding clause."""
+    pattern = r'\s*'.join(re.escape(char) for char in source.text if not char.isspace())
+    if not pattern:
+        return None
+    replacements = {}
+    for cell in structure.cells:
+        if not _covered(source, cell):
+            continue
+        matches = list(re.finditer(pattern, cell.text))
+        if len(matches) != 1:
+            return None
+        match = matches[0]
+        replacements[cell.short_id] = cell.text[:match.start()] + transcript + cell.text[match.end():]
+    return replacements
+
+
 def resolve_readings(result):
     """Return a validation copy; retain the original readings for replay and audit."""
     if not result.image_pages:
@@ -112,10 +131,12 @@ def resolve_readings(result):
     for source in result.evidence.values():
         read = observation(source)
         if (not _valid_source(source, result.image_pages) or not read or read['status'] != 'clear'
-                or not _complete_cell_source(source, structure)
                 or comparison_text(source.text) == comparison_text(read['transcript'])):
             continue
         transcript = read['transcript']
+        cells = _cell_replacements(source, transcript, structure)
+        if cells is None:
+            continue
         equivalents = structure.equivalent_ids(source.short_id)
         text_views = selection_text_views(source.text, transcript)
         if text_views is None or not _aliases_agree(result.evidence, equivalents, transcript):
@@ -125,6 +146,10 @@ def resolve_readings(result):
         cited = [(path, target, item) for path, target, item in claims
                  if equivalents.intersection(item.get('evidence_ids') or [])
                  and not _context_only(item, target, equivalents)]
+        if any(target == 'instruction' and any(comparison_text(text) not in comparison_text(item.get('text') or '')
+                                               for text in cells.values())
+               for _, target, item in cited):
+            continue  # A line correction cannot drop another condition in its table cell.
         if not cited or not all(_endorses(item, target, quote_source, new_quote, result.evidence, structure)
                                 for _, target, item in cited):
             continue
@@ -136,6 +161,9 @@ def resolve_readings(result):
                 continue
             proposed[key] = replace(original, text=transcript, low_confidence_words=[], low_confidence_ranges=[],
                                     reading_confirmation=None, reading_observation=None)
+        for key, text in cells.items():
+            if key not in equivalents:
+                proposed[key] = replace(evidence[key], text=text, reading_confirmation=None, reading_observation=None)
         active = [(path, target, item) for path, target, item in claims if not _context_only(item, target, equivalents)]
         rebased = rebase_selection_anchors(evidence, proposed, output.get('selections'), active, structure,
                                            equivalents, transcript, links, result.image_pages, text_views=text_views)
@@ -149,9 +177,11 @@ def resolve_readings(result):
                 corroborated_units.update(structure.units[key])
         for path, target, item in cited:
             if target != 'instruction' and 'raw_text' in item:
-                item['raw_text'] = new_quote
+                if comparison_text(item.get('raw_text') or '') not in comparison_text(new_quote):
+                    item['raw_text'] = new_quote
             if item.get('candidates'):
-                item['candidates'][0]['raw_text'] = new_quote
+                if comparison_text(item['candidates'][0].get('raw_text') or '') not in comparison_text(new_quote):
+                    item['candidates'][0]['raw_text'] = item.get('raw_text') or new_quote
             resolved_paths.add(path)
         resolved.append({'source_id': source.source_id, 'page': source.page, 'evidence_id': source.short_id,
                          'method': 'extraction_and_image_transcription'})

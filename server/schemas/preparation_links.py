@@ -10,6 +10,8 @@ class ScheduleCandidate(BaseModel):
     title: str = Field(max_length=160)
     hospital: str | None = Field(default=None, max_length=100)
     exam_name: str | None = Field(default=None, max_length=160)
+    department: str | None = Field(default=None, max_length=160)
+    identity_confirmed: bool | None = None
     date: CalendarDate | None = None
     time: str | None = Field(default=None, pattern=r'^(?:[01]\d|2[0-3]):[0-5]\d$')
     confirmed: bool = False
@@ -37,7 +39,7 @@ class LinkTarget(BaseModel):
 
 class LinkDecision(BaseModel):
     instruction_id: str
-    status: Literal['automatic', 'confirm', 'unresolved', 'unchanged']
+    status: Literal['automatic', 'confirm', 'unresolved', 'unchanged', 'not_applicable']
     targets: list[LinkTarget] = Field(default_factory=list)
     target_key: str | None = None
     target_revision: str | None = None
