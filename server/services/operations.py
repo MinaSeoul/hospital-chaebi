@@ -18,7 +18,7 @@ from azure.storage.blob import ContentSettings
 
 LEASE_SECONDS = 180
 logger = logging.getLogger(__name__)
-# 결과·체크포인트·가림 이미지의 보관 기간. 예약이 보통 2~4주 뒤라 방문 전까지 원문을 다시 볼 수 있게 30일로 둔다.
+# 구형 결과·체크포인트와 날짜 미확정 결과의 기본 기간. 신규 일정일 정책은 retention.py에서 계산한다.
 RESULT_RETENTION_SECONDS = 30 * 24 * 60 * 60
 _ID = re.compile(r'^(ocr|plan)_[0-9a-f]{64}$')
 
@@ -75,8 +75,10 @@ def _index(container, operation_id, result_id, expires_at):
 
 def check_result_retention(container, kind, result_id):
     index, _ = _read(container, f'result-index/{kind}/{result_id}.json')
-    if index and datetime.fromisoformat(index['expires_at']) <= now():
-        raise OperationError(410, 'analysis_expired', index['operation_id'], 'expired')
+    from .retention import effective_expiry
+    expires = effective_expiry(container, kind, result_id, index['expires_at'] if index else None)
+    if expires and datetime.fromisoformat(expires) <= now():
+        raise OperationError(410, 'analysis_expired', index['operation_id'] if index else '', 'expired')
 
 
 @dataclass
@@ -142,6 +144,8 @@ class Claim:
     def stage(self, payload, *, result_policy=None):
         existing, _ = _read(self.container, self.payload_name)
         expires = stamp(now() + timedelta(seconds=RESULT_RETENTION_SECONDS))
+        if self.operation_id.startswith('plan_') and payload.get('retention'):
+            expires = payload['retention']['expires_at']
         if existing is None:
             try:
                 _write(self.container, self.payload_name, {'payload': payload, 'expires_at': expires,
@@ -208,7 +212,9 @@ def acquire(container, kind, digest, result_id, read_result, publish_result, leg
             logger.warning('Hospital merge rejection reused operation=%s code=%s source=%s',
                            operation_id, code, source)
             raise OperationError(422, code, operation_id, 'rejected')
-        if record and record.get('expires_at') and datetime.fromisoformat(record['expires_at']) <= now():
+        from .retention import effective_expiry
+        record_expiry = effective_expiry(container, kind, result_id, (record or {}).get('expires_at'))
+        if record_expiry and datetime.fromisoformat(record_expiry) <= now():
             raise OperationError(410, 'analysis_expired', operation_id, 'expired')
         staged = _read(container, payload_name)[0] if required_result_policy else None
         # A completed result must also satisfy any newly required merge policy.
@@ -261,7 +267,7 @@ def acquire(container, kind, digest, result_id, read_result, publish_result, leg
         if not required_result_policy:
             staged, _ = _read(container, payload_name)
         if staged is not None:
-            if datetime.fromisoformat(staged['expires_at']) <= now():
+            if datetime.fromisoformat(effective_expiry(container, kind, result_id, staged['expires_at'])) <= now():
                 raise OperationError(410, 'analysis_expired', operation_id, 'expired')
             if record is None:  # journal loss is not permission to pay again
                 record = {'version': 1, 'operation_id': operation_id, 'result_id': result_id,
@@ -352,6 +358,8 @@ def get_status(operation_id):
     index, _ = _read(container, f"result-index/{operation_id.split('_', 1)[0]}/{record['result_id']}.json")
     if index and (not record.get('expires_at') or datetime.fromisoformat(index['expires_at']) < datetime.fromisoformat(record['expires_at'])):
         record['expires_at'] = index['expires_at']
+    from .retention import effective_expiry
+    record['expires_at'] = effective_expiry(container, operation_id.split('_', 1)[0], record['result_id'], record.get('expires_at'))
     # Query is read-only; stale calls are reported terminal without triggering AI.
     state = record['state']
     if record.get('expires_at') and datetime.fromisoformat(record['expires_at']) <= now():

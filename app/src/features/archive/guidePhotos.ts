@@ -3,12 +3,13 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 import { readStored, writeStored } from '../schedule/storage';
-import { parseIndex, splitExpired, type GuidePhotoDocument, type GuidePhotoEntry, type GuidePhotoIndex } from './guidePhotoRules';
+import { parseIndex, serverPhotoExpiry, splitExpired, type GuidePhotoDocument, type GuidePhotoEntry, type GuidePhotoIndex } from './guidePhotoRules';
+import type { VisitPlan } from '../../types/visitPlan';
 
 /**
- * 보관함에서 다시 볼 수 있도록 서버로 보낸 ‘가린 사진’을 이 휴대폰의 앱 전용 폴더에 30일 동안 둔다.
+ * 서버로 보낸 가린 사진을 앱 전용 폴더에 서버 만료일까지 둔다(구형 기록 30일).
  * - 가리기 전 원본은 남기지 않는다(촬영 단계를 벗어나면 지금처럼 지운다).
- * - 30일이 지나거나 안내문을 내 일정에서 빼면 사진도 지운다.
+ * - 기한이 지나거나 안내문을 내 일정에서 빼면 사진도 지운다.
  * - 앱을 지우거나 휴대폰을 바꾸면 함께 사라진다(로그인 없이 기기 저장).
  * - 웹에는 앱 전용 폴더가 없어 보관하지 않는다.
  */
@@ -55,6 +56,7 @@ export async function keepGuidePhotos(
   planId: string,
   uris: readonly string[],
   documents?: readonly { id: string | null; pages: readonly number[] }[],
+  retention?: VisitPlan['retention'] | string,
 ): Promise<void> {
   if (!ROOT || !uris.length) return;
   try {
@@ -70,6 +72,9 @@ export async function keepGuidePhotos(
     }
     const docs: GuidePhotoDocument[] = (documents ?? []).flatMap((d) => (d.id ? [{ id: d.id, pages: [...d.pages] }] : []));
     const entry: GuidePhotoEntry = docs.length ? { savedAt: Date.now(), files, documents: docs } : { savedAt: Date.now(), files };
+    // 복구 상태의 expires_at 문자열도 서버가 확정한 같은 기한이다.
+    const expiresAt = typeof retention === 'string' ? Date.parse(retention) : serverPhotoExpiry(retention);
+    if (expiresAt !== undefined && Number.isFinite(expiresAt)) entry.expiresAt = expiresAt;
     emit({ ...index, [planId]: entry });
   } catch {
     await deleteFolder(planId);
@@ -83,6 +88,15 @@ export function removeGuidePhotos(planId: string) {
   delete next[planId];
   emit(next);
   void deleteFolder(planId);
+}
+
+/** 서버가 내려준 기한을 따른다. 기기의 수정 날짜로 독자적으로 연장하지 않는다. */
+export async function syncGuidePhotoRetention(plan: VisitPlan): Promise<void> {
+  const expiresAt = serverPhotoExpiry(plan.retention);
+  if (expiresAt === undefined) return;
+  await loadGuidePhotos();
+  const entry = index[plan.document_id];
+  if (entry && entry.expiresAt !== expiresAt) emit({ ...index, [plan.document_id]: { ...entry, expiresAt } });
 }
 
 function subscribe(listener: () => void) {

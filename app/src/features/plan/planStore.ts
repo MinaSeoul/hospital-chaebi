@@ -7,6 +7,7 @@ import { rescheduleReminders, type ApplyResult } from '../reminders/reminderStor
 import { draftFromEvent } from '../calendar/phoneEventDraft';
 import { toPlanView, type ContactEdits } from './viewModel';
 import { readStored, writeStored } from '../schedule/storage';
+import { syncGuidePhotoRetention } from '../archive/guidePhotos';
 import { editKey, instructionEditKey, mergeEventEdit, validateEventEdit, type EventEdit, type DateEdits } from './planEdits';
 
 /**
@@ -77,6 +78,7 @@ const ready = hydrate();
 /** 결과를 기기에 보관한다. 이미 있으면 그대로 둔다. */
 export async function rememberPlan(plan: VisitPlan): Promise<void> {
   await ready;
+  await syncGuidePhotoRetention(plan);
   if (mockPlans[plan.document_id] || state.plans[plan.document_id]) return;
   set({ ...state, plans: { ...state.plans, [plan.document_id]: plan } });
 }
@@ -88,7 +90,10 @@ export async function rememberPlan(plan: VisitPlan): Promise<void> {
 export async function loadPlan(planId: string): Promise<VisitPlan> {
   await ready;
   const stored = state.plans[planId];
-  if (stored) return stored;
+  if (stored) {
+    await syncGuidePhotoRetention(stored);
+    return stored;
+  }
   const plan = await getPlan(planId);
   await rememberPlan(plan);
   return plan;

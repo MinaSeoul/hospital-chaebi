@@ -136,6 +136,7 @@ App Service 환경변수:
 | --- | --- |
 | `SCM_DO_BUILD_DURING_DEPLOYMENT` | 소스 원격 빌드 시 `true` |
 | `API_KEY` | 필수. 앱이 보내는 `X-API-Key`와 동일한 값 |
+| `EVENT_RETENTION_ENABLED` | 기본 꺼짐. `true`이면 신규 분석의 일정일 + 30일 보관 정책을 사용. 기존 Azure 31일 삭제 규칙 전환 전에는 켜지 않음. [전환·후속 작업](../docs/event-retention.md) |
 | `CORS_ORIGINS` | 선택. Expo 웹을 사용할 때 실제 origin을 쉼표로 구분 |
 | `PLAN_EXAMPLE_PATH` | 기본 배포 구조에서는 미설정. 파일 위치를 바꾼 경우에만 절대 경로 지정 |
 
@@ -349,7 +350,9 @@ Vision 동시성 2개 제한은 프로세스 단위입니다. 여러 인스턴�
 
 ### 31일 수명 주기 규칙 검토 기록 (2026-11-30)
 
-적용용 JSON은 [tools/azure/blob-lifecycle-31d.json](../tools/azure/blob-lifecycle-31d.json)에 있습니다. **2026-11-30 사용자 제공 포털 화면에서 새 규칙 두 개의 활성화(사용)를 확인했습니다.** 실제 삭제 실행과 보호 경로 보존 검증은 아직 하지 않았습니다. `enabled: true`인 적용용 파일이며, 기존 정책 전체를 덮어쓰기 전에 다른 규칙이 없는지 확인합니다.
+2026-12-05 후속: 사용자가 두 규칙을 ‘사용 안 함’으로 바꿨다고 알렸습니다. 정책 JSON도 현재는 `enabled: false`입니다. 아래는 당시 적용 이력입니다. 별도 `hospitalchaebi-retention` Function 배포·Timer 등록과 실제 저장소 dry-run(1072개 검사, 후보 31개, 삭제 0개)을 확인했습니다. 매일 한국 시각 03:00, 실제 삭제 꺼짐입니다. 이번 API 코드의 main 배포와 정책 활성화는 아직 별도입니다. [현재 설정·비용 확인 범위](../docs/retention-function-setup.md)를 따릅니다.
+
+정책 JSON은 [tools/azure/blob-lifecycle-31d.json](../tools/azure/blob-lifecycle-31d.json)에 있습니다. **2026-11-30 사용자 제공 포털 화면에서 새 규칙 두 개의 활성화(사용)를 확인했습니다.** 실제 삭제 실행과 보호 경로 보존 검증은 아직 하지 않았습니다. 당시에는 `enabled: true`로 적용했으며, 현재 파일은 위 후속 기록의 비활성 상태입니다. 기존 정책 전체를 덮어쓰면 다른 규칙이 소실될 수 있습니다.
 
 - 사용자 확인: 기존 `delete-after-7days`, `delete-tagged-uploads-after-7days` 비활성화 및 Blob 소프트 삭제 활성화 완료. 소프트 삭제 보존 일수는 미확인입니다.
 - 사용자 실행 결과: dry-run `candidates=189 change=0 unchanged=189 failed=0`. UUID 경로의 이미지·OCR 결과만 점검한 결과이며 `--apply`는 실행하지 않았습니다. 연결 문자열 정리는 사용자 수행 예정이며 완료 확인 전입니다.

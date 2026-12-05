@@ -6,14 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text } from '../../components/AppText';
 import { InfoBox } from '../../components/Blocks';
 import { Badge } from '../../components/Badge';
-import { daysLeft, decodeBoxes, type Box } from '../../features/archive/guidePhotoRules';
+import { daysLeft, decodeBoxes, isExpired, type Box } from '../../features/archive/guidePhotoRules';
 import { useGuidePhotos } from '../../features/archive/guidePhotos';
 import { usePlanView } from '../../features/plan/usePlanView';
 import { colors, radius, shadow, spacing, typo } from '../../theme';
 
 /**
  * 보관함의 ‘가린 사진 보기’. 서버로 보낸 가린 사진을 장 순서대로 보여 준다.
- * 이 휴대폰에만 30일 동안 남고 그 뒤 자동으로 지워진다. iOS에서는 두 손가락으로 크게 볼 수 있다.
+ * 서버 기한(구형 기록 30일)까지 남는다. iOS에서는 두 손가락으로 크게 볼 수 있다.
  * page(1부터)를 주면 그 장으로 바로 내려가고 ‘확인할 내용이 있는 장’ 표시를 붙인다(내용 확인 화면에서 열 때).
  * boxes(사진 안 위치, 0~1)를 주면 그 장의 사진 위에 딥로즈 테두리를 그린다.
  */
@@ -32,11 +32,11 @@ export default function GuidePhotos() {
   const { view } = usePlanView(planId);
   const insets = useSafeAreaInsets();
 
-  if (!photos) {
+  if (!photos || isExpired(photos, Date.now())) {
     return (
       <View style={styles.empty}>
         <InfoBox tone="neutral" icon="image-not-supported" title="볼 수 있는 사진이 없어요"
-          message="가린 사진은 이 휴대폰에 30일 동안만 남아요. 기간이 지났거나 이 기능이 생기기 전에 찍은 안내문이에요." />
+          message="가린 사진의 보관 기간이 지났거나 이 휴대폰에 사진이 없는 안내문이에요." />
       </View>
     );
   }

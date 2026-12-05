@@ -206,8 +206,10 @@ export default function RedactComplete() {
             }
             await saveRecoveryRecord(activeRecovery);
             setRecovery(activeRecovery);
-            const planId = await createPlanFromDocuments(documentIds.current as string[], recoveryAuth(activeRecovery));
-            await keepGuidePhotos(planId, files, groups.map((pages, i) => ({ id: documentIds.current[i] ?? null, pages })));
+            let retention: import('../types/visitPlan').VisitPlan['retention'];
+            const planId = await createPlanFromDocuments(documentIds.current as string[], recoveryAuth(activeRecovery),
+                value => { retention = value; });
+            await keepGuidePhotos(planId, files, groups.map((pages, i) => ({ id: documentIds.current[i] ?? null, pages })), retention);
             await removeRecoveryRecord(activeRecovery.id);
             setRecovery(null);
             await openResult(planId, []);
@@ -240,7 +242,7 @@ export default function RedactComplete() {
                     if (outcome.reason === 'status') {
                         if (outcome.status.state === 'completed' && outcome.status.result_id) {
                             if (activeRecovery.kind === 'plan') {
-                                await keepGuidePhotos(outcome.status.result_id, activeRecovery.fileUris ?? [], withDocuments(activeRecovery));
+                                await keepGuidePhotos(outcome.status.result_id, activeRecovery.fileUris ?? [], withDocuments(activeRecovery), outcome.status.expires_at ?? undefined);
                                 await removeRecoveryRecord(activeRecovery.id);
                                 setRecovery(null);
                                 await openResult(outcome.status.result_id, []);
@@ -300,7 +302,7 @@ export default function RedactComplete() {
             setRecovery(updated);
             if (status.state === 'completed' && status.result_id) {
                 if (updated.kind === 'plan') {
-                    await keepGuidePhotos(status.result_id, updated.fileUris ?? [], withDocuments(updated));
+                    await keepGuidePhotos(status.result_id, updated.fileUris ?? [], withDocuments(updated), status.expires_at ?? undefined);
                     await openResult(status.result_id, []);
                 }
                 else {
@@ -510,7 +512,7 @@ export default function RedactComplete() {
           <ConsentLine title="일정을 찾는 데만 써요" text="날짜·장소·준비물을 찾는 데만 씁니다."/>
           <ConsentLine title="내 일정과 준비 안내를 연결해요" text="예정 일정의 병원·검사명·날짜·시간을 서버로 보내 함께 비교해요. 연결은 이 휴대폰에 저장돼요."/>
           <ConsentLine title="서버 보관 안내" text="가린 사진·결과는 서버에 저장되며, 자동 삭제는 아직 보장되지 않아요."/>
-          <ConsentLine title="이 휴대폰에 30일 보관" text="가린 사진은 보관함에서 30일 동안 다시 볼 수 있고, 그 뒤 자동으로 지워져요."/>
+          <ConsentLine title="가린 사진 보관" text="일정에 따른 보관 기한까지 사진을 다시 볼 수 있어요. 날짜를 확인할 수 없으면 저장 후 30일 동안 보관해요."/>
         </View>
       </>}
 

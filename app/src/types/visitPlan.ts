@@ -140,6 +140,13 @@ export interface VisitPlan {
   instructions: Instruction[];
   contacts: Contact[];
   evidence: Evidence[];
+  /** 서버에서 계산한 보관 기한. 구형 서버·기존 저장 결과는 생략한다. */
+  retention?: {
+    policy: 'event_date_30d_v1' | (string & {});
+    basis: 'event_date' | 'registration' | (string & {});
+    anchor_date: string | null;
+    expires_at: string;
+  } | null;
 }
 
 /** 서버 오류 응답 (서버 아키텍처 기본안 v0.1) */
