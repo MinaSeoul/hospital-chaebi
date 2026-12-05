@@ -50,7 +50,62 @@ def care_rule(text, line):
             'status': 'extracted', 'review_reason': None}
 
 
+# 수술 전 안내: 입원일·병실과 함께 수술명·수술 예정일이 적혀 있다.
+SURGERY_LINES = [
+    '갑상선 수술 전 안내',
+    '입원일 2026년 12월 2일 (수)',
+    '병실 132병동 1325호 02번',
+    '수술명 갑상선 절제술',
+    '수술 예정일 : 2026년 12월 4일 (금) 오전 11:00',
+    '수술 시간은 수술실 일정에 따라 담당간호사가 안내해 드립니다.',
+    '2. 수술 당일 (12월 4일 금요일)',
+    '금식을 유지하고, 아침 약은 의료진이 복용하도록 지시한 약만 드세요.',
+    '보호자 1인만 상주 가능',
+]
+
+
+def surgery_output():
+    output = admission_output(field('2026-12-02', '2026년 12월 2일 (수)', ['E2']),
+                              field('132병동 1325호 02번', '132병동 1325호 02번', ['E3']),
+                              instructions=[care_rule('보호자 1인만 상주 가능', 9)])
+    output['events'].append({
+        'event_id': 'a2', 'kind': 'surgery', 'basis': 'reservation', 'basis_evidence_ids': ['E4', 'E5'],
+        'fields': {'date': field('2026-12-04', '2026년 12월 4일 (금)', ['E5']), 'department': ABSENT,
+                   'exam_name': field('갑상선 절제술', '갑상선 절제술', ['E4']), 'location': ABSENT},
+        'times': [{'kind': 'appointment', 'start': '11:00', 'end': None, 'raw_text': '오전 11:00',
+                   'evidence_ids': ['E5', 'E6'], 'status': 'needs_review', 'review_reason': 'ambiguous',
+                   'candidates': [], 'selection_ids': []}],
+    })
+    fasting = care_rule('금식을 유지하고, 아침 약은 의료진이 복용하도록 지시한 약만 드세요.', 8)
+    output['instructions'].append({**fasting, 'category': 'fasting', 'applies_to': ['a2'],
+                                   'context_evidence_ids': ['E7'], 'evidence_ids': ['E7', 'E8']})
+    return output
+
+
 class AdmissionNoticeTests(unittest.TestCase):
+    def test_prompt_lets_the_model_add_a_surgery_beside_the_admission(self):
+        self.assertNotIn('event 하나를 만든다', SYSTEM_PROMPT)
+        self.assertIn('수술 예정일', SYSTEM_PROMPT)
+        self.assertIn('kind="surgery"', SYSTEM_PROMPT)
+        self.assertIn('수술실 일정에 따라', SYSTEM_PROMPT)
+
+    def test_admission_and_surgery_in_one_notice_stay_separate(self):
+        plan = plan_from((document('thyroid', SURGERY_LINES), surgery_output()))
+        self.assertEqual(plan['document']['doc_type'], 'admission_notice')
+        events = {e['kind']: e for e in plan['events']}
+        self.assertEqual(set(events), {'admission', 'surgery'})
+        surgery = events['surgery']
+        self.assertEqual(surgery['fields']['exam_name']['value'], '갑상선 절제술')
+        self.assertEqual(surgery['fields']['date']['value'], '2026-12-04')
+        self.assertFalse(surgery['fields']['date']['needs_review'])
+        self.assertEqual([(t['start'], t['needs_review']) for t in surgery['times']], [('11:00', True)])
+        self.assertEqual(events['admission']['fields']['date']['value'], '2026-12-02')
+        self.assertFalse(events['admission']['fields']['date']['needs_review'])
+        targets = {i['text']: i['applies_to'] for i in plan['instructions']}
+        self.assertEqual(targets['보호자 1인만 상주 가능'], [events['admission']['event_id']])
+        fasting = next(text for text in targets if '금식' in text)
+        self.assertEqual(targets[fasting], [surgery['event_id']])
+
     def test_admission_is_a_schema_kind_and_prompt_covers_it(self):
         self.assertIn('admission', EVENT_KINDS)
         self.assertIn('admission_notice', DOC_TYPES)
