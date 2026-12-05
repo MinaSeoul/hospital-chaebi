@@ -216,3 +216,9 @@ TC-FN-004-L을 추가했다. 같은 원문·대상의 분할 안내는 내용 �
 | 요구사항 | 유스케이스·설계 | 코드 | 테스트 | 상태 |
 | --- | --- | --- | --- | --- |
 | FR-010·011 | UC-001 같은 일정 합치기 · UC-005 · UI-12 | `server/services/vision.py`(사후 안내 속 대상 수술 날짜는 일정으로 만들지 않음), `app/src/features/schedule/sameSchedule.ts`, `app/src/app/result/[planId]/index.tsx`, `app/src/features/plan/ReviewEventCard.tsx` | TC-FN-011-B | 자동 테스트 통과(합성 자료). 실제 재판독·실기기 확인 미실행, 팀 검토 전 |
+
+### 2026-12-06 항목이 많은 안내문의 일정 비교
+
+| 요구사항 | 유스케이스·설계 | 코드 | 테스트 | 상태 |
+| --- | --- | --- | --- | --- |
+| FR-010 | UC-005 · UI-10 | `server/services/preparation_matching.py`(안내×후보 36개 단위로 나눠 최대 4개 동시 비교, 짧은 추론 설정 `PREPARATION_REASONING_EFFORT` 기본 low) | TC-FN-010-P | 자동 테스트 통과, 실제 AI 측정 완료(합성 자료). 실기기 확인 미실행 |
