@@ -12,6 +12,7 @@ _CLOCKS = re.compile(rf'{_CLOCK}(?:\s*(?:~|～|–|—|-|부터)\s*{_CLOCK}\s*(?
 _ESTIMATE_BEFORE = re.compile(r'(?<![가-힣])(?:약|대략|대강|예상(?:\s*(?:시각|시간))?)\s*[:：]?\s*$', re.I)
 _ESTIMATE_AFTER = re.compile(r'^\s*(?:(?:경|쯤)(?:에)?|정도|전후|예상)(?![가-힣])')
 _CARE_TITLE = re.compile(r'^[가-힣A-Za-z/·ㆍ()\s]*(?:검사|시술|수술|퇴원)\s*후\s*(?:생활\s*)?(?:유의\s*사항|주의\s*사항|안내)\s*$')
+_ADMISSION_DATE_LABEL = re.compile(r'입원\s*(?:예정\s*)?(?:일자|일시|날짜|일)(?!\s*수)')
 _PREPARATION_TITLE = re.compile(r'(?:검사|시술|수술)\s*(?:전|준비)\s*(?:안내|주의|준비)|예약\s*(?:안내|확인)')
 
 
@@ -122,6 +123,16 @@ def same_visit_date(evidence, event):
     anchor = anchors[0]
     return dict(value=value, raw_text=anchor.text, status='extracted', review_reason=None,
                 evidence_ids=[anchor.short_id, *[label.short_id for label in labels]], selection_ids=[], candidates=[])
+
+
+def admission_date_unlabeled(evidence, event) -> bool:
+    """An admission date is confirmed only by an admission-date label in its own cited lines."""
+    if event.get('kind') != 'admission':
+        return False
+    field = (event.get('fields') or {}).get('date') or {}
+    sources = [evidence[key] for key in field.get('evidence_ids') or []
+               if key in evidence and evidence[key].kind != 'selection_mark']
+    return not any(_ADMISSION_DATE_LABEL.search(item.text) for item in sources)
 
 
 def context_only_event(evidence, event) -> bool:
