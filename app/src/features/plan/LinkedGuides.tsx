@@ -20,10 +20,11 @@ function Guide({ id, instructions, automatic, scheduleKey }: { id: string; instr
   const [confirming, setConfirming] = useState(false);
   const { view } = usePlanView(id);
   const { isDone, toggleDone } = useChecklist(id, scheduleKey);
-  const name = view?.hospital ? `${view.hospital} 준비 안내` : '준비 안내';
+  // AI가 정한 안내문 제목(‘갑상선 수술 후 주의사항’)을 준비사항 제목으로 쓴다. 예전 결과처럼 제목이 없으면 기존 이름을 쓴다.
+  const name = view?.title ?? (view?.hospital ? `${view.hospital} 준비 안내` : '준비 안내');
   const count = instructions.length;
   return <>
-    {view && count > 0 ? <Checklist title="연결한 안내문의 준비사항" items={instructions} isDone={isDone} onToggle={toggleDone} sourcePlanId={id} /> : null}
+    {view && count > 0 ? <Checklist title={view?.title ?? '연결한 안내문의 준비사항'} items={instructions} isDone={isDone} onToggle={toggleDone} sourcePlanId={id} /> : null}
     {view && instructions.some(item => item.review.needsReview || item.referenceTitle) ? <SourceEvidence planId={id} evidence={instructions.flatMap(item => item.evidence)} /> : null}
     <SectionHeader title="연결된 안내문" right="1장" />
     <View style={styles.card}>

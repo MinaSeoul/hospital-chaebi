@@ -174,6 +174,7 @@ OUTPUT_SCHEMA = _obj({
         'cardinality': {'type': 'string', 'enum': ['single', 'multiple', 'none']},
     })},
     'hospital': _FIELD,
+    'title': _nullable('string'),
     'events': {'type': 'array', 'items': _obj({
         'event_id': {'type': 'string'},
         'kind': {'type': 'string', 'enum': EVENT_KINDS},
@@ -292,7 +293,8 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
   b. role=choice일 때 state는 selected/unselected/unclear다. 같은 선택 그룹에는 같은 group_id를 쓰고, 하나만 고르는 장소·시각은 cardinality=single, 독립 검사·준비 항목들은 multiple이다. 선택된 항목뿐 아니라 같은 그룹의 미선택 항목도 기록한다. 실제로 하나만 골라야 하는 그룹에서 여러 개가 선택됐거나 어느 항목을 가리키는지 모호하면 확인 필요다.
   c. 인쇄 네모·체크가 반복되는 제목이나 목록이면 list_marker/not_applicable, 이미 인쇄된 단일 값이나 일반 안내를 동그라미·밑줄·형광펜으로 강조했으면 emphasis/not_applicable이다. 이 두 역할의 group_id=null, cardinality=none이다. 여러 선택지 중 하나를 고르는 동그라미·밑줄과 구분한다. 형광펜만으로 새 검사 일정을 만들지 않는다.
   d. 각 필드·시각·안내의 selection_ids에는 그 항목 자체에 적용되는 selections ID만 넣는다. 관련 표시가 없으면 []. 선택 검사 일정의 exam_name에는 해당 selected 관측을 반드시 연결한다. 다른 날짜·시각·장소나 다른 행의 선택 ID를 빌리지 않는다. choice의 target_text는 출력의 value/raw_text/text에 포함되는 선택지 문구로 적는다. 날짜와 시각을 함께 둘러싼 강조는 같은 emphasis를 두 필드에서 참조할 수 있다.
-  e. 선택된 값과 실제 예약·시행 근거만 events에 넣고 미선택 안내는 instructions에 넣지 않는다. 선택된 검사명이 같은 줄의 여러 선택지 중 하나여도 정확한 문구와 selections를 연결하면 확정할 수 있다. 다만 날짜 공란·불분명한 시각·조건·부정어·판독 불확실성은 별도로 검증한다."""
+  e. 선택된 값과 실제 예약·시행 근거만 events에 넣고 미선택 안내는 instructions에 넣지 않는다. 선택된 검사명이 같은 줄의 여러 선택지 중 하나여도 정확한 문구와 selections를 연결하면 확정할 수 있다. 다만 날짜 공란·불분명한 시각·조건·부정어·판독 불확실성은 별도로 검증한다.
+18. title은 이 안내문이 무엇에 대한 안내인지 보여 주는 짧은 제목이다. 안내문 전체 맥락으로 정한다. 문서 맨 위 제목처럼 원문에 제목이 있으면 그 글자를 그대로 쓴다(예: '갑상선 수술 후 주의사항', '대장내시경 검사 준비 안내'). 원문 제목이 없으면 내용에 맞게 짧게 정한다(예: '수술 후 생활 안내'). 병원 이름·날짜·시각·환자 정보·번호는 넣지 않고 20자 이내로 쓴다. 정할 수 없으면 null이다."""
 
 
 def _short(text: str, limit: int = 400) -> str:

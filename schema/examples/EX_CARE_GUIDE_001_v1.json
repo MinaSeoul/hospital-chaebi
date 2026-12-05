@@ -5,6 +5,7 @@
     "doc_type": "care_guide",
     "source_type": "paper_photo",
     "hospital": "가상병원",
+    "title": null,
     "pages": [
       {
         "number": 1,

@@ -99,6 +99,7 @@ class DocumentInfo(ContractModel):
     doc_type: str
     source_type: str
     hospital: str | None
+    title: str | None = None
     pages: list[DocumentPage]
     completeness: str
     group_id: str | None

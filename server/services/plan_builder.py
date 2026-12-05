@@ -88,6 +88,26 @@ def _sort_key(event: dict) -> tuple[str, str]:
     return day, start
 
 
+TITLE_LIMIT = 20
+
+
+def document_title(value) -> str | None:
+    """AI가 정한 안내문 제목. 화면 제목으로만 쓰므로 짧고 숫자·개인정보가 없는 글만 받는다."""
+    if not isinstance(value, str):
+        return None
+    text = ' '.join(value.split()).strip(' ·-:')
+    if not text or len(text) > TITLE_LIMIT or re.search(r'\d', text):
+        return None
+    return text
+
+
+def plan_title(titles, doc_type) -> str | None:
+    """한 종류의 안내문이면 첫 제목, 여러 종류가 섞이면 제목을 정하지 않는다."""
+    if doc_type in {'mixed', 'out_of_scope', 'unknown'}:
+        return None
+    return next((title for _, title in titles if title), None)
+
+
 def validate_hospital_merge(results: list[VisionResult]) -> None:
     if len(results) <= 1:
         return  # single-document behavior, including unknown hospital, is unchanged
@@ -133,6 +153,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
     registry = _EvidenceRegistry()
     events, instructions, contacts, doc_types = [], [], [], []
     hospital = None
+    titles = []
     event_docs: dict[str, int] = {}
     page_offset = 0
     pending_links = []
@@ -143,6 +164,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
                            document_id=result.document_id, diagnostics=diagnostics,
                            source_confirmations=result.reading_check.get('source_confirmations', []))
         out = result.output
+        titles.append((out.get('doc_type'), document_title(out.get('title'))))
         if diagnostics is not None:
             for resolution in result.reading_check.get('resolved_sources', []):
                 decision = ReviewDecision('extracted', None)
@@ -251,6 +273,7 @@ def build_plan(plan_id: str, results: list[VisionResult], page_counts: list[int]
             'doc_type': doc_type,
             'source_type': 'paper_photo',
             'hospital': hospital,
+            'title': plan_title(titles, doc_type),
             'pages': pages,
             'completeness': completeness,
             'group_id': None,
