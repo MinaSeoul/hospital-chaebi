@@ -63,7 +63,7 @@ export function Checklist({
         <Pressable
           accessibilityRole="checkbox"
           accessibilityState={{ checked }}
-          accessibilityLabel={`${item.categoryLabel}${item.review.needsReview ? `, ${item.review.label ?? '내용 확인'}` : ''}, ${item.condition ? `해당하는 경우 ${item.condition}, ` : ''}${shown}`}
+          accessibilityLabel={`${item.categoryLabel}${item.review.needsReview ? `, ${item.review.label ?? '내용 확인'}` : ''}, ${presentation.condition ? `해당하는 경우 ${presentation.condition}, ` : ''}${shown}`}
           accessibilityHint={checked ? '누르면 확인을 취소해요' : confirm ? '누르면 읽고 확인했다고 표시해요' : '누르면 챙겼다고 표시해요'}
           onPress={() => onToggle(item.id)}
           style={({ pressed }) => [styles.wrap, pressed && styles.pressed]}
