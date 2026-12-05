@@ -58,6 +58,7 @@ export interface InstructionView {
   id: string;
   notApplicable?: boolean;
   originalTargetKeys?: string[];
+  category?: Instruction['category'];
   categoryLabel: string;
   /** 금식·복약·주의사항처럼 꼭 지켜야 하는 항목 */
   important: boolean;
@@ -287,6 +288,7 @@ function toInstructionView(i: Instruction, byId: Map<string, LinkedEvidence>): I
   return {
     id: i.instruction_id,
     categoryLabel: CATEGORY_LABEL[i.category] ?? '안내',
+    category: i.category,
     important,
     group: informational || fastingNotRequired(i) ? 'know' : important ? 'keep' : PREPARE_CATEGORIES.has(i.category) ? 'prepare' : 'know',
     text: i.text,

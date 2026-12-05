@@ -7,7 +7,7 @@ import { BottomSheet, InfoBox, SectionHeader } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { colors, radius, spacing, typo } from '../../theme';
 import { chooseInstructionTarget, chooseInstructionTargets } from './preparationLinkStore';
-import { excludedInstruction, linkReason, linkTargets, originalLink, validLink, validTargets } from './preparationLinks';
+import { comparisonCandidates, excludedInstruction, linkReason, linkTargets, originalLink, validLink, validTargets } from './preparationLinks';
 import { useAutomaticPreparationLinks } from './useAutomaticPreparationLinks';
 import { stripListMarks } from './tidyText';
 import type { PlanView } from './viewModel';
@@ -46,11 +46,11 @@ export function AutomaticPreparationLinks({ view }: { view: PlanView | null }) {
     setSelecting(null);
   }
   const decision = result?.decisions.find(d => d.instruction_id === selecting);
-  const options = candidates.filter(c => !c.date || c.date >= todayKey())
+  const options = comparisonCandidates(candidates, view, todayKey())
     .sort((a, b) => Number(decision?.candidate_keys.includes(b.key)) - Number(decision?.candidate_keys.includes(a.key)));
   return <View style={{ gap: spacing.sm }}>
     <SectionHeader title="준비 안내와 일정 연결" />
-    {status === 'loading' ? <InfoBox tone="info" icon="schedule" message="예정된 병원 일정과 안내를 비교하고 있어요. 다른 내용은 먼저 볼 수 있어요." /> : null}
+    {status === 'loading' ? <InfoBox tone="info" icon="schedule" message="병원 일정과 안내를 비교하고 있어요. 다른 내용은 먼저 볼 수 있어요." /> : null}
     {status === 'error' ? <>
       <InfoBox tone="info" icon="info-outline" message={incomplete
         ? '일부 일정을 불러오지 못해 자동 연결을 기다리고 있어요. 안내는 보관되어 있어요.'
