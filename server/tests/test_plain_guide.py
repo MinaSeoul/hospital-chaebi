@@ -141,6 +141,46 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(validate(item, '검사 후 샤워를 피하세요. 단, 다음날부터도 샤워하지 마세요.'), 'exception_changed')
         self.assertIsNone(validate(item, '검사 후에는 샤워를 피하세요. 단, 다음날부터는 샤워해도 돼요.'))
 
+    def test_list_numbers_inside_text_may_be_dropped(self):
+        item = GuideItem('l', 'arrival', '1) 뼈 스캔 촬영 직전에 소변을 보신 후 2) 이 종이를 함에 넣고 대기\n하십시오.', None)
+        self.assertIsNone(validate(item, '뼈 스캔 촬영 직전에 소변을 보신 후 이 종이를 함에 넣고 기다리세요.'))
+        lines = GuideItem('l', 'arrival', '소아 (수면)\n1)1시간 일찍 병원 도착\n2)재우지 말기 3)보호자 동반\n3)검사2시간전 물 가능',
+                          '소아 (수면)')
+        self.assertIsNone(validate(lines, '소아 (수면): 1시간 일찍 병원에 오세요. 아이를 재우지 말고 보호자와 함께 오세요. '
+                                          '검사 2시간 전에는 물을 마셔도 됩니다.'))
+        self.assertEqual(validate(lines, '소아 (수면): 2시간 일찍 병원에 오세요. 아이를 재우지 말고 보호자와 함께 오세요. '
+                                         '검사 2시간 전에는 물을 마셔도 됩니다.'), 'numbers_changed')
+
+    def test_numbers_in_parentheses_are_still_checked(self):
+        item = GuideItem('p', 'arrival', '1월(30일)이내 키를 재십시오.', None)
+        self.assertEqual(validate(item, '1월(20일) 이내에 키를 재세요.'), 'numbers_changed')
+
+    def test_condition_taken_from_text_is_not_counted_twice(self):
+        item = GuideItem('c', 'other', '1-16세 이하의 소아인 경우 1월(30일)이내 신장(키) 측정 필요', '1-16세 이하의 소아인 경우')
+        self.assertIsNone(validate(item, '1-16세 이하의 소아인 경우 1월(30일) 이내에 키를 재야 합니다.'))
+        self.assertEqual(validate(item, '1월(30일) 이내에 키를 재야 합니다.'), 'condition_missing')
+
+    def test_each_condition_line_must_stay(self):
+        item = GuideItem('c', 'other', '변경을 원하시는 고객께서는 전화 주시고, 미수납 고객께서는 수납 후 검사를 받으시기 바랍니다.',
+                         '변경을 원하시는 고객께서는\n미수납 고객께서는')
+        self.assertIsNone(validate(item, '변경을 원하시는 고객께서는 전화해 주세요. 미수납 고객께서는 수납 후 검사를 받으세요.'))
+        self.assertEqual(validate(item, '변경을 원하시는 고객께서는 전화해 주세요. 수납 후 검사를 받으세요.'),
+                         'condition_missing')
+
+    def test_dan_inside_a_word_is_not_an_exception(self):
+        item = GuideItem('d', 'medication', '√ 항응고제(아스피린계열)는 복용을 중단 하십시오', None)
+        self.assertIsNone(validate(item, '항응고제(피가 굳는 것을 막는 약, 아스피린계열)는 복용을 중단하세요.'))
+
+    def test_parentheses_around_time_do_not_change_unit(self):
+        item = GuideItem('t', 'fasting', '당일 ( 11:30 )시 부터 음식을 드시지 마십시오.', None)
+        self.assertIsNone(validate(item, '당일 11:30시 부터 음식을 드시지 마세요.'))
+        self.assertEqual(validate(item, '당일 11:30분 부터 음식을 드시지 마세요.'), 'unit_changed')
+
+    def test_comma_after_go_still_separates_clauses(self):
+        item = GuideItem('m', 'medication', '금식 중에는 아스피린을 복용하지 마시고, 와파린은 검사 후 복용하십시오.', None)
+        self.assertIsNone(validate(item, '금식 중에는 아스피린을 드시지 마세요. 와파린은 검사 후 드세요.'))
+        self.assertEqual(validate(item, '금식 중에는 아스피린을 드세요. 와파린은 검사 후 드시지 마세요.'), 'negation_changed')
+
     def test_empty_or_runaway_text_is_rejected(self):
         self.assertEqual(validate(FASTING, '  '), 'empty')
         self.assertEqual(validate(FASTING, '단, 오후 9시 이후 전날 드시지 마세요. ' * 20), 'too_long')
