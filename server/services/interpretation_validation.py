@@ -11,9 +11,9 @@ from .evidence_validation import (appointment_temporal_context, dates_for_quote,
 from .instruction_validation import (
     InstructionQuote, coalesced_instruction_quotes, neutral_instruction_heading, validate_instruction_quotes,
 )
-from .event_validation import (context_date_sources, context_only_event, same_visit_date, estimated_clock,
-                               selected_exam_supported, explicit_schedule_row, reservation_clock_supported,
-                               reservation_clock_context)
+from .event_validation import (admission_date_unlabeled, context_date_sources, context_only_event, same_visit_date,
+                               estimated_clock, selected_exam_supported, explicit_schedule_row,
+                               reservation_clock_supported, reservation_clock_context)
 from .instruction_citations import ROLE_KEYS, valid_instruction_roles
 from .instruction_marks import confirmed_list_markers
 from .instruction_linking import common_preparation_heading_ids, preparation_heading_ids
@@ -642,6 +642,14 @@ def check_event(checker, raw, *, path):
         if checker.diagnostics is not None:
             checker.diagnostics.add(checker.document_id, f'{path}.fields.date', IssueKind.INTERPRETATION,
                                     'context_date', fields['date']['evidence_ids'], fields['date'])
+    date_field = fields.get('date')
+    if (date_field and date_field['value'] and not date_field['needs_review']
+            and admission_date_unlabeled(checker.evidence, raw)):
+        # 라벨 없는 날짜나 '신청일자'는 입원일일 가능성이 높아도 사용자가 확인한다.
+        date_field.update(status='needs_review', needs_review=True, review_reason='ambiguous')
+        if checker.diagnostics is not None:
+            checker.diagnostics.add(checker.document_id, f'{path}.fields.date', IssueKind.INTERPRETATION,
+                                    'admission_date_unlabeled', date_field['evidence_ids'], date_field)
     for index, raw_time in enumerate(raw.get('times') or []):
         time_path = f'{path}.times.{index}'
         checked = check_time(checker, raw_time, path=time_path)
@@ -664,5 +672,5 @@ def check_event(checker, raw, *, path):
         if checker.diagnostics is not None:
             checker.diagnostics.add(checker.document_id, f'{path}.fields.date', IssueKind.INTERPRETATION,
                                     'missing_date', [], fields['date'])
-    kind = raw.get('kind') if raw.get('kind') in {'clinic', 'exam', 'next_visit'} else 'other'
+    kind = raw.get('kind') if raw.get('kind') in {'clinic', 'exam', 'next_visit', 'admission'} else 'other'
     return dict(kind=kind, fields=fields, times=times)

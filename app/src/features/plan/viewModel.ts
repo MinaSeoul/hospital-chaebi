@@ -164,6 +164,7 @@ const EVENT_KIND_LABEL: Record<string, string> = {
   clinic: '진료',
   exam: '검사',
   next_visit: '다음 진료',
+  admission: '입원',
   other: '일정',
 };
 

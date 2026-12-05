@@ -178,3 +178,9 @@ TC-FN-004-L을 추가했다. 같은 원문·대상의 분할 안내는 내용 �
 | 요구사항 | 유스케이스·설계 | 코드 | 테스트 | 상태 |
 | --- | --- | --- | --- | --- |
 | FR-004 | UI-06 원문 / 쉬운 설명 전환 | `usePlainGuides.ts`, `plainGuideCore.ts`, `Checklist.tsx` | TC-FN-004-AO | 일정 상세 화면을 열 때 쉬운 말을 미리 받는다. 원문과 어미만 다른 쉬운 말은 원문으로 보여 주고, 모두 같으면 ‘쉬운 말’ 탭을 숨긴다. 앱 자동 테스트 346개 통과. 실기기 확인은 남아 있다. |
+
+### 2026-12-05 입원 안내 인식
+
+| 요구사항 | 유스케이스·설계 | 코드 | 테스트 | 상태 |
+| --- | --- | --- | --- | --- |
+| FR-003·004 | UC-002 입원 안내 · 데이터베이스설계서 `event.kind`·`document.doc_type` | `server/services/vision.py`, `event_validation.py`, `interpretation_validation.py`, `plan_builder.py`, `event_merge.py`, `app/src/features/plan/viewModel.ts`, `scheduleCategory.ts` | TC-FN-003-ADM | 자동 테스트 통과(합성 자료). 실제 안내문 판독과 실기기 검증 미실행, 팀 검토 전 |
