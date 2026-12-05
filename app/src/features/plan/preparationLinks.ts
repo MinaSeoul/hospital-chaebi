@@ -2,6 +2,7 @@ import type { ManualSchedule } from '../schedule/manualSchedule';
 import type { PlanView } from './viewModel';
 import { resolveInstructionLink } from './instructionReview';
 import { withInstructionReviewCounts } from './eventDisplay';
+import { linkCategory, type LinkCategory } from './scheduleCategory';
 
 export interface LinkCandidate {
   key: string;
@@ -10,6 +11,8 @@ export interface LinkCandidate {
   exam_name: string | null;
   department?: string | null;
   identity_confirmed?: boolean;
+  /** 진료·검사·수술·입원 중 어떤 일정인지. 안내의 종류와 먼저 맞춰 본다. */
+  category?: LinkCategory;
   date: string | null;
   time: string | null;
   confirmed: boolean;
@@ -24,6 +27,10 @@ export interface LinkDecision {
   candidate_keys: string[];
   evidence_ids: string[];
   reason: string;
+  /** 이 안내가 어떤 일정을 위한 것인지(원문 근거가 있을 때만) */
+  event_category?: LinkCategory;
+  /** 같은 종류의 일정 중 권할 만한 것, 비슷한 순 */
+  ranked_keys?: string[];
 }
 export interface LinkResult {
   plan_id: string;
@@ -41,30 +48,33 @@ export interface InstructionLink {
 export type InstructionLinks = Record<string, Record<string, InstructionLink>>;
 
 export function candidate(value: Omit<LinkCandidate, 'revision'>): LinkCandidate {
-  const { key, title, hospital, exam_name, department, identity_confirmed, date, time, confirmed } = value;
-  const fields = { key, title, hospital, exam_name, department, identity_confirmed, date, time, confirmed };
+  const { key, title, hospital, exam_name, department, identity_confirmed, category, date, time, confirmed } = value;
+  const fields = { key, title, hospital, exam_name, department, identity_confirmed, category, date, time, confirmed };
   return { ...fields, revision: JSON.stringify(fields) };
 }
 
 export function manualCandidate(item: ManualSchedule): LinkCandidate {
   return candidate({ key: `m:${item.id}`, title: item.title, hospital: item.hospital?.trim() || null,
-    exam_name: item.title, date: item.dateKey, time: item.time, confirmed: true });
+    exam_name: item.title, category: linkCategory(item.title), date: item.dateKey, time: item.time, confirmed: true });
+}
+
+export function eventCandidate(view: PlanView, event: PlanView['events'][number]): LinkCandidate {
+  const department = event.details.find(field => field.label === '진료과');
+  return candidate({
+    key: `d:${view.planId}:${event.id}`, title: event.title, hospital: view.hospital,
+    exam_name: event.examName?.text ?? null, department: department?.text ?? null,
+    identity_confirmed: event.examName?.text ? !event.examName.review.needsReview
+      : !!department?.text && !department.review.needsReview,
+    category: linkCategory(event.title, event.kindLabel),
+    date: event.dateReview.needsReview ? null : event.dateKey,
+    time: event.times.some(time => time.review.needsReview) ? null : event.startTime,
+    confirmed: !!event.dateKey && !event.dateReview.needsReview && !!event.examName?.text &&
+      !event.examName.review.needsReview,
+  });
 }
 
 export function eventCandidates(view: PlanView): LinkCandidate[] {
-  return view.events.map(event => {
-    const department = event.details.find(field => field.label === '진료과');
-    return candidate({
-      key: `d:${view.planId}:${event.id}`, title: event.title, hospital: view.hospital,
-      exam_name: event.examName?.text ?? null, department: department?.text ?? null,
-      identity_confirmed: event.examName?.text ? !event.examName.review.needsReview
-        : !!department?.text && !department.review.needsReview,
-      date: event.dateReview.needsReview ? null : event.dateKey,
-      time: event.times.some(time => time.review.needsReview) ? null : event.startTime,
-      confirmed: !!event.dateKey && !event.dateReview.needsReview && !!event.examName?.text &&
-        !event.examName.review.needsReview,
-    });
-  });
+  return view.events.map(event => eventCandidate(view, event));
 }
 
 export function candidateSnapshot(candidates: LinkCandidate[]) {
@@ -163,7 +173,9 @@ export function applyAutomaticLinks(current: Record<string, InstructionLink>, re
       continue;
     }
     const targets = decision.targets ?? (decision.target_key ? [{ key: decision.target_key, revision: decision.target_revision }] : []);
+    // 다른 안내문·직접 입력한 일정에는 묻고 나서 연결한다. 같은 안내문의 일정만 자동으로 연결한다.
     if (decision.status === 'automatic' && targets.length && new Set(targets.map(t => t.key)).size === targets.length &&
+      targets.every(t => t.key.startsWith(`d:${result.plan_id}:`)) &&
       targets.every(t => candidates.some(c => c.key === t.key && c.revision === t.revision))) {
       next[id] = { targets, mode: 'automatic' };
     } else if (decision.reason === 'aftercare_target_mismatch') {
@@ -190,6 +202,50 @@ export function linkReason(reason: string): string {
     unproven_aftercare: '어느 검사·수술 후 안내인지 확인해 주세요.',
     aftercare_target_mismatch: '이 안내에 해당하는 검사·수술 일정을 골라 주세요.',
     comparison_limit: '비교할 일정이 많아요. 적용할 일정을 직접 골라 주세요.',
+    confirm_other_schedule: '이미 저장된 일정과 같은지 확인해 주세요.',
+    category_mismatch: '안내와 종류가 다른 일정이에요. 맞는 일정을 골라 주세요.',
   };
   return messages[reason] ?? '어느 일정에 필요한 안내인지 골라 주세요.';
+}
+
+export interface LinkSuggestions {
+  /** 이 안내가 어떤 일정을 위한 것인지. 알 수 없으면 'unknown' */
+  category: LinkCategory;
+  /** 가장 비슷한 일정. 없으면 null */
+  best: LinkCandidate | null;
+  /** 같은 종류에서 권하는 일정, 비슷한 순으로 최대 3개 */
+  recommended: LinkCandidate[];
+  /** ‘다른 일정에서 찾기’에서 보여 줄 나머지 일정 */
+  others: LinkCandidate[];
+}
+
+const MAX_RECOMMENDED = 3;
+
+/**
+ * 고르는 목록을 단계로 나눈다. 처음에는 같은 종류에서 권하는 일정만 최대 3개 보여 주고,
+ * 종류가 다르거나 지난·다른 날짜 일정은 ‘다른 일정에서 찾기’를 눌렀을 때만 보여 준다.
+ */
+export function linkSuggestions(decision: LinkDecision | undefined, options: LinkCandidate[]): LinkSuggestions {
+  const byKey = new Map(options.map(c => [c.key, c]));
+  const recommended = (decision?.ranked_keys ?? []).flatMap(key => byKey.get(key) ?? []).slice(0, MAX_RECOMMENDED);
+  const shown = new Set(recommended.map(c => c.key));
+  const others = options.filter(c => !shown.has(c.key))
+    .sort((a, b) => (a.date ?? '9999-12-31').localeCompare(b.date ?? '9999-12-31') || a.key.localeCompare(b.key));
+  return { category: decision?.event_category ?? 'unknown', best: recommended[0] ?? null, recommended, others };
+}
+
+/**
+ * 안내문 한 장에 한 번만 묻기 위해, 아직 연결하지 않은 안내들이 가장 많이 가리키는 일정을 고른다.
+ * 그 일정을 1순위로 꼽은 안내만 함께 연결한다.
+ */
+export function documentSuggestion(decisions: LinkDecision[], instructionIds: string[], options: LinkCandidate[]) {
+  const byKey = new Map(options.map(c => [c.key, c]));
+  const counts = new Map<string, string[]>();
+  for (const decision of decisions) {
+    if (!instructionIds.includes(decision.instruction_id) || decision.status !== 'confirm') continue;
+    const key = decision.ranked_keys?.find(k => byKey.has(k));
+    if (key) counts.set(key, [...(counts.get(key) ?? []), decision.instruction_id]);
+  }
+  const [key, ids] = [...counts.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))[0] ?? [];
+  return key && ids ? { target: byKey.get(key)!, instructionIds: ids } : null;
 }

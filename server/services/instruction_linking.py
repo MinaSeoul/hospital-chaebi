@@ -2,6 +2,7 @@
 import re
 from dataclasses import dataclass
 
+from .event_kinds import PROCEDURE_KINDS
 from .evidence_text import selection_links, same_image
 from .evidence_validation import dates_for_quote
 from .instruction_validation import standalone_aftercare
@@ -164,7 +165,7 @@ def link_preparations(events, pending, *, selections=None, content_review=None):
     candidates = {}
     for event in events:
         name = event['fields'].get('exam_name') or {}
-        if event['kind'] != 'exam' or not name.get('value') or name.get('needs_review'):
+        if event['kind'] not in PROCEDURE_KINDS or not name.get('value') or name.get('needs_review'):
             continue
         candidates.setdefault(_compact(name['value']), []).append(event)
 

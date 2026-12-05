@@ -208,3 +208,7 @@ VisitPlan
 ### 준비 안내 적용 여부 (2026-12-03)
 
 `POST /api/plans/{plan_id}/links` 후보에 선택 필드 `department`, `identity_confirmed`를 추가한다. 날짜 확정과 검사·진료 식별을 구분한다. 구형 요청은 `confirmed`로 식별 여부를 판단한다. 응답 `not_applicable`은 전체 후보와 대조한 결과 해당 검사가 없다는 뜻이다. 원문 근거 ID를 반환하고, 후보 변경 시 재비교한다. 원문 VisitPlan·인증·기기 소유권·만료 처리는 유지한다. 앱과 서버를 함께 반영해야 새 표시를 사용할 수 있다.
+
+### 다른 일정 확인과 종류 비교 (2026-12-06)
+
+`POST /api/plans/{plan_id}/links` 후보에 선택 필드 `category`(`clinic`·`exam`·`surgery`·`admission`·`unknown`)를 추가한다. 구형 요청에 없으면 서버가 일정 이름으로 정한다. 응답 안내별로 `event_category`(원문 근거가 있을 때만, 없으면 `unknown`)와 `ranked_keys`(같은 종류에서 권하는 일정, 비슷한 순)를 추가한다. 현재 안내문 밖의 일정이 대상이면 `automatic` 대신 `confirm`과 `reason=confirm_other_schedule`을 반환하고, 종류가 다른 대상만 지지되면 `category_mismatch`를 반환한다. 비교 정책은 `preparation-links-7`로 올려 이전 캐시를 쓰지 않는다. 앱은 서버가 `automatic`을 보내도 다른 안내문·직접 입력 일정에는 자동 연결하지 않는다. VisitPlan을 바꾸지 않으며 인증·소유권·만료 처리는 같다.

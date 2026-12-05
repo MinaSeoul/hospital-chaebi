@@ -11,6 +11,7 @@ from typing import Any
 
 from openai import APIConnectionError, APIError, APITimeoutError, OpenAI
 
+from .event_kinds import EVENT_KINDS
 from .evidence_text import EvidenceStructure, TablePosition, cell_line_ids, selection_links, table_positions
 from .ocr_recheck import confirmed_word
 from .reading_uncertainty import word_range
@@ -36,7 +37,6 @@ MODEL_REVIEW_REASONS = [r for r in REVIEW_REASONS if r not in {'invalid_format',
 STATUSES = ['extracted', 'needs_review', 'absent']
 DOC_TYPES = ['clinic_appointment', 'exam_appointment', 'admission_notice', 'preparation_guide', 'care_guide',
              'out_of_scope', 'unknown']
-EVENT_KINDS = ['clinic', 'exam', 'next_visit', 'admission', 'other']
 TIME_KINDS = ['appointment', 'check_in', 'arrive_by', 'unknown']
 INSTRUCTION_CATEGORIES = ['arrival', 'fasting', 'medication', 'bring', 'caution', 'care', 'other']
 CANDIDATE_MARKS = ['printed', 'handwritten', 'checkbox', 'crossed_out', 'unknown']
@@ -241,7 +241,7 @@ SYSTEM_PROMPT = """너는 고령 환자를 돕는 병원 안내문 해석기다.
   a. 진료 후 안내문 상단의 현재·이번 진료일은 다음 예약과 구분한다. 현재 진료일·진료과만으로 별도 clinic 일정을 만들지 않으며, 날짜 공란인 검사나 다음 예약에 복사하지 않는다. 예외는 해당 검사 행의 머리글이 명시적으로 '진료 당일 검사'인 경우다. 그 행의 머리글과 현재 진료일 근거를 함께 인용한다. 다른 구역의 '다음 검사'에는 적용하지 않는다. 진료예약증 자체의 진료일은 실제 예약일이므로 보존한다. 날짜가 과거인지 미래인지로 구분하지 말고 문서에서의 역할을 따른다.
   b. '약', '경', '쯤', '전후', '예상'이 붙은 시각은 확정 예약이 아니다. 원문 그대로 별도 안내에 남긴다. 명시된 예약 시각을 예상 시각으로 바꾸지 않는다. times에도 남겨야 하면 status="needs_review", review_reason="ambiguous"로 둔다. '약 3시간' 같은 소요시간과 예약 범위도 구분한다.
 8. "검사 30분 전 도착", "검사 4시간 전부터 금식"처럼 다른 시각을 기준으로 한 상대 시각은 계산하지 않는다. 시각으로 바꾸지 말고 준비사항 원문으로 남긴다.
-9. 한 장에 예약이 여러 개면 events를 여러 개 만든다. event_id는 a1, a2, ... 순서로 붙인다. 다음 진료 예약은 kind="next_visit".
+9. 한 장에 예약이 여러 개면 events를 여러 개 만든다. event_id는 a1, a2, ... 순서로 붙인다. 다음 진료 예약은 kind="next_visit". 수술·시술 예약은 kind="surgery"이고 수술명은 exam_name에 넣는다. 수술 전 검사는 exam, 수술 후 외래는 next_visit 또는 clinic이다. 입원과 수술이 함께 정해진 입원 안내문은 15g를 따른다.
   0. 실제 시행할 검사표의 각 행은 별도 event로 보존한다. 같은 날·같은 장소의 CBC, LDL 등 채혈 항목을 하나의 검사명으로 합치지 않는다. 시각이 없는 실제 검사도 남기고 times=[]로 둔다. 병원·검사실 운영시간을 대신 넣지 않는다. 날짜·시각·장소가 같아도 다른 검사명은 합치지 않는다. 화면에서 묶어 보여주는 것은 앱이 처리한다.
   a. basis는 명시된 예약이면 reservation, 환자별 검사표에서 선택된 시행 검사면 selected_exam, 불명확하면 unknown이다. basis_evidence_ids에는 그 판단을 입증하는 예약 제목·행 또는 선택표시와 검사명 근거를 함께 넣는다.
   b. 환자별 검사표의 '해야 할 검사', '검사 일정', '진료 당일 검사'에서 선택된 검사는 날짜·시각이 비어 있어도 각각 exam 일정으로 남긴다. 체크된 검사명을 instructions에만 넣고 events에서 빠뜨리지 않는다. 관련 금식·준비물·도착 안내는 그 검사에 연결한다. 공란 날짜는 null·incomplete이고, '진료 1주일 전' 같은 상대 날짜는 계산하지 않는다.

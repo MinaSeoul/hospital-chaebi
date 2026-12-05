@@ -12,6 +12,8 @@ class ScheduleCandidate(BaseModel):
     exam_name: str | None = Field(default=None, max_length=160)
     department: str | None = Field(default=None, max_length=160)
     identity_confirmed: bool | None = None
+    # Schedule kind; older clients omit it and the server infers it from the name.
+    category: Literal['clinic', 'exam', 'surgery', 'admission', 'unknown'] | None = None
     date: CalendarDate | None = None
     time: str | None = Field(default=None, pattern=r'^(?:[01]\d|2[0-3]):[0-5]\d$')
     confirmed: bool = False
@@ -46,6 +48,9 @@ class LinkDecision(BaseModel):
     candidate_keys: list[str] = Field(default_factory=list)
     evidence_ids: list[str] = Field(default_factory=list)
     reason: str
+    # Which kind of visit the guide is for, and recommended schedules best first.
+    event_category: str = 'unknown'
+    ranked_keys: list[str] = Field(default_factory=list)
 
 
 class LinkResponse(BaseModel):

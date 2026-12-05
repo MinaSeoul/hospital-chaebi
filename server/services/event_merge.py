@@ -5,7 +5,7 @@ from .validation_result import instruction_review_details
 
 Match = Literal['same', 'conflict', 'different']
 
-_KIND_GROUP = {'clinic': 'clinic', 'next_visit': 'clinic', 'exam': 'exam', 'admission': 'admission'}
+_KIND_GROUP = {'clinic': 'clinic', 'next_visit': 'clinic', 'exam': 'exam', 'surgery': 'surgery', 'admission': 'admission'}
 _COMPARED_TIME_KINDS = ('appointment', 'check_in', 'arrive_by')
 
 

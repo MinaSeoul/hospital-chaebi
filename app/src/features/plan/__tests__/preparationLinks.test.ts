@@ -10,7 +10,7 @@ import { toPlanView } from '../viewModel';
 
 const target = candidate({ key: 'd:p:a1', title: 'MRI', hospital: '검증병원', exam_name: 'MRI',
   date: '2026-12-10', time: '10:00', confirmed: true });
-const result: LinkResult = { plan_id: 'guide', fingerprint: 'input-v1', decisions: [{ instruction_id: 'i1',
+const result: LinkResult = { plan_id: 'p', fingerprint: 'input-v1', decisions: [{ instruction_id: 'i1',
   status: 'automatic', target_key: target.key, target_revision: target.revision, candidate_keys: [target.key],
   evidence_ids: ['e1'], reason: 'supported_target' }] };
 
@@ -77,12 +77,13 @@ test('aftercare compares past operations; ordinary preparation keeps future cand
   assert.deepEqual(comparisonCandidates([past, target], view, '2026-12-05'), [past, target]);
 });
 
-test('past operation link remains valid and removes only the linking request', () => {
+test('a saved past operation is asked first; once chosen the link stays valid and removes only the linking request', () => {
   const view = preparationView();
   const past = candidate({ ...target, key: 'm:operation', date: '2026-12-01' });
   const response: LinkResult = { ...result, plan_id: view.planId, decisions: [{ ...result.decisions[0],
     instruction_id: view.linkableInstructions[0].id, target_key: past.key, target_revision: past.revision }] };
-  const links = applyAutomaticLinks({}, response, [past, target]);
+  assert.deepEqual(applyAutomaticLinks({}, response, [past, target]), {});
+  const links = { [view.linkableInstructions[0].id]: { targets: [{ key: past.key, revision: past.revision }], mode: 'manual' as const } };
   const resolved = withPreparationLinkReviews(view, links, [past, target]);
   assert.ok(validLink(links[view.linkableInstructions[0].id], [past, target]));
   assert.equal(resolved.linkableInstructions[0].linkReview?.needsReview, false);

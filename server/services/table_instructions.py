@@ -1,6 +1,7 @@
 """Restore the column meaning and row target of standalone table values."""
 import re
 
+from .event_kinds import PROCEDURE_KINDS
 from .evidence_text import EvidenceStructure, same_image
 
 
@@ -32,7 +33,7 @@ class TableInstructions:
         targets = []
         for event in self.events:
             field = (event.get('fields') or {}).get('exam_name') or {}
-            if event.get('kind') != 'exam' or field.get('status') != 'extracted' or not field.get('value'):
+            if event.get('kind') not in PROCEDURE_KINDS or field.get('status') != 'extracted' or not field.get('value'):
                 continue
             refs = [self.evidence[key] for key in field.get('evidence_ids', []) if key in self.evidence]
             for item in refs:

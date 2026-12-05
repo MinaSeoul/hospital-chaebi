@@ -49,7 +49,7 @@ export interface Field extends ExtractionMeta {
   candidates?: Candidate[] | null;
 }
 
-export type EventKind = Loose<'exam' | 'next_visit' | 'admission'>;
+export type EventKind = Loose<'exam' | 'surgery' | 'next_visit' | 'admission'>;
 
 export interface EventFields {
   date?: Field;
