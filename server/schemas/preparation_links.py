@@ -51,6 +51,8 @@ class LinkDecision(BaseModel):
     # Which kind of visit the guide is for, and recommended schedules best first.
     event_category: str = 'unknown'
     ranked_keys: list[str] = Field(default_factory=list)
+    source_ids: list[str] = Field(default_factory=list)
+    care_phase: Literal['before', 'after', 'visit', 'unspecified'] = 'unspecified'
 
 
 class LinkResponse(BaseModel):

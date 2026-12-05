@@ -32,7 +32,7 @@ export function useAutomaticPreparationLinks(view: PlanView | null) {
     .map(e => `d:${planId}:${e.id}`) : [];
   const requestCandidates = comparisonCandidates(candidates, view, today);
   const visibleCandidates = candidates.filter(c => !excluded.includes(c.key));
-  const snapshot = JSON.stringify({ policy: 'preparation-links-7', planId, candidates: requestCandidates, today, excluded,
+  const snapshot = JSON.stringify({ policy: 'preparation-links-8', planId, candidates: requestCandidates, today, excluded,
     instructions: view?.linkableInstructions.map(i => [i.id, i.text, i.condition, i.originalTargetKeys]) });
   const latest = useRef(snapshot);
   latest.current = snapshot;
@@ -75,6 +75,8 @@ export function useAutomaticPreparationLinks(view: PlanView | null) {
   }, [incomplete, reloadSchedules, snapshot]);
   const failure = comparisons.failures.get(snapshot);
   const canRetry = (incomplete && recoverable) || (!!failure?.retryable && Date.now() >= failure.nextTry);
-  return { status: comparisons.inflight.has(snapshot) ? 'loading' as const : status, retry, canRetry, incomplete, candidates: visibleCandidates, links: store.links[planId] ?? {},
+  const initialComparison = status === 'idle' && planId && remaining && !API_MOCK_MODE &&
+    !schedules.guideLinks[planId] && store.results[planId]?.request !== snapshot;
+  return { status: initialComparison || comparisons.inflight.has(snapshot) ? 'loading' as const : status, retry, canRetry, incomplete, candidates: visibleCandidates, links: store.links[planId] ?? {},
     result: store.results[planId]?.request === snapshot ? store.results[planId].result : null };
 }

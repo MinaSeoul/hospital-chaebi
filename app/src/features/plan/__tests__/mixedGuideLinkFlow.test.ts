@@ -34,7 +34,8 @@ function harness() {
   }));
   const guide = viewModel.toPlanView(JSON.parse(readFileSync(resolve('../schema/examples/EX_PREPARATION_GUIDE_001_v1.json'), 'utf8'))).linkableInstructions[0];
   view.linkableInstructions = ['수술 후 병실 도착 4시간 후에는 수면을 취하셔도 됩니다.',
-    '수술 다음날부터 제공된 목운동 설명서대로 운동하시면 됩니다.'].map((text, index) => ({
+    '수술 다음날부터 제공된 목운동 설명서대로 운동하시면 됩니다.',
+    '오전 7–8시, 오후 4–5시에는 회진이 있을 수 있습니다. 자리에 계셔주시길 바랍니다. (회진시간은 상황에 따라 변동 가능성 있습니다.)'].map((text, index) => ({
     ...guide, id: `care-${index}`, text, category: 'care', originalTargetKeys: [],
   }));
   view.unlinkedInstructions = view.linkableInstructions;
@@ -45,6 +46,7 @@ function harness() {
   const result: preparationLinks.LinkResult = { plan_id: view.planId, fingerprint: 'mixed-demo',
     decisions: view.linkableInstructions.map(i => ({ instruction_id: i.id, status: 'confirm',
       reason: 'confirm_other_schedule', event_category: 'surgery', ranked_keys: [surgery.key],
+      source_ids: ['postop'], care_phase: 'after',
       candidate_keys: [surgery.key], target_key: null, target_revision: null, evidence_ids: [] })) };
   const comparison = { status: 'idle', candidates, links, result, canRetry: true, incomplete: false, retry: () => {} };
   const schedules = { hydrated: true, planIds: [] as string[], selections: {} as Record<string, string[]>,
@@ -65,7 +67,9 @@ function harness() {
       schedules.planIds.push(id); schedules.selections[id] = ids;
     } },
     useAutomaticPreparationLinks: { useAutomaticPreparationLinks: () => comparison },
-    preparationLinkStore: { chooseInstructionTargets: async (_plan: string, id: string, targets: preparationLinks.LinkCandidate[]) => {
+    preparationLinkStore: { chooseInstructionGroup: async (_plan: string, ids: string[], targets: preparationLinks.LinkCandidate[]) => {
+      for (const id of ids) links[id] = { mode: 'manual', targets: targets.map(c => ({ key: c.key, revision: c.revision })) };
+    }, chooseInstructionTargets: async (_plan: string, id: string, targets: preparationLinks.LinkCandidate[]) => {
       links[id] = { mode: 'manual', targets: targets.map(c => ({ key: c.key, revision: c.revision })) };
     } },
     preparationLinks, eventDisplay, dayGroups, viewModel, dateUtils,
@@ -97,23 +101,48 @@ function harness() {
   return { view, surgery, comparison, links, schedules, navigation, screen, automatic, detail };
 }
 
-test('saving the four new visits exposes the existing surgery question without opening each visit', async () => {
+test('confirming only the postoperative guide comes before saving four new visits and then disappears', async () => {
   const h = harness();
-  assert.equal(h.screen().some(e => e.type === 'AutomaticPreparationLinks'), false);
-  h.screen().find(e => e.type === 'Button' && e.props.label === '일정 4개 저장하기')!.props.onPress();
-  const saved = h.screen();
-  const entry = saved.find(e => e.type === 'AutomaticPreparationLinks');
-  assert.ok(entry, 'mixed results must expose the guide confirmation after saving');
-  assert.ok(saved.indexOf(entry) < saved.findIndex(e => e.type === 'DayGroup'));
+  const before = h.screen();
+  const entry = before.find(e => e.type === 'AutomaticPreparationLinks');
+  assert.ok(entry);
+  assert.equal(before.some(e => e.type === 'ReviewDayGroup' || e.props.label === '일정 4개 저장하기'), false);
   const question = h.automatic(entry.props);
-  assert.ok(question.some(e => typeof e.props.children === 'string' && e.props.children.includes('갑상선 절제술’ 안내인가요?')));
+  assert.ok(question.some(e => typeof e.props.children === 'string' && e.props.children.includes('수술 후 안내를 기존') && e.props.children.includes('갑상선 절제술 일정에 연결할까요?')));
+  assert.ok(question.some(e => typeof e.props.children === 'string' && e.props.children.includes('회진시간은 상황에 따라')));
   await question.find(e => e.type === 'Button' && e.props.label === '네, 맞아요')!.props.onPress();
   await new Promise<void>(resolve => setImmediate(resolve));
-  assert.deepEqual(Object.keys(h.links).sort(), ['care-0', 'care-1']);
+  assert.deepEqual(Object.keys(h.links).sort(), ['care-0', 'care-1', 'care-2']);
   assert.ok(Object.values(h.links).every(link => preparationLinks.linkTargets(link)[0].key === h.surgery.key));
+  assert.equal(h.schedules.planIds.length, 0, 'confirming the guide must not save appointments');
+  assert.equal(h.automatic(entry.props).length, 0, 'no completed question, count banner or change button remains');
+  const review = h.screen();
+  assert.equal(review.some(e => e.type === 'AutomaticPreparationLinks'), false);
+  assert.equal(review.filter(e => e.type === 'ReviewDayGroup').length, 4);
+  review.find(e => e.type === 'Button' && e.props.label === '일정 4개 저장하기')!.props.onPress();
   assert.equal(h.schedules.selections[h.view.planId].length, 4);
   assert.equal(h.view.events.length, 4);
-  assert.ok(h.automatic(entry.props).some(e => e.type === 'Button' && e.props.label.includes('갑상선 절제술 보기')));
+  assert.equal(h.automatic(h.screen().find(e => e.type === 'AutomaticPreparationLinks')!.props).length, 0);
+});
+
+test('a different document is not included in the surgery confirmation even when it suggests the same target', async () => {
+  const h = harness();
+  h.comparison.result.decisions[2].source_ids = ['other-document'];
+  const question = h.automatic({ view: h.view, questionOnly: true });
+  await question.find(e => e.props.label === '네, 맞아요')!.props.onPress();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(Object.keys(h.links).sort(), ['care-0', 'care-1']);
+  assert.ok(h.screen().some(e => e.type === 'AutomaticPreparationLinks'), 'remaining document gets its own question');
+});
+
+test('comparison failure or deferring a question never prevents saving new visits', () => {
+  const h = harness();
+  h.comparison.status = 'error';
+  const entry = h.screen().find(e => e.type === 'AutomaticPreparationLinks')!;
+  assert.ok(h.automatic(entry.props).some(e => e.props.label === '자동 연결 다시 시도'));
+  h.screen().find(e => e.props.label === '나중에 연결하고 일정 확인')!.props.onPress();
+  assert.ok(h.screen().some(e => e.props.label === '일정 4개 저장하기'));
+  assert.equal(Object.keys(h.links).length, 0);
 });
 
 test('a guide-only upload still opens the existing confirmation without saving a new visit', () => {
@@ -148,9 +177,45 @@ test('unresolved guides retain manual linking and hide after the user connects t
   h.comparison.result.decisions.forEach(d => { d.ranked_keys = []; });
   const detail = h.detail({ view: h.view, eventId: 'clinic' });
   const buttons = detail.filter(e => e.props.label === '이 일정에 연결하기');
-  assert.equal(buttons.length, 2);
+  assert.equal(buttons.length, 3);
   await buttons[0].props.onPress();
   // The native handler starts an async store action; allow it to settle before the next render.
   await Promise.resolve();
-  assert.equal(h.detail({ view: h.view, eventId: 'clinic' }).filter(e => e.props.label === '이 일정에 연결하기').length, 1);
+  assert.equal(h.detail({ view: h.view, eventId: 'clinic' }).filter(e => e.props.label === '이 일정에 연결하기').length, 2);
+});
+
+test('the real link store applies a confirmed group in one update and preserves other choices', async () => {
+  const h = harness();
+  const previous = { hydrated: true, results: {}, links: {
+    [h.view.planId]: { unrelated: { mode: 'manual', targets: [{ key: 'm:other', revision: null }] } },
+    anotherPlan: { old: { mode: 'manual', targets: [] } },
+  } };
+  const writes: any[] = [], updates: any[] = [];
+  let snapshot = () => previous;
+  const exports: Record<string, any> = {};
+  const compiled = ts.transpileModule(readFileSync(resolve('src/features/plan/preparationLinkStore.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  runInNewContext(compiled, { exports, require: (id: string) => {
+    if (id === 'react') return { useSyncExternalStore: (subscribe: any, get: any) => {
+      snapshot = get; subscribe(() => updates.push(get())); return get();
+    } };
+    if (id.endsWith('/storage')) return { readStored: async () => JSON.stringify(previous),
+      writeStored: async (value: string) => { writes.push(JSON.parse(value)); } };
+    return preparationLinks;
+  } });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  exports.usePreparationLinks();
+  await exports.chooseInstructionGroup(h.view.planId, ['care-0', 'care-1', 'care-2'], [h.surgery]);
+  assert.equal(updates.length, 1, 'observers must not see a half-connected guide');
+  assert.equal(Object.keys(snapshot().links[h.view.planId]).length, 4);
+  assert.deepEqual(JSON.parse(JSON.stringify(snapshot().links.anotherPlan)), previous.links.anotherPlan);
+  assert.deepEqual(JSON.parse(JSON.stringify(snapshot().links[h.view.planId].unrelated)), previous.links[h.view.planId].unrelated);
+  await exports.acceptLinkResult('later-comparison', h.comparison.result, h.comparison.candidates);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  const stored = writes.at(-1).links[h.view.planId];
+  for (const id of ['care-0', 'care-1', 'care-2']) {
+    assert.equal(stored[id].mode, 'manual');
+    assert.equal(stored[id].targets[0].key, h.surgery.key);
+  }
 });

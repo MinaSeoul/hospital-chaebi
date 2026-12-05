@@ -50,10 +50,13 @@ export async function chooseInstructionTarget(planId: string, instructionId: str
   return chooseInstructionTargets(planId, instructionId, target ? [target] : []);
 }
 export async function chooseInstructionTargets(planId: string, instructionId: string, targets: LinkCandidate[]) {
+  return chooseInstructionGroup(planId, [instructionId], targets);
+}
+export async function chooseInstructionGroup(planId: string, instructionIds: string[], targets: LinkCandidate[]) {
   await ready;
-  set({ ...state, links: { ...state.links, [planId]: { ...state.links[planId], [instructionId]: {
-    targets: [...new Map(targets.map(t => [t.key, { key: t.key, revision: t.revision }])).values()], mode: 'manual',
-  } } } });
+  const selection = [...new Map(targets.map(t => [t.key, { key: t.key, revision: t.revision }])).values()];
+  const updates = Object.fromEntries(instructionIds.map(id => [id, { targets: selection, mode: 'manual' as const }]));
+  set({ ...state, links: { ...state.links, [planId]: { ...state.links[planId], ...updates } } });
 }
 export async function unlinkInstructionTarget(planId: string, instructionId: string, key: string) {
   await ready;

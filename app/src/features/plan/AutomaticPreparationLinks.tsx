@@ -5,8 +5,8 @@ import { AppText as Text } from '../../components/AppText';
 import { BottomSheet, InfoBox, SectionHeader } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { colors, radius, spacing, typo } from '../../theme';
-import { chooseInstructionTarget, chooseInstructionTargets } from './preparationLinkStore';
-import { comparisonCandidates, documentSuggestion, excludedInstruction, linkReason, linkSuggestions, linkTargets, originalLink,
+import { chooseInstructionTarget, chooseInstructionGroup } from './preparationLinkStore';
+import { comparisonCandidates, preparationLinkQuestion, excludedInstruction, linkReason, linkSuggestions, linkTargets, originalLink,
   validLink, validTargets, type LinkCandidate } from './preparationLinks';
 import { useAutomaticPreparationLinks } from './useAutomaticPreparationLinks';
 import { stripListMarks } from './tidyText';
@@ -24,7 +24,9 @@ function scheduleName(c: LinkCandidate) {
   return `${c.date ? dateLabel(c.date) ?? c.date : '날짜 미정'} ${c.title}`;
 }
 
-export function AutomaticPreparationLinks({ view, pendingOnly = false }: { view: PlanView | null; pendingOnly?: boolean }) {
+export function AutomaticPreparationLinks({ view, pendingOnly = false, questionOnly = false }: {
+  view: PlanView | null; pendingOnly?: boolean; questionOnly?: boolean;
+}) {
   const { status, candidates, links, result, retry, canRetry, incomplete } = useAutomaticPreparationLinks(view);
   const schedules = useScheduleStore();
   const [selecting, setSelecting] = useState<string | null>(null);
@@ -32,7 +34,8 @@ export function AutomaticPreparationLinks({ view, pendingOnly = false }: { view:
   const [expanded, setExpanded] = useState(false);
   const [showConnected, setShowConnected] = useState(false);
   const [showExcluded, setShowExcluded] = useState(false);
-  const [connectedHere, setConnectedHere] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
   if (!view?.linkableInstructions.length) return null;
   const legacy = candidates.find(c => c.key === schedules.guideLinks[view.planId]);
   const effectiveLink = (id: string) => {
@@ -47,13 +50,10 @@ export function AutomaticPreparationLinks({ view, pendingOnly = false }: { view:
   const options = comparisonCandidates(candidates, view, todayKey());
   const hasPending = view.linkableInstructions.some(i => !excludedInstruction(links[i.id], candidates) &&
     !validLink(effectiveLink(i.id), candidates));
-  // 일정표에서는 이미 끝난 자동 연결을 반복해 알리지 않는다. 방금 연결했다면 이동 버튼은 남긴다.
-  if (pendingOnly && !hasPending && !connectedHere) return null;
+  if ((pendingOnly || questionOnly) && !hasPending) return null;
 
   // 안내문 한 장에 한 번 묻는다: 아직 고르지 않은 안내들이 가장 많이 가리키는 일정
-  const waiting = view.linkableInstructions.filter(i => !excludedInstruction(links[i.id], candidates) &&
-    !validLink(effectiveLink(i.id), candidates) && links[i.id]?.mode !== 'manual').map(i => i.id);
-  const question = status === 'idle' && result ? documentSuggestion(result.decisions, waiting, options) : null;
+  const question = status === 'idle' ? preparationLinkQuestion(view, links, options, result, legacy?.key) : null;
   const asked = new Set(question?.instructionIds ?? []);
 
   // 시트에서 연결할 안내들과, 권하는 일정 단계
@@ -72,20 +72,27 @@ export function AutomaticPreparationLinks({ view, pendingOnly = false }: { view:
     setSelected(keys); setExpanded(keys.length > 0); setSelecting(id);
   }
   async function choose(ids: string[], keys: string[]) {
-    if (!view) return;
-    if (legacy) {
-      for (const item of view.linkableInstructions.filter(i => !i.originalTargetKeys?.length))
-        await chooseInstructionTarget(view.planId, item.id, legacy);
-      linkGuide(view.planId, null);
-    }
-    for (const id of ids) await chooseInstructionTargets(view.planId, id, candidates.filter(c => keys.includes(c.key)));
-    if (ids.length && keys.length) setConnectedHere(true);
-    setSelecting(null);
+    if (!view || busy) return;
+    setBusy(true); setError(false);
+    try {
+      if (legacy) {
+        for (const item of view.linkableInstructions.filter(i => !i.originalTargetKeys?.length))
+          await chooseInstructionTarget(view.planId, item.id, legacy);
+        linkGuide(view.planId, null);
+      }
+      await chooseInstructionGroup(view.planId, ids, candidates.filter(c => keys.includes(c.key)));
+      setSelecting(null);
+    } catch { setError(true); }
+    finally { setBusy(false); }
   }
   const chosen = selected.filter(k => listed.some(c => c.key === k));
+  const guideName = question?.aftercare
+    ? question.target.category === 'surgery' ? '수술 후 안내' : question.target.category === 'exam' ? '검사 후 안내' : '사후 관리 안내'
+    : '준비 안내';
 
   return <View style={{ gap: spacing.sm }}>
-    <SectionHeader title="준비 안내와 일정 연결" />
+    {!questionOnly ? <SectionHeader title="준비 안내와 일정 연결" /> : null}
+    {error ? <InfoBox tone="caution" message="연결을 저장하지 못했어요. 다시 눌러 주세요." /> : null}
     {status === 'loading' ? <InfoBox tone="info" icon="schedule" message="병원 일정과 안내를 비교하고 있어요. 다른 내용은 먼저 볼 수 있어요." /> : null}
     {status === 'error' ? <>
       <InfoBox tone="info" icon="info-outline" message={incomplete
@@ -98,15 +105,15 @@ export function AutomaticPreparationLinks({ view, pendingOnly = false }: { view:
       message="예약 일정이 생기면 이 안내와 자동으로 연결해 드려요. 예약이 적힌 안내문을 함께 올려 주세요." /> : null}
     {question ? <View style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.surface,
       borderWidth: 2, borderColor: colors.primary }}>
-      <Text accessibilityRole="header" style={{ ...typo.title, fontWeight: '700' }}>{`이 안내문은 ‘${scheduleName(question.target)}’ 안내인가요?`}</Text>
-      <Text style={{ ...typo.body, color: colors.textSub }}>{`맞으면 준비 안내 ${question.instructionIds.length}개를 이 일정에 연결해요.`}</Text>
+      <Text accessibilityRole="header" style={{ ...typo.title, fontWeight: '700' }}>{`이 ${guideName}를 기존 ${scheduleName(question.target)} 일정에 연결할까요?`}</Text>
+      <Text style={{ ...typo.body, color: colors.textSub }}>아래 안내를 이 일정에서 함께 볼 수 있어요.</Text>
       {view.linkableInstructions.filter(i => asked.has(i.id)).slice(0, 3).map(i =>
-        <Text key={i.id} style={typo.body}>{`· ${stripListMarks(i.text)}`}</Text>)}
+        <Text key={i.id} style={typo.body} numberOfLines={questionOnly ? 2 : undefined}>{`· ${stripListMarks(i.text)}`}</Text>)}
       {question.instructionIds.length > 3 ? <Text style={{ ...typo.body, color: colors.textSub }}>{`외 ${question.instructionIds.length - 3}개`}</Text> : null}
-      <Button label="네, 맞아요" icon="check-circle" onPress={() => void choose(question.instructionIds, [question.target.key])} />
-      <Button variant="outline" label="아니요, 다른 일정이에요" onPress={() => open(DOCUMENT, [])} />
+      <Button label={busy ? '연결하고 있어요' : '네, 맞아요'} disabled={busy} icon="check-circle" onPress={() => void choose(question.instructionIds, [question.target.key])} />
+      <Button variant="outline" label="아니요, 다른 일정이에요" disabled={busy} onPress={() => open(DOCUMENT, [])} />
     </View> : null}
-    {connected.length ? <>
+    {!pendingOnly && !questionOnly && connected.length ? <>
       <InfoBox tone="info" icon="check-circle-outline" message={`준비 안내 ${connected.length}개를 일정에 연결했어요. 해당 일정의 준비사항에서 볼 수 있어요.`} />
       {targets.map(key => {
         const target = candidates.find(c => c.key === key)!;
@@ -118,7 +125,7 @@ export function AutomaticPreparationLinks({ view, pendingOnly = false }: { view:
       })}
       <Button variant="link" label={showConnected ? '연결된 안내 접기' : '연결된 안내 확인·변경'} onPress={() => setShowConnected(!showConnected)} />
     </> : null}
-    {excluded.length ? <>
+    {!pendingOnly && !questionOnly && excluded.length ? <>
       <Button variant="link" label={showExcluded ? '접기' : `이번 일정에 해당하지 않는 안내 ${excluded.length}개 보기`}
         onPress={() => setShowExcluded(!showExcluded)} />
       {showExcluded ? excluded.map(item => <View key={item.id} style={{ gap: spacing.xs }}>
@@ -126,7 +133,7 @@ export function AutomaticPreparationLinks({ view, pendingOnly = false }: { view:
         <SourceEvidence planId={view.planId} collapsed evidence={item.evidence} />
       </View>) : null}
     </> : null}
-    {view.linkableInstructions.filter(item => !excludedInstruction(links[item.id], candidates) && !asked.has(item.id) &&
+    {!questionOnly && view.linkableInstructions.filter(item => !excludedInstruction(links[item.id], candidates) && !asked.has(item.id) &&
       (showConnected || !validLink(effectiveLink(item.id), candidates) ||
       (item.review.kind === 'content' && item.review.needsReview))).map(item => {
       const link = effectiveLink(item.id);
@@ -170,13 +177,13 @@ export function AutomaticPreparationLinks({ view, pendingOnly = false }: { view:
         </View>)}
       </ScrollView>
       {!expanded && others.length ? <Button variant="outline" label={`다른 일정에서 찾기 (${others.length}개)`} onPress={() => setExpanded(true)} /> : null}
-      {chosen.length ? <Button label={`선택한 ${chosen.length}개 일정에 연결`} onPress={() => void choose(sheetIds, chosen)} /> : null}
+      {chosen.length ? <Button label={`선택한 ${chosen.length}개 일정에 연결`} disabled={busy} onPress={() => void choose(sheetIds, chosen)} /> : null}
       {!recommended.length ? <Button variant="secondary" label={kind ? `${kind} 일정 추가하기` : '일정 추가하기'} icon="add" onPress={() => {
         setSelecting(null);
         router.push({ pathname: '/add', params: { hospital: view.hospital ?? '', linkFrom: view.planId } });
       }} /> : null}
       <Button variant="link" label={active && linkTargets(effectiveLink(active.id)).length && selecting !== DOCUMENT ? '연결 풀기' : '나중에 연결하기'}
-        onPress={() => void choose(sheetIds, [])} />
+        disabled={busy} onPress={() => void choose(sheetIds, [])} />
     </BottomSheet>
   </View>;
 }
