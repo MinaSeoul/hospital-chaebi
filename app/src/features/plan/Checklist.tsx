@@ -11,6 +11,7 @@ import { instructionPresentation } from './conditionText';
 import { EmphasizedText } from './MustKeepBox';
 import type { InstructionView } from './viewModel';
 import type { PlainGuide } from '../../api/plainGuides';
+import { SAME_AS_ORIGINAL } from '../../api/plainGuideCore';
 import { tidyText } from './tidyText';
 import { OriginalToggle, originalStyles, useOpenSet } from './OriginalToggle';
 import { isChecklistTask } from './instructionAttention';
@@ -83,7 +84,7 @@ export function Checklist({
         </Pressable>
         {easy ? <OriginalToggle open={open} onPress={() => original.toggle(item.id)} /> : null}
         {easy && open ? <Text style={originalStyles.original}>{tidyText(item.text)}</Text> : null}
-        {guide && !easy ? <Text style={originalStyles.kept}>원문 그대로예요</Text> : null}
+        {guide && !easy && guide.reason !== SAME_AS_ORIGINAL ? <Text style={originalStyles.kept}>원문 그대로예요</Text> : null}
         {item.review.needsReview && item.review.message ? <Text style={styles.review}>{item.review.message}</Text> : null}
         {sourcePlanId ? <InstructionContentReview planId={sourcePlanId} item={item} /> : null}
         {item.review.needsReview && onReview && (!sourcePlanId || item.linkReview?.needsReview)
