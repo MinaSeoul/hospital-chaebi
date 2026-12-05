@@ -84,6 +84,16 @@ test('legacy recovery stays tokenless and missing credentials never fall back to
   assert.equal(images.documentImageMessage(new credentials.DeviceTokenError('device_token_lost')).retryable, false);
 });
 
+test('plan creation passes server retention to photo storage without another request', async () => {
+  const retention = { policy: 'event_date_30d_v1', basis: 'event_date', anchor_date: '2027-01-10', expires_at: '2027-02-09T15:00:00+00:00' };
+  let calls = 0;
+  const api = client(async () => { calls++; return Response.json({ document_id: doc, retention }); });
+  let received: unknown;
+  assert.equal(await api.createPlanFromDocuments([doc], context, (value: unknown) => { received = value; }), doc);
+  assert.deepEqual(received, retention);
+  assert.equal(calls, 1);
+});
+
 test('local photos need no credential or network; missing files use the matching authenticated page', async () => {
   let credentialReads = 0;
   const paths: string[] = [];

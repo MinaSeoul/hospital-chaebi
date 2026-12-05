@@ -144,10 +144,12 @@ export async function sendDocumentResult(files: RedactedPageFile[], documentType
 export async function sendDocument(files: RedactedPageFile[], documentType?: DocumentType, auth?: DeviceRequestContext): Promise<string> {
     return (await sendDocumentResult(files, documentType, auth)).document_id;
 }
-export async function createPlanFromDocuments(documentIds: string[], auth?: DeviceRequestContext): Promise<string> {
+export async function createPlanFromDocuments(documentIds: string[], auth?: DeviceRequestContext,
+    onRetention?: (retention: VisitPlan['retention']) => void): Promise<string> {
     const plan = await request<{
         plan_id?: string;
         document_id?: string;
+        retention?: VisitPlan['retention'];
     }>('/api/plans', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -156,6 +158,7 @@ export async function createPlanFromDocuments(documentIds: string[], auth?: Devi
     const planId = plan.plan_id ?? plan.document_id;
     if (!planId)
         throw new PlanApiError('bad_response', '서버 응답이 올바르지 않아요. 잠시 후 다시 보내 주세요.', plan);
+    onRetention?.(plan.retention);
     return planId;
 }
 export async function createPlan(documents: RedactedPageFile[][]): Promise<string> {

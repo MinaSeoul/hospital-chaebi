@@ -1,5 +1,11 @@
 # 요구사항 추적 매트릭스 (RTM)
 
+2026-12-05 Azure 후속 / TC-FN-012-R: API 스키마 의존성을 제외한 정리 Function 배포·Timer 등록 확인. 실제 저장소 dry-run 1072개·후보 31개·삭제 0개. KST 03:00 일일 주기·삭제 꺼짐. 예약 실행/실제 삭제 수용과 API main 배포는 별도. [설정·비용 점검 한계](../../retention-function-setup.md) 참조.
+
+2026-12-05 FR-012·NFR-002 → TC-FN-012-R 정리 작업 보완: `retention_cleanup.py`, `test_retention_cleanup.py`, `tools/azure/retention-function/`. 정리 8개와 기존 기한 8개, 합계 16개 직접 호출 검사·ZIP 컴파일·패키지 모듈 import 통과. 사용자 보고로 기존 두 Lifecycle 규칙 비활성화 확인. 실제 Function 배포·삭제 수용 검증은 미실시다.
+
+2026-12-05 FR-012 · UC-001·002·005 · UI-04·13 → TC-FN-012-R: `server/services/retention.py`, `operations.py`, `plan_repository.py`, 앱 `guidePhotoRules.ts`·`guidePhotos.ts`·`planStore.ts`에 일정일 기준 기한을 구현했다. 자동 검증 대상은 `test_event_retention.py`, `guidePhotoRules.test.ts`, `deviceRequests.test.ts`다. Azure 전환·배포·실기기 수용은 미실시이며 [정책과 잔여 작업](../../event-retention.md)을 따른다.
+
 병원채비 · RTM-001 · 0.2 팀 검토용 · 2026-11-26
 
 ## 1. 목적과 범위

@@ -85,6 +85,8 @@ def save_plan(plan: VisitPlan) -> None:
 
     if not _PLAN_ID.fullmatch(plan.document_id):
         raise PlanRepositoryError('Unexpected plan id format')
+    from .retention import retain_sources
+    retain_sources(plan)
     from azure.core.exceptions import ResourceExistsError
     try:
         _results_container().upload_blob(

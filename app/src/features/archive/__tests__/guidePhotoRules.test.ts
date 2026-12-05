@@ -1,9 +1,24 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { daysLeft, decodeBoxes, encodeBoxes, isExpired, parseIndex, photoIndexFor, splitExpired } from '../guidePhotoRules';
+import { daysLeft, decodeBoxes, encodeBoxes, expiresAt, isExpired, parseIndex, photoIndexFor, serverPhotoExpiry, splitExpired } from '../guidePhotoRules';
 
 const DAY = 24 * 60 * 60 * 1000;
 const t0 = Date.UTC(2026, 10, 1, 3);
+
+test('서버 만료일은 30일보다 긴 기한과 정확한 경계를 보존한다', () => {
+  const retention = { policy: 'event_date_30d_v1', expires_at: new Date(t0 + 100 * DAY).toISOString() };
+  const entry = { savedAt: t0, files: ['a'], expiresAt: serverPhotoExpiry(retention) };
+  assert.equal(isExpired(entry, t0 + 40 * DAY), false);
+  assert.equal(isExpired(entry, t0 + 100 * DAY), true);
+  assert.deepEqual(parseIndex(JSON.stringify({ a: entry })), { a: entry });
+  assert.equal(expiresAt(entry), t0 + 100 * DAY);
+});
+
+test('잘못된 서버 기한·알 수 없는 정책은 기존 30일 규칙을 유지한다', () => {
+  assert.equal(serverPhotoExpiry({ policy: 'event_date_30d_v1', expires_at: 'bad' }), undefined);
+  assert.equal(serverPhotoExpiry({ policy: 'unknown', expires_at: new Date(t0).toISOString() }), undefined);
+  assert.equal(expiresAt({ savedAt: t0, files: [], expiresAt: NaN }), t0 + 30 * DAY);
+});
 
 test('30일이 지나면 만료된다', () => {
   const entry = { savedAt: t0, files: ['a'] };
