@@ -1,5 +1,5 @@
 /**
- * 가린 안내문 사진을 이 휴대폰에 남겨 두는 기간. 서버 결과 보관 기간(30일)과 맞춘다.
+ * 서버 기한이 없는 구형 가린 사진의 기본 보관 기간.
  * 원본(가리기 전) 사진은 남기지 않는다. 가린 사진만 앱 전용 폴더에 둔다.
  */
 export const GUIDE_PHOTO_DAYS = 30;
@@ -15,6 +15,8 @@ export interface GuidePhotoDocument {
 export interface GuidePhotoEntry {
   /** 보관을 시작한 시각(ms) */
   savedAt: number;
+  /** 서버가 확정한 만료 시각(ms). 구형 기록은 savedAt + 30일. */
+  expiresAt?: number;
   /** 보낸 순서대로의 사진 파일 주소 */
   files: string[];
   /** 문서별 장 → 사진 번호. 예전 기록이나 예시 결과에는 없다 */
@@ -46,7 +48,14 @@ export function photoIndexFor(
 export type GuidePhotoIndex = Readonly<Record<string, GuidePhotoEntry>>;
 
 export function expiresAt(entry: GuidePhotoEntry): number {
-  return entry.savedAt + GUIDE_PHOTO_DAYS * DAY_MS;
+  return typeof entry.expiresAt === 'number' && Number.isFinite(entry.expiresAt)
+    ? entry.expiresAt : entry.savedAt + GUIDE_PHOTO_DAYS * DAY_MS;
+}
+
+export function serverPhotoExpiry(retention: { policy: string; expires_at: string } | null | undefined): number | undefined {
+  if (retention?.policy !== 'event_date_30d_v1') return undefined;
+  const value = Date.parse(retention.expires_at);
+  return Number.isFinite(value) ? value : undefined;
 }
 
 export function isExpired(entry: GuidePhotoEntry, now: number): boolean {
@@ -82,7 +91,11 @@ export function parseIndex(raw: string | null): Record<string, GuidePhotoEntry> 
         const documents = Array.isArray(v.documents)
           ? v.documents.filter((d): d is GuidePhotoDocument => !!d && typeof d.id === 'string' && Array.isArray(d.pages))
           : undefined;
-        out[id] = documents?.length ? { savedAt: v.savedAt, files: v.files, documents } : { savedAt: v.savedAt, files: v.files };
+        out[id] = {
+          savedAt: v.savedAt, files: v.files,
+          ...(documents?.length ? { documents } : {}),
+          ...(typeof v.expiresAt === 'number' && Number.isFinite(v.expiresAt) ? { expiresAt: v.expiresAt } : {}),
+        };
       }
     }
     return out;
