@@ -67,3 +67,41 @@ export function tidyText(text: string): string {
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
 }
+
+// 맨 앞 목록 번호: ‘1. ’, ‘2) ’, ‘(3) ’, ‘① ’. 뒤에 공백이 있어야 하므로 ‘1.5mg’ 같은 숫자는 건드리지 않는다.
+const LEADING_NUMBER = /^\s*(?:\d{1,2}[.)]|\(\d{1,2}\)|[①-⑳])\s+/u;
+
+/**
+ * 상세 안내 카드는 항목마다 따로 나뉘어 있어, 안내문의 맨 앞 목록 번호(‘1.’, ‘2)’)가 순서가 아니라 잡음이 된다.
+ * 화면에 보여 줄 때만 맨 앞 번호를 뗀다. 본문 가운데 숫자와 저장 데이터·원문 근거는 그대로 둔다.
+ */
+export function stripLeadingNumber(text: string): string {
+  const rest = text.replace(LEADING_NUMBER, '');
+  return rest.trim() ? rest : text;
+}
+
+/**
+ * 한 항목 안의 여러 문장을 문장마다 나눈다. 글자는 바꾸지 않고 문장 사이 공백 자리만 나눈다.
+ * ‘…다.’, ‘…요.’, ‘…오.’ 뒤에 공백이 올 때만 나누고, 괄호 안이나 ‘3.5’ 같은 숫자 사이 점에서는 나누지 않는다.
+ */
+export function splitSentences(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '(' || ch === '[') depth += 1;
+    else if ((ch === ')' || ch === ']') && depth > 0) depth -= 1;
+    else if (ch === '.' && depth === 0 && /[다요오]/.test(text[i - 1] ?? '') && /\s/.test(text[i + 1] ?? '')) {
+      let next = i + 1;
+      while (next < text.length && /\s/.test(text[next])) next += 1;
+      if (next >= text.length) break;
+      out.push(text.slice(start, i + 1));
+      start = next;
+      i = next - 1;
+    }
+  }
+  const last = text.slice(start).trim();
+  if (last) out.push(last);
+  return out.length ? out : [text];
+}

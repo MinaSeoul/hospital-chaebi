@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stripListMarks, tidyText } from '../tidyText';
+import { splitSentences, stripLeadingNumber, stripListMarks, tidyText } from '../tidyText';
 
 test('글 상자 폭을 채운 줄 끝에서 잘린 낱말은 붙인다', () => {
   assert.equal(tidyText('조영제 주사 후 드물게 두드러기나 호흡곤란 같은 심한 부작\n용이 유발될 수 있으며'),
@@ -66,4 +66,22 @@ test('stripListMarks keeps line breaks and arrows inside a line', () => {
   assert.equal(stripListMarks('검사 2-3일 전'), '검사 2-3일 전');
   assert.equal(stripListMarks('-5도 이하'), '-5도 이하');
   assert.equal(stripListMarks('준비물\n- 신분증'), '준비물\n신분증');
+});
+
+test('카드에 보여 줄 때 맨 앞 목록 번호만 뗀다', () => {
+  assert.equal(stripLeadingNumber('1. 수술 전날 금식하세요.'), '수술 전날 금식하세요.');
+  assert.equal(stripLeadingNumber('2) 물은 드셔도 돼요.'), '물은 드셔도 돼요.');
+  assert.equal(stripLeadingNumber('① 신분증 지참'), '신분증 지참');
+  assert.equal(stripLeadingNumber('1.5mg 한 알을 드세요.'), '1.5mg 한 알을 드세요.');
+  assert.equal(stripLeadingNumber('12월 3일에 오세요.'), '12월 3일에 오세요.');
+  assert.equal(stripLeadingNumber('3. '), '3. ');
+});
+
+test('문장마다 나누되 글자는 그대로 둔다', () => {
+  const text = '평소 복용 중인 약을 담당간호사에게 알려주세요. 약은 임의로 중단하거나 복용하지 마세요.';
+  assert.deepEqual(splitSentences(text), ['평소 복용 중인 약을 담당간호사에게 알려주세요.', '약은 임의로 중단하거나 복용하지 마세요.']);
+  assert.equal(splitSentences(text).join(' '), text);
+  assert.deepEqual(splitSentences('아스피린 3.5 mg은 중단합니다. 물은 됩니다.'), ['아스피린 3.5 mg은 중단합니다.', '물은 됩니다.']);
+  assert.deepEqual(splitSentences('금식(물도 안 됩니다. 껌도 안 돼요) 후 오세요.'), ['금식(물도 안 됩니다. 껌도 안 돼요) 후 오세요.']);
+  assert.deepEqual(splitSentences('검사 당일 오전 8시 도착'), ['검사 당일 오전 8시 도착']);
 });

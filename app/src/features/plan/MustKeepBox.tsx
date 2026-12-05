@@ -3,7 +3,7 @@ import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 import { AppText as Text } from '../../components/AppText';
 import { InfoBox } from '../../components/Blocks';
 import { colors, radius, spacing, typo } from '../../theme';
-import { emphasize } from './emphasis';
+import { emphasize, type EmphasisKind } from './emphasis';
 import type { PlainGuide } from '../../api/plainGuides';
 import { OriginalToggle, originalStyles, useOpenSet } from './OriginalToggle';
 import { tidyText } from './tidyText';
@@ -17,9 +17,20 @@ export interface MustKeepItem {
   condition?: string | null;
 }
 
-/** 안내문 문장 그대로, 언제·금지 표현만 굵게 */
-export function EmphasizedText({ text, strongStyle }: { text: string; strongStyle?: StyleProp<TextStyle> }) {
-  return <>{emphasize(text).map((s, i) => (s.strong ? <Text key={i} style={strongStyle ?? styles.strong}>{s.text}</Text> : s.text))}</>;
+/**
+ * 안내문 문장 그대로, 언제·금지 표현만 굵게.
+ * `kindStyles`를 주면 종류(언제·금지·짚어 둘 말)마다 다른 모양을 쓴다. 값이 null이면 그 종류는 강조하지 않는다.
+ */
+export function EmphasizedText({ text, strongStyle, kindStyles }: {
+  text: string;
+  strongStyle?: StyleProp<TextStyle>;
+  kindStyles?: Partial<Record<EmphasisKind, StyleProp<TextStyle> | null>>;
+}) {
+  return <>{emphasize(text).map((s, i) => {
+    if (!s.strong) return s.text;
+    const style = kindStyles && s.kind && s.kind in kindStyles ? kindStyles[s.kind] : strongStyle ?? styles.strong;
+    return style ? <Text key={i} style={style}>{s.text}</Text> : s.text;
+  })}</>;
 }
 
 /**
